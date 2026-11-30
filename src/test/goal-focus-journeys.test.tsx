@@ -22,7 +22,6 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import { WORKOUT_ROUTE } from '../app/ActiveSessionPrompt'
 import {
-  CHANGE_FOCUS_LABEL,
   FIRST_WORKOUT_MESSAGE,
   OVERRIDE_GROUP_LABEL,
   OVERRIDE_SCOPE,
@@ -196,11 +195,12 @@ const slider = () => screen.getByRole('slider')
  */
 const focusLine = () =>
   screen.getByText('Focus', { selector: '.clr-v4-program-summary span' }).parentElement!
-const changeFocus = () => screen.getByRole('button', { name: CHANGE_FOCUS_LABEL })
+const changeFocus = () => screen.getByRole('button', { name: /^\S.*, change focus$/ })
 /**
  * A3 TASK-119: the old build's TASK-024 readers (C51) on Round 7. The Focus
- * value is its own change control, named Change focus (the build named it
- * `Focus: <value>`), with Recovery inside the choices it opens.
+ * value is its own change control, named for the value it shows, as in
+ * `Lower body, change focus` (owner decision of 2026-11-30, WCAG 2.5.3; the
+ * build named it `Focus: <value>`), with Recovery inside the choices it opens.
  */
 const focusControl = changeFocus
 const recovery = () => screen.getByRole('button', { name: RECOVERY_LABEL })

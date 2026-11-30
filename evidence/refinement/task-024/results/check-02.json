@@ -20,7 +20,7 @@
   "targets": [
     {
       "path": "e2e/refinement/task-024.spec.ts",
-      "sha256": "124d2bc54ae1de7c155cdcd5b76a012753bbd7b0b1f71174ce18f36f4e382c85"
+      "sha256": "d583cba98b762fe741dedebe4a2b93ff92fc7ae54e9f941a948623c1bbdae4d5"
     }
   ],
   "requiredCases": [

@@ -935,8 +935,9 @@ describe('Home’s one next-workout entry (REQ-007, U20)', () => {
     await openGenerate(user)
     expect(minutes()).toHaveValue(20)
     // TASK-024: Recovery is reached inside the Focus choices, which open closed.
-    // (A3 TASK-119, round-07 finding S4: Round 7 names the Focus control Change focus.)
-    const focus = screen.getByRole('button', { name: 'Change focus' })
+    // (Owner decision of 2026-11-30, WCAG 2.5.3: the Focus control's name starts with the value it shows.)
+    const focus = screen.getByRole('button', { name: 'Upper body, change focus' })
+    expect(focus).toHaveTextContent(/^Upper body$/)
     expect(focus).toHaveAttribute('aria-expanded', 'false')
     await user.click(focus)
     expect(screen.getByRole('button', { name: 'Recovery session' })).toHaveAttribute(

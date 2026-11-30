@@ -620,7 +620,7 @@ const SCREENS_INTENT: Record<string, PartIntent> = {
     layout: [{ criterion: 'AC-R024-02', match: all, reason: 'R10.2: the route’s Goal and Focus share one two-column summary row in the larger summary type; the state’s card stacks a label over the Focus value.' }],
   },
   focus: {
-    name: { criterion: 'AC-R024-02', reason: 'R10.2: the route’s Focus value is the disclosure named Change focus, with its expanded state (Round 7’s naming, round-07 S4); the state’s quiet button is named by the value it shows.' },
+    name: { criterion: 'AC-R024-02', reason: 'R10.2: the route’s Focus value is the disclosure, with its expanded state, named for the value it shows and then its action, “Upper body, change focus” (owner decision of 2026-11-30, WCAG 2.5.3 label in name; Round 7 named it Change focus, round-07 S4); the state’s quiet button is named by the value alone.' },
     lines: [
       { side: 'route only', match: /^FOCUS$/, criterion: 'AC-C51-01', reason: 'C51: the route’s summary keeps the Focus term above the interactive Focus value.' },
     ],
@@ -697,7 +697,7 @@ for (const { name, viewport } of VIEWPORTS) {
     await visit('/generate')
     const main = page.locator('main')
     await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName('Generate')
-    const focus = main.getByRole('button', { name: 'Change focus', exact: true })
+    const focus = main.getByRole('button', { name: 'Upper body, change focus', exact: true })
     await expect(focus).toHaveText('Upper body')
     await expect(page.getByLabel('Time available', { exact: true })).toHaveValue('45')
     const summary = (term: 'Goal' | 'Focus') => main.locator('.clr-v4-program-summary > div').filter({ has: page.locator('span', { hasText: new RegExp(`^${term}$`) }) })
@@ -736,13 +736,13 @@ for (const { name, viewport } of VIEWPORTS) {
     ]
     writeReceipt(`screens-${name}`, {
       state: 'screens', width: viewport.width, route: '/generate',
-      drive: 'gallery state as loaded, then its Focus value pressed (the Focus dialog) and Recovery chosen; /generate for a returning athlete (Upper body recommended, strength, 45 minutes), then Change focus pressed (the choices), Recovery session pressed and Change focus pressed again (closed)',
+      drive: 'gallery state as loaded, then its Focus value pressed (the Focus dialog) and Recovery chosen; /generate for a returning athlete (Upper body recommended, strength, 45 minutes), then the Focus value (Upper body, change focus) pressed (the choices), Recovery session pressed and the Focus value pressed again (closed)',
       matchedData: { gallery: { goal: 'Build strength', focus: 'Upper body', minutes: '45' }, route: { goal: 'strength (Strength)', focus: 'Upper body (recommended from history)', minutes: '45' } },
       parts: {
         back: 'the framed icon-only Back',
         title: 'the Generate title',
         goal: 'the goal reading',
-        focus: 'the Focus value (the route’s Focus summary item: its term and the Change focus control)',
+        focus: 'the Focus value (the route’s Focus summary item: its term and the Focus control)',
         'focus-open': 'the choices the Focus value opens (the state’s Focus dialog; the route’s four focuses and Recovery in place)',
         'recovery-closed': 'Recovery with the choices closed (owner decision 4, 2026-11-18)',
         'recovery-note': 'the Recovery note kept with the chip (route only)',

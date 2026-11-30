@@ -16,8 +16,9 @@ import { expect, test as scanned } from '../fixtures'
  * `/generate` route, Generate's accepted hierarchy, focus interaction and
  * copy. Carried onto Round 7 by A3 TASK-119 (decisions 4 and 6 of 2026-11-13;
  * owner decision 4 of 2026-11-18): the route's own Goal/Focus summary
- * (`.clr-v4-program-summary`), whose Focus value is the disclosure named
- * Change focus, with the Recovery chip apart from the four focuses in the
+ * (`.clr-v4-program-summary`), whose Focus value is the disclosure named for
+ * the value it shows, `<value>, change focus` (owner decision of 2026-11-30,
+ * WCAG 2.5.3), with the Recovery chip apart from the four focuses in the
  * choices it opens and kept in view, closed, while Recovery is on. Accepted
  * gallery reference bec4454, `/gallery/refinements?state=screens`, which
  * composes its Generate card from the same Round 7 parts.
@@ -271,9 +272,13 @@ async function noHorizontalOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 }
 
-/** Round 7: the Focus value is the control, named Change focus (the build named it `Focus: <value>`). */
-const CHANGE_FOCUS = 'Change focus'
-const focusControl = (scope: Page | Locator) => scope.getByRole('button', { name: CHANGE_FOCUS, exact: true })
+/**
+ * Round 7: the Focus value is the control (the build named it `Focus: <value>`, Round 7 `Change focus`).
+ * Owner decision of 2026-11-30 (WCAG 2.5.3, label in name): its name starts with the value it shows.
+ */
+const CHANGE_FOCUS = ', change focus'
+const changeFocusName = (value: string) => `${value}${CHANGE_FOCUS}`
+const focusControl = (scope: Page | Locator) => scope.getByRole('button', { name: /^\S.*, change focus$/ })
 /** Round 7's Goal/Focus summary items: a label, then the value (the Focus value is the control). */
 const summaryItem = (scope: Locator, label: 'Goal' | 'Focus') =>
   scope.locator('.clr-v4-program-summary > div').filter({ has: scope.page().locator('span', { hasText: new RegExp(`^${label}$`) }) })
@@ -336,10 +341,11 @@ async function readScreen(page: Page): Promise<Reading> {
       summaryFirst: fields.every((control) =>
         (summary.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0),
       pairedActions: main.querySelectorAll('.clr-action-group--paired-labels').length,
-      // Round 7 names the Focus value itself Change focus; any other button so named is detached.
+      // The Focus value itself is named `<value>, change focus`; any other button so named is detached.
       changeFocusButtons: [...main.querySelectorAll('button')]
         .filter((button) => /change focus/i.test(`${button.getAttribute('aria-label') ?? ''} ${button.textContent ?? ''}`))
-        .filter((button) => !button.classList.contains('clr-v4-focus-value')).length,
+        .filter((button) => !(button.classList.contains('clr-v4-focus-value') &&
+          button.getAttribute('aria-label') === `${button.textContent?.trim()}, change focus`)).length,
       unit: {
         text: unit.textContent ?? '',
         transform: getComputedStyle(unit).textTransform,
@@ -372,8 +378,9 @@ function expectAcceptedScreen(reading: Reading, label: string) {
 /** The Focus choices region the Focus control names, and its parts. */
 async function readChoices(page: Page) {
   return page.evaluate(({ focusGroup, recovery, name }) => {
+    // The Focus control: its name is the value it shows, then the action (WCAG 2.5.3).
     const control = [...document.querySelectorAll<HTMLButtonElement>('main button')]
-      .find((button) => button.getAttribute('aria-label') === name)!
+      .find((button) => button.getAttribute('aria-label') === `${button.textContent?.trim()}${name}`)!
     // Round 7: the control names the group of the four focuses; Recovery sits
     // beside that group in the choices it opens.
     const region = document.getElementById(control.getAttribute('aria-controls') ?? '')?.parentElement ?? null
@@ -404,7 +411,7 @@ test.describe('TASK-024 Generate hierarchy, focus interaction and exact copy', (
       await expect(summaryItem(main, 'Goal').locator('span')).toHaveText('Goal')
       await expect(summaryItem(main, 'Goal').locator('strong')).toHaveText('Balanced')
       const focus = focusControl(main)
-      await expect(focus).toHaveAccessibleName(CHANGE_FOCUS)
+      await expect(focus).toHaveAccessibleName(changeFocusName('Lower body'))
       await expect(focus).toHaveText('Lower body')
       await expect(summaryItem(main, 'Focus')).toContainText('Lower body')
       await expect(focus).toHaveAttribute('aria-expanded', 'false')
@@ -424,7 +431,7 @@ test.describe('TASK-024 Generate hierarchy, focus interaction and exact copy', (
       await recoveryChip(main).tap()
       await expect(recoveryChip(main)).toHaveAttribute('aria-pressed', 'true')
       await expect(main.getByRole('group', { name: FOCUS_GROUP }).getByRole('button', { name: /Lower body/ })).toHaveAttribute('aria-pressed', 'true')
-      await expect(focus).toHaveAccessibleName(CHANGE_FOCUS)
+      await expect(focus).toHaveAccessibleName(changeFocusName('Lower body'))
       await expect(focus).toHaveText('Lower body')
       await expect(page).toHaveURL(/\/generate\?recovery=1$/)
       await noHorizontalOverflow(page)
@@ -511,7 +518,7 @@ test.describe('TASK-024 Generate hierarchy, focus interaction and exact copy', (
     const upper = main.getByRole('group', { name: FOCUS_GROUP }).getByRole('button', { name: /Upper body/ })
     await expect(upper).toBeFocused()
     await page.keyboard.press('Enter')
-    await expect(focus).toHaveAccessibleName(CHANGE_FOCUS)
+    await expect(focus).toHaveAccessibleName(changeFocusName('Upper body'))
     await expect(focus).toHaveText('Upper body')
     await expect(summaryItem(main, 'Focus')).toContainText('this workout only')
     await expect(page).toHaveURL(/\/generate\?override=upper_body$/)
@@ -521,7 +528,7 @@ test.describe('TASK-024 Generate hierarchy, focus interaction and exact copy', (
     await page.reload()
     await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName('Generate')
     await settle(page)
-    await expect(focus).toHaveAccessibleName(CHANGE_FOCUS)
+    await expect(focus).toHaveAccessibleName(changeFocusName('Upper body'))
     await expect(focus).toHaveText('Upper body')
     await expect(focus).toHaveAttribute('aria-expanded', 'true')
     await expect(upper).toHaveAttribute('aria-pressed', 'true')
@@ -531,7 +538,7 @@ test.describe('TASK-024 Generate hierarchy, focus interaction and exact copy', (
     await focus.focus()
     await page.keyboard.press('Space')
     await expect(focus).toHaveAttribute('aria-expanded', 'false')
-    await expect(focus).toHaveAccessibleName(CHANGE_FOCUS)
+    await expect(focus).toHaveAccessibleName(changeFocusName('Lower body'))
     await expect(focus).toHaveText('Lower body')
     await expect(page).toHaveURL(/\/generate$/)
 
@@ -571,7 +578,7 @@ test.describe('TASK-024 Generate hierarchy, focus interaction and exact copy', (
 
     // Nothing was discarded: the same override, Recovery and note.
     await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName('Generate')
-    await expect(focus).toHaveAccessibleName(CHANGE_FOCUS)
+    await expect(focus).toHaveAccessibleName(changeFocusName('Upper body'))
     await expect(focus).toHaveText('Upper body')
     await expect(summaryItem(main, 'Focus')).toContainText('this workout only')
     await expect(focus).toHaveAttribute('aria-expanded', 'true')

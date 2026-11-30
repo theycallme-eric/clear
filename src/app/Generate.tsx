@@ -216,6 +216,14 @@ export const HISTORY_RETRY_LABEL = 'Retry'
 
 /** The deliberate way off a recommendation, and the way back to it (REQ-007). */
 export const CHANGE_FOCUS_LABEL = 'Change focus'
+/**
+ * Under the product presentation the Focus value is that control (decision 4
+ * of 2026-11-13). Its name starts with the value it shows, so a screen reader
+ * hears the value and a spoken "Tap Strength" reaches it (WCAG 2.5.3, label in
+ * name; Eric, 2026-11-30).
+ */
+const changeFocusName = (value: string | undefined) =>
+  value === undefined ? CHANGE_FOCUS_LABEL : `${value}, change focus`
 export const OVERRIDE_GROUP_LABEL = 'Focus for this workout'
 export const OVERRIDE_SCOPE = 'this workout only'
 export const OVERRIDE_CANCEL_LABEL = 'Use the recommended focus'
@@ -604,7 +612,7 @@ function GenerateForm({
             Settings, never asked per workout (REQ-001). */}
         {presentation ? <div className="clr-v4-program-summary">
           <div className="clr-stack clr-stack--tight"><span className="clr-text-data-xs clr-text-data-xs--upper">Goal</span><strong className="clr-v4-program-value">{standingGoal?.label}</strong></div>
-          {focused ? <div className="clr-stack clr-stack--tight"><span className="clr-text-data-xs clr-text-data-xs--upper">Focus</span><TextAction className="clr-v4-focus-value" aria-label={CHANGE_FOCUS_LABEL} aria-expanded={expanded} aria-controls={expanded ? focusChoices : undefined} onClick={toggleChanging}>{ANCHORS.find(anchor => anchor.value === resolved.focus)?.label}</TextAction>{override !== null && <span className="clr-text-data-xs">{OVERRIDE_SCOPE}</span>}</div> : null}
+          {focused ? <div className="clr-stack clr-stack--tight"><span className="clr-text-data-xs clr-text-data-xs--upper">Focus</span><TextAction className="clr-v4-focus-value" aria-label={changeFocusName(ANCHORS.find(anchor => anchor.value === resolved.focus)?.label)} aria-expanded={expanded} aria-controls={expanded ? focusChoices : undefined} onClick={toggleChanging}>{ANCHORS.find(anchor => anchor.value === resolved.focus)?.label}</TextAction>{override !== null && <span className="clr-text-data-xs">{OVERRIDE_SCOPE}</span>}</div> : null}
         </div> : <>
           <div className="clr-stack clr-stack--tight"><p style={{margin:0}}>Goal: <strong>{standingGoal?.label}</strong></p>{focused && <p style={{margin:0}}>Focus: <strong>{ANCHORS.find(anchor => anchor.value === resolved.focus)?.label}</strong>{override !== null && ` — ${OVERRIDE_SCOPE}`}</p>}</div>
           {focused && <div className="clr-stack clr-stack--tight"><ActionGroup className="clr-action-group--paired-labels"><Chip selected={draft.recovery} onClick={toggleRecovery}>{RECOVERY_LABEL}</Chip><Button variant="quiet" aria-expanded={expanded} aria-controls={expanded ? focusChoices : undefined} onClick={toggleChanging}>{CHANGE_FOCUS_LABEL}</Button></ActionGroup></div>}

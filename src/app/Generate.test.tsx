@@ -63,7 +63,6 @@ import { createFakeGenerationClient } from '../test/generation-double'
 import { AppProviders, renderApp, renderWithProviders, signedIn } from '../test/render'
 import { createTestRouter } from './router'
 import {
-  CHANGE_FOCUS_LABEL,
   DURATION_LABEL,
   DURATION_UNIT,
   FIRST_WORKOUT_MESSAGE,
@@ -96,13 +95,17 @@ import {
  * every Screen it draws is titled with the literal `Generate`, the generation
  * action keeps the words `Generate workout`, the shared icon-only Back is the
  * `IconButton` labelled `Home`, and the summary labels the Focus value `Focus`
- * above the control, which is named `Change focus` (CHANGE_FOCUS_LABEL) and
- * shows the value as its text.
+ * above the control, which shows the value as its text. Owner decision of
+ * 2026-11-30 (WCAG 2.5.3, label in name): the control's name starts with that
+ * value, then says what it does, as in `Lower body, change focus`; any button
+ * named for changing focus is that one control.
  */
 const GENERATE_TITLE = 'Generate'
 const GENERATE_ACTION_LABEL = 'Generate workout'
 const HOME_BACK_LABEL = 'Home'
 const FOCUS_TERM = 'Focus'
+const CHANGE_FOCUS_NAME = /^\S.*, change focus$/
+const ANY_CHANGE_FOCUS = /change focus/i
 
 /** Route- or dialog-heavy cases (TASK-109's CI lesson): CI runs about 2x slower. */
 const HEAVY = 30_000
@@ -246,7 +249,7 @@ describe('the screen’s composition (Form Screen template)', () => {
   it('keeps Recovery a lone action when there is no Focus to change', () => {
     renderGenerate()
 
-    expect(screen.queryByRole('button', { name: CHANGE_FOCUS_LABEL })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: ANY_CHANGE_FOCUS })).not.toBeInTheDocument()
     expect(recovery().closest('.clr-action-group')).toBeNull()
   })
 
@@ -269,14 +272,14 @@ describe('the screen’s composition (Form Screen template)', () => {
 
     // R10.1 / R25: no detached or paired change action, and Recovery waits inside the choices.
     expect(formCard().querySelector('.clr-action-group--paired-labels')).toBeNull()
-    expect(screen.getAllByRole('button', { name: CHANGE_FOCUS_LABEL })).toEqual([focusControl()])
+    expect(screen.getAllByRole('button', { name: ANY_CHANGE_FOCUS })).toEqual([focusControl()])
     expect(screen.queryByRole('button', { name: RECOVERY_LABEL })).not.toBeInTheDocument()
   })
 
   it('keeps Recovery beside the Anchor choices when there is no Focus to change', () => {
     renderGenerate()
 
-    expect(screen.queryByRole('button', { name: CHANGE_FOCUS_LABEL })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: ANY_CHANGE_FOCUS })).not.toBeInTheDocument()
     expect(recovery().closest('.clr-action-group')).toBeNull()
     // Round 7: the Anchor field holds its four choices and, apart from them, Recovery.
     expect(group('Anchor').parentElement).toContainElement(recovery())
@@ -321,7 +324,7 @@ describe('goal → intensity (v3 delta §2.2, REQ-009 U27)', () => {
       const { user } = renderGenerate({ goal: recovering ? 'strength' : goal })
       if (recovering) {
         // A first workout: no Focus control to open; Recovery sits in the Anchor field.
-        expect(screen.queryByRole('button', { name: CHANGE_FOCUS_LABEL })).not.toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: ANY_CHANGE_FOCUS })).not.toBeInTheDocument()
         await chooseRecovery(user)
       }
 
@@ -658,7 +661,7 @@ describe('REQ-005 — a manual Focus before the first completed workout, or on s
     expect(screen.queryByRole('group', { name: 'Anchor' })).not.toBeInTheDocument()
     expect(screen.queryByText(FIRST_WORKOUT_MESSAGE)).not.toBeInTheDocument()
     expect(focusLine()).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: CHANGE_FOCUS_LABEL })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: CHANGE_FOCUS_NAME })).toBeInTheDocument()
     expect(focusControl()).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByText(/^No .+ in the sessions you’ve logged\.$/)).not.toBeInTheDocument()
     expect(cta()).toBeEnabled()
@@ -1397,11 +1400,12 @@ const summaryLabel = (label: 'Goal' | 'Focus') =>
   screen.getByText(label, { selector: SUMMARY_LABEL })
 const summaryItem = (label: 'Goal' | 'Focus') => summaryLabel(label).parentElement!
 
-const changeFocus = () => screen.getByRole('button', { name: CHANGE_FOCUS_LABEL })
+const changeFocus = () => screen.getByRole('button', { name: CHANGE_FOCUS_NAME })
 /**
  * A3 TASK-119: the old build's TASK-024 readers on Round 7. C51 / R25: the
- * Focus value is the change control; Round 7 names it Change focus and shows
- * the value as its text (the build named it `Focus: <value>`).
+ * Focus value is the change control; it shows the value as its text and its
+ * name starts with it (owner decision of 2026-11-30; the build named it
+ * `Focus: <value>`, Round 7 `Change focus`).
  */
 const focusControl = changeFocus
 const recovery = () => screen.getByRole('button', { name: RECOVERY_LABEL })
@@ -1412,7 +1416,7 @@ async function openFocus(user: ReturnType<typeof userEvent.setup>) {
   if (focusControl().getAttribute('aria-expanded') !== 'true') await user.click(focusControl())
 }
 async function chooseRecovery(user: ReturnType<typeof userEvent.setup>) {
-  if (screen.queryByRole('button', { name: CHANGE_FOCUS_LABEL }) !== null) await openFocus(user)
+  if (screen.queryByRole('button', { name: CHANGE_FOCUS_NAME }) !== null) await openFocus(user)
   await user.click(recovery())
 }
 
@@ -2131,7 +2135,7 @@ describe('TASK-024 — Generate hierarchy, focus interaction and exact copy', ()
     const card = formCard()
     expect(summary()).toBe(card.querySelector('.clr-stack')!.firstElementChild)
     expect(summary()).toContainElement(focusControl())
-    expect(focusControl()).toHaveAccessibleName(CHANGE_FOCUS_LABEL)
+    expect(focusControl()).toHaveAccessibleName('Lower body, change focus')
     expect(focusControl().textContent).toBe('Lower body')
     expect(summaryLabel(FOCUS_TERM).nextElementSibling).toBe(focusControl())
     // Recovery is reached inside the Focus choices.
@@ -2148,7 +2152,7 @@ describe('TASK-024 — Generate hierarchy, focus interaction and exact copy', ()
   it('AC-R024-01 Recovery is its own session toggle inside the focus choices, never a fifth focus value, and no detached or paired change action remains', async () => {
     const { user, generation, url } = renderDraft()
 
-    expect(screen.getAllByRole('button', { name: CHANGE_FOCUS_LABEL })).toEqual([focusControl()])
+    expect(screen.getAllByRole('button', { name: ANY_CHANGE_FOCUS })).toEqual([focusControl()])
     expect(summaryItem('Focus')).toContainElement(focusControl())
     expect(formCard().querySelector('.clr-action-group')).toBeNull()
 
@@ -2208,14 +2212,14 @@ describe('TASK-024 — Generate hierarchy, focus interaction and exact copy', ()
     await user.tab()
     expect(chipIn(OVERRIDE_GROUP_LABEL, 'Upper body')).toHaveFocus()
     await user.keyboard('{Enter}')
-    expect(focusControl()).toHaveAccessibleName(CHANGE_FOCUS_LABEL)
+    expect(focusControl()).toHaveAccessibleName('Upper body, change focus')
     expect(focusControl().textContent).toBe('Upper body')
     expect(focusLine()).toHaveTextContent(OVERRIDE_SCOPE)
     expect(url()).toBe('/generate?override=upper_body')
     focusControl().focus()
     await user.keyboard(' ')
     expect(focusControl()).toHaveAttribute('aria-expanded', 'false')
-    expect(focusControl()).toHaveAccessibleName(CHANGE_FOCUS_LABEL)
+    expect(focusControl()).toHaveAccessibleName('Lower body, change focus')
     expect(focusControl().textContent).toBe('Lower body')
     expect(url()).toBe('/generate')
   })

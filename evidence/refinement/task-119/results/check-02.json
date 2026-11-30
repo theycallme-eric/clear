@@ -22,7 +22,7 @@
   "targets": [
     {
       "path": "src/app/Home.test.tsx",
-      "sha256": "a68c0396e37c0d38b88cab839f89ee520da7bed746aad6b9666333a99e72c4cd"
+      "sha256": "382093b6d89c810bd63bda3016c40cf1a824ca4abd0e895ebcb625826cb8643f"
     }
   ],
   "requiredCases": [

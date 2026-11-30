@@ -1053,19 +1053,19 @@ backendTest('generate-reads: Goal and Focus ownership, missing goal, no place an
   await fixtureHistory(page, session.userId, rows)
   await visit('/generate')
   await evidence.shot('Generate', '/generate', 'history-recommended-focus', at, 'Generate', async () => {
-    await visibleText(page, 'Focus: Lower body')
+    await expect(page.getByRole('button', { name: 'Lower body, change focus', exact: true })).toHaveText('Lower body')
     await visibleText(page, /^No \w+ in 16 days\.$/)
   })
-  await page.getByRole('button', { name: /^Focus:/ }).click()
+  await page.getByRole('button', { name: 'Lower body, change focus', exact: true }).click()
   const focusGroup = page.getByRole('group', { name: 'Focus for this workout', exact: true })
   await focusGroup.getByRole('button', { name: 'Upper body', exact: true }).click()
   await evidence.shot('Generate', '/generate', 'focus-override', at, 'Generate', async () => {
-    await expect(page.getByRole('button', { name: /^Focus:/ })).toHaveAttribute('aria-expanded', 'true')
+    await expect(page.getByRole('button', { name: 'Upper body, change focus', exact: true })).toHaveAttribute('aria-expanded', 'true')
     await expect(focusGroup.getByRole('button', { name: 'Upper body', exact: true })).toHaveAttribute('aria-pressed', 'true')
     expect(new URL(page.url()).searchParams.get('override')).toBe('upper_body')
   }, { skins: true })
   await page.getByRole('button', { name: 'Use the recommended focus', exact: true }).click()
-  await visibleText(page, 'Focus: Lower body')
+  await expect(page.getByRole('button', { name: 'Lower body, change focus', exact: true })).toHaveText('Lower body')
   evidence.note('contract', 'Focus stays Generate’s for this workout only: the override lives in the URL and "Use the recommended focus" returns to the history recommendation.')
   await page.unroute(REST)
 
