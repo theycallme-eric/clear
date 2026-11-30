@@ -128,9 +128,14 @@ const SELECTED = [
   {
     id: 'X5',
     note: 'R50',
-    status: 'not applied',
-    now: 'src/ui/amrap-block.tsx',
-    present: ['Nothing to enter now. Record your rounds afterwards if you like.'],
+    status: 'applied',
+    // Owner decision of 2026-11-30 (Eric, chat: "great, this is done then"): applied by Round 7. The
+    // AMRAP TimedWorkoutFlow draws on /workout says Log when complete while it runs and holds no old
+    // helper; the presentation-less AmrapBlock, which no route draws, still holds it (`undrawn`).
+    now: 'src/ui/timed-workout-flow.tsx',
+    present: ['Log when complete'],
+    absent: ['Nothing to enter now. Record your rounds afterwards if you like.'],
+    undrawn: { path: 'src/ui/amrap-block.tsx', present: ['Nothing to enter now. Record your rounds afterwards if you like.'] },
   },
   {
     id: 'X6',
@@ -495,7 +500,7 @@ describe('TASK-037 platform language and terminology audit (G20)', () => {
         const cites = (kind) => ids.find((id) => sources.get(id)?.path === path && sources.get(id)?.kind === kind)
         const nowId = cites('repo') ?? cites('base')
         assert.ok(nowId, `${change.id} cites ${path} as it is now`)
-        if (change.removed) assert.equal(sources.get(nowId).kind, 'repo', `${change.id} reads ${path} at this revision, not at the base`)
+        if (change.removed || change.absent) assert.equal(sources.get(nowId).kind, 'repo', `${change.id} reads ${path} at this revision, not at the base`)
         const drawn = change.drawn === 'product' ? productLiterals(texts.get(nowId), path) : null
         return { path, literals: drawn?.literals ?? literalsOf(texts.get(nowId), path), constants: drawn?.constants ?? new Map() }
       })
@@ -513,6 +518,21 @@ describe('TASK-037 platform language and terminology audit (G20)', () => {
           nows.some(({ literals }) => literals.some((literal) => literal.includes(value))),
           `${change.id}: "${value}" is copy in ${nows.map(({ path }) => path).join(' or ')}`,
         )
+      }
+      // Copy the route's owner no longer holds, with no base claim (X5: Round 7 drew new code).
+      for (const value of change.absent ?? []) {
+        for (const { path, literals } of nows) {
+          assert.ok(!literals.some((literal) => literal.includes(value)), `${change.id}: "${value}" is still copy in ${path}`)
+        }
+      }
+      // The record's statement that an undrawn component still holds the old copy is checked too.
+      if (change.undrawn) {
+        const undrawnId = ids.find((id) => sources.get(id)?.path === change.undrawn.path && sources.get(id)?.kind === 'repo')
+        assert.ok(undrawnId, `${change.id} cites ${change.undrawn.path} as it is now`)
+        const literals = literalsOf(texts.get(undrawnId), change.undrawn.path)
+        for (const value of change.undrawn.present) {
+          assert.ok(literals.some((literal) => literal.includes(value)), `${change.id}: "${value}" is copy in ${change.undrawn.path}, as the record says`)
+        }
       }
       if (change.drawn === 'product') {
         // No other frontend file draws a removed string or uses a constant of `now` that holds one.
@@ -540,6 +560,8 @@ describe('TASK-037 platform language and terminology audit (G20)', () => {
     const flow = file('src/ui/timed-workout-flow.tsx')
     assert.match(flow, /import \{ emomShape, emomView, minuteAssignment, scheduledMinuteFor, targetForMinute \} from '\.\.\/state\/emom'/, 'TimedWorkoutFlow draws the EMOM minute from state/emom.ts')
     assert.match(flow, /format === 'ladder' \? <LadderPrescription /, 'the route’s ladder rounds are LadderPrescription’s')
+    // X5 (owner decision of 2026-11-30): the route's AMRAP says Log when complete while it runs.
+    assert.match(flow, /view\.phase === 'running' && format === 'amrap' && <p className="clr-timed-meta">Log when complete<\/p>/, 'the running AMRAP says Log when complete')
     assert.match(file('src/ui/ladder-rungs.tsx'), /const readings = ladderRoundReadings\(exercises, rounds\)/, 'LadderPrescription draws the ladder readings')
     // R40 removed only the EMOM captions: the minute and Now/Next stay, and the ladder's caption is undecided.
     assert.match(items.get('X3'), /Now/)

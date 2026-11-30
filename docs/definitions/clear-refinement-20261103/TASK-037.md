@@ -273,11 +273,13 @@ this record.
   prescribed minute. Continue when you are ready.` was copy at the base [S66] and is not copy in
   `TimedWorkoutFlow` [S69] [S71]; its `Log results` dialog replaces it [S69] [S47]. The
   presentation-less `EmomBlock` still holds it, and no route draws it [S39] [S70].
-- **X5** R50, running helper [S02]. Status: not applied in `AmrapBlock`, where `Nothing to enter now.
-  Record your rounds afterwards if you like.` is still copy [S40]. No route draws `AmrapBlock`: the
-  AMRAP that `TimedWorkoutFlow` draws on `/workout` says `Log when complete` while it runs [S69]
-  [S70]. The requested wording is `log when complete`; its casing was left to this pass [S02] and G20
-  writes `Log when complete` [S01].
+- **X5** R50, running helper [S02]. Status: applied (Round 7's `TimedWorkoutFlow`). The AMRAP that
+  `TimedWorkoutFlow` draws on `/workout` says `Log when complete` while it runs, and the old helper is
+  not copy there [S69] [S70]. The presentation-less `AmrapBlock`, which no route draws, still holds
+  `Nothing to enter now. Record your rounds afterwards if you like.` [S40] [S70]. Recorded as applied
+  on the owner's decision of 2026-11-30 (Eric, chat: "great, this is done then"). The requested
+  wording is `log when complete`; its casing was left to this pass [S02] and G20 writes `Log when
+  complete` [S01].
 - **X6** R70, ladder suffix [S02]. Status: applied (TASK-012). `— same every round` was copy at the
   base [S67] and is not copy in the route's ladder rounds, which `LadderPrescription` draws from
   `ladderRoundReadings` [S44] [S45] [S69]. The presentation-less `LadderBlock` still holds it in its
@@ -357,7 +359,8 @@ Each is open: no answer is chosen here.
 - **U13** Copy added by this body's tasks and accepted only with them: `Completed in round`, `Weight
   used` [S47], `No movements are left in this` [S49], `No rounds marked yet` [S44], `Undo finish ·
   resume ladder` [S69], `logged` [S36].
-- **U14** R50's casing: `log when complete` [S02] or `Log when complete` [S01].
+- **U14** R50's casing: `log when complete` [S02] or `Log when complete` [S01]. The route draws
+  `Log when complete`, which X5 records as applied [S69].
 - **U15** The dormant numeric capture `How hard was that?` [S62], beside the categorical faces
   [S38].
 
@@ -372,9 +375,9 @@ No option is selected. These are inputs for the owner decisions below, not a des
   deload and rule reads [S25] [S31].
 - **A1** For U1: `Retry` everywhere [S14].
 - **A2** For U1: `Try again` everywhere [S34].
-- **Y1** For COPY-APPLY: a follow-up copy task cites this record and applies X1 and X5 with the
-  owner's answers [S03].
-- **Y2** For COPY-APPLY: a pending task that already touches the surface applies them, named by the
+- **Y1** For COPY-APPLY: a follow-up copy task cites this record and applies X1 with the owner's
+  answers [S03].
+- **Y2** For COPY-APPLY: a pending task that already touches the surface applies it, named by the
   owner [S03].
 - **K1** Every option keeps categories as words and numbers on their own scale [S08] [S10].
 
@@ -393,8 +396,8 @@ No option is selected. These are inputs for the owner decisions below, not a des
   Blocks: applying R09 beyond the History column heading [S02].
 - **COPY-APPLY**
   Owner: Eric, with the controller for the task assignment [S03].
-  Decision: which task applies the selected but not applied X1 (R09) and X5 (R50), Y1 or Y2, because
-  this definition task changes no product copy [S03] [S04].
+  Decision: which task applies the selected but not applied X1 (R09), Y1 or Y2, because this
+  definition task changes no product copy; X5 (R50) is recorded as applied by Round 7 [S03] [S04].
   Blocks: closing G20's selected changes in the product [S01].
 
 ## Limitations
