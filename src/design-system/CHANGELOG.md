@@ -2,6 +2,12 @@
 
 The consumer contract is: the **public entry** (`index.js` / `index.d.ts`), **semantic tokens** (`--surface-*`, `--border-*`, `--text-*`, `--icon-*`), **component props** (see each `.d.ts`), the **`.clr-*` CSS classes**, and the **`data-skin` / `data-theme` / `data-atmosphere` attributes**. Those change only with a note here. Ramp math, internal file layout, and specimen cards are internal and may change freely.
 
+## 0.14.3, CLEAR-side patch — 2026-11-30 · ScrollRegion head first
+
+Not a release: the version stays 0.14.3. CLEAR applied this one change to its runtime and evidence copies; Claude Design is to make the same change before its next export.
+
+- **`ScrollRegion` renders its head before its scroller.** Screen readers and the Tab key now reach a pinned head (a screen's header and its title) before the content, where they used to reach it after. The head is absolutely placed and its stacking is unchanged, so nothing moves on screen. No prop, class or token changed. Approved by the owner (Eric, 2026-11-30).
+
 ## 0.14.3 — 2026-10-01 · Accent bar 12px
 
 - **The accent bar is 12px**, up from 8px, and it's the only width. Picked by comparison; at 8px it read as a thin double line.

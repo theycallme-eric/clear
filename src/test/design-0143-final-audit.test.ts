@@ -83,6 +83,13 @@ const root = resolve(import.meta.dirname, '../..')
 const AUDIT = 'docs/design/CLEAR-0.14.3-FINAL-AUDIT.md'
 const OWNER_QA = 'docs/design/CLEAR-0.14.3-OWNER-QA.md'
 const PACKAGE_HASH = 'e09aa5dfaf7a5e9536e9ffd7b8a00624e38c7702d484dc1e820153e22864a1a8'
+/**
+ * The package as it ships now: 0.14.3 with CLEAR's one approved patch (ScrollRegion renders its
+ * head before its scroller; src/design-system/CHANGELOG.md). Owner decision, Eric, chat,
+ * 2026-11-30: "yes update it". Computed by `hashTree` over src/design-system, as below. The
+ * TASK-034/035/036 capture records stay bound to PACKAGE_HASH, the unpatched package, as history.
+ */
+const PATCHED_PACKAGE_HASH = 'e1dec86d5859073aa474c1b8174caf43bf7cdb34e1c823f5ea1cb01248f4e0d4'
 const GROUPS = [
   { consumer: 'entry-forms', task: 'TASK-034' },
   { consumer: 'collections-settings', task: 'TASK-035' },
@@ -360,8 +367,9 @@ describe('CLEAR 0.14.3 final audit — proof labels', () => {
   })
 
   it('is bound to the package of this tree and to the captured (historical) runtime source', () => {
-    // The package digest the capture harness records still binds to this tree.
-    expect(hashTree(root, ['src/design-system'])).toBe(PACKAGE_HASH)
+    // The live tree is the patched package (PATCHED_PACKAGE_HASH); the capture records above stay
+    // bound to the unpatched 0.14.3 package (PACKAGE_HASH) as the history they were captured on.
+    expect(hashTree(root, ['src/design-system'])).toBe(PATCHED_PACKAGE_HASH)
     // Owner decision 2026-11-09 (Eric, one-time, recorded in the Agent Runner V2
     // ledger): the 0.14.3 final audit is historical proof of the tree it was
     // captured on, so it must name the runtime source hash recorded in the
