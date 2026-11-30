@@ -270,7 +270,9 @@ function layout(page: Page): Promise<Layout> {
     const foot = region?.querySelector<HTMLElement>(':scope > .clr-scroll-region__foot') ?? null
     const layers = [
       ...(foot ? [foot, ...foot.querySelectorAll<HTMLElement>('.clr-footer')] : []),
-      ...document.querySelectorAll<HTMLElement>('.clr-shell__content > header'),
+      // The header is the screen ScrollRegion's pinned head (src/app/Screen.tsx, B05 REQ-003, #576);
+      // the build read '.clr-shell__content > header', which no longer matches anything.
+      ...document.querySelectorAll<HTMLElement>('main.clr-screen > .clr-scroll-region > .clr-scroll-region__head > header'),
     ]
     const opaqueLayers = layers.filter((layer) => {
       const style = getComputedStyle(layer)

@@ -6,6 +6,7 @@ import { namespaceId } from '../scripts/e2e/namespace.mjs'
 import { expect, test } from './fixtures'
 import { REQUIRED_JOURNEYS, REQUIRED_SCREENS } from './required-routes'
 import { backend } from './support/backend'
+import { routeEntrySettled } from './support/route-entry'
 
 /**
  * REQ-010 / JOURNEY-017 — History list to Review or Session Detail, in a
@@ -408,6 +409,8 @@ test.describe('history-detail — History list to Review or Session Detail on th
     await expect(unstartedRow).toBeVisible()
     await expect(restRow).toHaveCount(1)
     await expect(restRow.getByRole('link')).toHaveCount(0)
+    // Scan History at rest, not mid route-entry fade (e2e/support/route-entry.ts).
+    await routeEntrySettled(page)
     await checkA11y()
     await page.screenshot({ path: testInfo.outputPath('vibe-d-history.png') })
 

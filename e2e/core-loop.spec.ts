@@ -341,7 +341,11 @@ test.describe('core loop: a new user, sign-up to Home (REQ-010)', () => {
 
     // Preserve the standing Goal, but explicitly request this one Recovery
     // session. Requested 9 stays 9 on the wire; only the effective value is 3.
-    await expect(page.getByText(new RegExp(`^Goal: ${labelOf(GOALS, MIRROR.goal)}`))).toBeVisible({ timeout: 30_000 })
+    // Round 7 states the Goal as the term "Goal" over its value, with no colon (src/app/Generate.tsx
+    // program summary; TASK-119). Test-update rule 2026-11-23: the build read /^Goal: <label>/.
+    const goalTerm = page.locator('main').getByText('Goal', { exact: true })
+    await expect(goalTerm).toBeVisible({ timeout: 30_000 })
+    await expect(goalTerm.locator('..').locator('strong')).toHaveText(labelOf(GOALS, MIRROR.goal))
     const recovery = page.getByRole('button', { name: 'Recovery session', exact: true })
     await recovery.click()
     await expect(recovery).toHaveAttribute('aria-pressed', 'true')

@@ -765,20 +765,6 @@ async function seconds(timer: Locator) {
   return mm * 60 + ss
 }
 
-/** The four public faces, read from the vendored icon source itself. */
-const ICON_SOURCE = readFileSync(resolve(process.cwd(), 'src/design-system/assets/icons.tsx'), 'utf8')
-function publicMouth(name: string) {
-  const match = new RegExp(`export const ${name} = [\\s\\S]*?<path d="([^"]+)"`).exec(ICON_SOURCE)
-  if (!match) throw new Error(`The public set has no ${name}`)
-  return match[1]
-}
-const MOOD_FACES = [
-  { label: 'Worn', glyph: 'Frown' },
-  { label: 'Flat', glyph: 'Meh' },
-  { label: 'Ready', glyph: 'Smile' },
-  { label: 'Peak', glyph: 'SmilePlus' },
-] as const
-
 /** No app source draws a face of its own: no local component, no face circle. */
 function localFaceDialect() {
   const root = resolve(process.cwd(), 'src')
@@ -1603,23 +1589,10 @@ backendTest('summary: metric cards, debrief card, public moods, save busy, error
     evidence.note('containment', 'Summary: Duration and Streak are each their own small card; the mood choice and notes share the Workout feedback dialog frame with their labels inside; Save and close is in that dialog\'s form (TASK-045).', { ...layout, ...probe })
   }, { variant: 'unrecorded', skins: true, short: save })
 
-  // The public faces, by geometry: the vendored mouth, one path, no plus.
-  const faces = await moods.evaluate((group) => Array.from(group.querySelectorAll('[role="radio"]')).map((radio) => {
-    const face = Array.from(radio.querySelectorAll('svg')).find((svg) => svg.querySelector('circle[r="9.5"]'))
-    return {
-      label: radio.textContent?.trim() ?? '',
-      paths: face ? Array.from(face.querySelectorAll('path')).map((path) => path.getAttribute('d')) : [],
-      circles: face?.querySelectorAll('circle').length ?? 0,
-      lines: face?.querySelectorAll('line, rect, polyline').length ?? 0,
-    }
-  }))
-  for (const { label, glyph } of MOOD_FACES) {
-    expect(faces.find((face) => face.label === label), `${label} draws ${glyph}`).toEqual({
-      label, paths: [publicMouth(glyph)], circles: 3, lines: 0,
-    })
-  }
+  // Retired: the drawn mood-face geometry read (the feeling row draws numbers since U43, #508;
+  // Eric, 2026-11-30, "Yes, retire them"). The source check below stays.
   expect(localFaceDialect(), 'a local face dialect remains in app source').toEqual([])
-  evidence.note('contract', 'Worn/Flat/Ready/Peak draw the public Frown/Meh/Smile/SmilePlus exactly (mouth path read from the vendored icons.tsx); SmilePlus is one wide smile with no plus; no app source defines a face of its own.', faces)
+  evidence.note('contract', 'No app source defines a face of its own.')
 
   // Keyboard: the roving radio group moves selection with the arrows.
   // The group's one tab stop, then the arrows to the last face.

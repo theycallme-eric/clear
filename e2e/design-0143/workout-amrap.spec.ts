@@ -531,9 +531,9 @@ test('JOURNEY-024: the AMRAP window is hands-off, the optional result is compare
   await expect(page.getByRole('list', { name: 'Movements in this AMRAP', exact: true })).toBeVisible()
 
   // Ready: the window is stated, the round is listed, and there is no goal. Round 7 states the
-  // window on the card's meta line and has no "Each round:" lead-in (TASK-110, AC-R003-01;
-  // task-009 reads '8 MIN'). Test-update rule 2026-11-23: the build read 'As many rounds as
-  // possible in 05:00.' and 'Each round:'.
+  // window on the card's meta line (TASK-110, AC-R003-01; task-009 reads '8 MIN'). Test-update
+  // rule 2026-11-23: the build read 'As many rounds as possible in 05:00.'.
+  // Retired: the 'Each round:' read (Round 7 has no such line; Eric, 2026-11-30, "Yes, retire them").
   await expect(page.locator('[data-structure-meta]').getByText('5 MIN', { exact: true })).toBeVisible()
   await expect(movement(page, 1, first.id).getByText('10 reps', { exact: true })).toBeVisible()
   await expect(movement(page, 2, second.id).getByText('10 reps', { exact: true })).toBeVisible()
