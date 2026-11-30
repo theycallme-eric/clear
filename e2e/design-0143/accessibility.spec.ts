@@ -1,4 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import type { Page } from '@playwright/test'
 
 import { namespaceId } from '../../scripts/e2e/namespace.mjs'
@@ -330,7 +332,11 @@ function layout(page: Page): Promise<Layout> {
       // The public Card's heading slot is a span: a block heading must never sit inside one.
       headingsInSpans: [...document.querySelectorAll('main .clr-card__body span.label :is(h1,h2,h3,h4,h5,h6)')].map(name),
       cardsInCards: document.querySelectorAll('.clr-card .clr-card').length,
-      scrollers: document.querySelectorAll('.clr-scroll-region__scroller').length,
+      // One page scroller. /workout's pinned footer caps its rest entry in a FittedScrollRegion
+      // (src/app/Workout.tsx `clr-workout-footer__entry`, B05 REQ-003): a box that scrolls only past
+      // its allowance, inside the footer, allowed by name. Any other scroller still counts.
+      scrollers: [...document.querySelectorAll('.clr-scroll-region__scroller')].filter((element) =>
+        !element.matches('.clr-scroll-region__foot .clr-workout-footer__entry[data-fitted-scroll] .clr-scroll-region__scroller')).length,
       nestedOwners,
       documentOverflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       documentScrollTop: root.scrollTop,
@@ -431,7 +437,8 @@ async function expectShortReachable(page: Page, where: string) {
       }
     }
     // The content above the footer still reaches its last item in the one owner.
-    const reachedEnd = await page.locator('.clr-scroll-region__scroller').evaluate((element) => {
+    // The page's own scroller: /workout's footer also holds the fitted rest entry's region (B05 REQ-003).
+    const reachedEnd = await page.locator('main.clr-screen > .clr-scroll-region > .clr-scroll-region__scroller').evaluate((element) => {
       element.scrollTop = element.scrollHeight
       return Math.abs(element.scrollHeight - element.clientHeight - element.scrollTop) <= 1
     })
@@ -1241,6 +1248,20 @@ test.describe('reduced motion', () => {
   })
 })
 
+/**
+ * The CRT Glass field's two decorative Web Animation ids (scanline drift, grain refresh), read
+ * from their one owner, `CRT_FIELD_ANIMATIONS` in src/ui/crt-field/crt-field.tsx, rather than
+ * restated here. That module cannot be imported into a spec: it imports its stylesheet, which
+ * Playwright's loader cannot parse.
+ */
+function crtFieldAnimationIds(): string[] {
+  const source = readFileSync(resolve(process.cwd(), 'src/ui/crt-field/crt-field.tsx'), 'utf8')
+  const literal = /export const CRT_FIELD_ANIMATIONS = Object\.freeze\((\{[^}]*\})\)/.exec(source)?.[1]
+  const ids = literal === undefined ? [] : [...literal.matchAll(/:\s*'([^']+)'/g)].map((match) => match[1])
+  expect(ids, 'CRT_FIELD_ANIMATIONS names the field\'s two loops').toHaveLength(2)
+  return ids
+}
+
 backendTest('motion: one breathing atmosphere, interrupted entries cut, one informative loop', async ({
   page, visit, world,
 }) => {
@@ -1308,11 +1329,16 @@ backendTest('motion: one breathing atmosphere, interrupted entries cut, one info
   await reached(page, '/review', TITLE)
   await startWorkout(page)
   await settled(page)
-  const loops = await page.evaluate(() => document.getAnimations()
+  // The CRT Glass field's two decorative loops (scanline drift and grain refresh) are Web
+  // Animations that ced9357f moved above the interface, out of .clr-atmosphere; they are exempt
+  // by their own ids (CRT_FIELD_ANIMATIONS), so any other second interface loop still fails.
+  const loops = await page.evaluate((decorative) => document.getAnimations()
     .filter((animation) => animation.playState === 'running' &&
       animation.effect?.getComputedTiming().iterations === Infinity &&
-      !(animation.effect as KeyframeEffect | null)?.target?.closest('.clr-atmosphere'))
-    .map((animation) => (animation as CSSAnimation).animationName))
+      !(animation.effect as KeyframeEffect | null)?.target?.closest('.clr-atmosphere') &&
+      !decorative.includes(animation.id))
+    .map((animation) => (animation as CSSAnimation).animationName || animation.id),
+  crtFieldAnimationIds())
   expect(loops.length, `more than one interface loop: ${loops.join(', ')}`).toBeLessThanOrEqual(1)
   // The session clock is a labelled, static readout, not only something that moves.
   await expect(page.getByRole('timer', { name: 'Session time', exact: true })).toHaveText(/\d/)
