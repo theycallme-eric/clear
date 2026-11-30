@@ -189,7 +189,10 @@ async function generate(page: Page, visit: (path: string) => Promise<void>, titl
   await heading(page, 'Generate')
   // A returning athlete's Focus is recommended from history; a first one is asked.
   const anchor = page.getByRole('group', { name: 'Anchor', exact: true })
-  const focus = page.getByText(/^Focus:/)
+  // Round 7's recommended Focus is its value as the control, named "<value>, change focus"
+  // (src/app/Generate.tsx changeFocusName; owner decision 2026-11-30, UAT item 2).
+  // Test-update rule 2026-11-23: the build read /^Focus:/.
+  const focus = page.getByRole('button', { name: /^\S.*, change focus$/ })
   await expect(anchor.or(focus).first()).toBeVisible({ timeout: 30_000 })
   if (await anchor.isVisible()) await anchor.getByRole('button', { name: 'Lower body', exact: true }).click()
   await page.getByRole('button', { name: 'Generate workout', exact: true }).click()

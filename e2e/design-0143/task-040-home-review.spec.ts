@@ -754,8 +754,13 @@ test.describe('TASK-040 — Home and Review additive before-state artifacts', ()
     await openFavorite(page, visit, title)
     // Labels follow the section types; no generated title reaches the screen.
     // TASK-002 (AC-R002-02, R37): each is a static section heading, not a toggle.
-    for (const label of ['Warm-up', 'Primary lift', 'Conditioning']) {
-      await expect(main.getByRole('heading', { level: 2, name: label, exact: true })).toBeVisible()
+    // Round 7 repeats the section name as the H2 of each of its block cards (UAT-LIST, TASK-112;
+    // e2e/refinement/task-002), so Primary lift's two blocks give two. Test-update rule
+    // 2026-11-23: the build read one heading per section.
+    for (const [label, cards] of [['Warm-up', 1], ['Primary lift', 2], ['Conditioning', 1]] as const) {
+      const headings = main.getByRole('heading', { level: 2, name: label, exact: true })
+      await expect(headings).toHaveCount(cards)
+      for (let card = 0; card < cards; card += 1) await expect(headings.nth(card)).toBeVisible()
       await expect(main.getByRole('button', { name: new RegExp(`^${label}`) })).toHaveCount(0)
     }
     for (const prose of custom) await expect(main.getByText(prose)).toHaveCount(0)
@@ -771,9 +776,12 @@ test.describe('TASK-040 — Home and Review additive before-state artifacts', ()
     const supersetGroup = superset.locator('xpath=..')
     // TASK-003 (AC-C08-01): the badge names the format; its rounds are read
     // on the header's line below it.
-    const supersetCard = superset.locator('xpath=ancestor::*[@data-workout-card][1]')
+    // Round 7's block card is the Card whose group opens with the shared header, and its
+    // rounds are the line under that header (e2e/refinement/task-002, task-003; TASK-110).
+    // Test-update rule 2026-11-23: the build read [data-workout-card] and [data-structure-meta].
+    const supersetCard = superset.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " clr-card ")][1]')
     await expect(supersetCard.locator('.clr-movement-group-header__badge')).toHaveText('SUPERSET')
-    await expect(supersetCard.locator('[data-structure-meta]')).toHaveText('3 ROUNDS')
+    await expect(supersetCard.locator('[data-movement-group-header] + .clr-timed-meta')).toHaveText('3 ROUNDS')
     await expect(supersetGroup.getByText('Rest 75s between rounds', { exact: true })).toBeVisible()
     await expect(circuit.locator('xpath=..').getByText('Rest 60s between rounds', { exact: true })).toBeVisible()
     await expect(main.getByText(/between rounds/)).toHaveCount(2)

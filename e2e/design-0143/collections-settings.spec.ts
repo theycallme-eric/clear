@@ -47,6 +47,11 @@ const REST = '**/rest/v1/**'
 const SKIN_KEY = 'clear.skin'
 const SESSION_KEY = 'clear.auth.session'
 const TITLE = 'TASK-035 reviewable session'
+/**
+ * Home's recent row drops a generated title's trailing "session" (src/ui/history-list.tsx
+ * `recentTitle`, TASK-003 #554). Test-update rule 2026-11-23: the build read the full title there.
+ */
+const RECENT_TITLE = 'TASK-035 reviewable'
 const UNSTARTED_TITLE = 'TASK-035 not-started session'
 const PLACE = 'TASK-035 capture gym'
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
@@ -755,13 +760,13 @@ backendTest('home: groups, arrival, tabs, favorites, routing and resume', async 
     // Only the active tab's panel is exposed.
     const recents = page.getByRole('tabpanel')
     await evidence.shot('Home', '/', 'history-populated', '/', 'Today', async () => {
-      await expect(recents.getByText(TITLE, { exact: true })).toBeVisible()
+      await expect(recents.getByText(RECENT_TITLE, { exact: true })).toBeVisible()
       await expectCurrentCards(page, 'Home history-populated', ['Train today', 'This week', 'Recent workouts'])
       // The quiet action's drawn chevron is part of its text.
       await expect(page.getByRole('link', { name: /^View history/ })).toBeVisible()
       await expectReachableFooter(generate, 'Home history-populated')
     }, { skins: true, short: generate })
-    await recents.getByText(TITLE, { exact: true }).click()
+    await recents.getByText(RECENT_TITLE, { exact: true }).click()
     await expect(page).toHaveURL((url) => url.pathname === '/review')
     await evidence.shot('Home', '/', 'compatible-review-entry', '/review', TITLE, () =>
       expect(page.getByRole('button', { name: 'Start workout', exact: true })).toBeEnabled(),
@@ -804,7 +809,7 @@ backendTest('home: groups, arrival, tabs, favorites, routing and resume', async 
     await page.getByRole('button', { name: 'Retry', exact: true }).click()
     await expect(favorites.getByText(TITLE).first()).toBeVisible()
     await recentTab.click()
-    await expect(recents.getByText(TITLE, { exact: true })).toBeVisible()
+    await expect(recents.getByText(RECENT_TITLE, { exact: true })).toBeVisible()
 
     // An active session takes the top slot and the primary footer.
     const active = await actor.persist('TASK-035 active session', 0)
@@ -847,7 +852,7 @@ backendTest('responsive: representative route families in the missing skins and 
     await visibleText(page, 'Saved to favorites')
     await visit('/')
     await evidence.shot('Home', '/', 'history-populated', '/', 'Today', async () => {
-      await expect(page.getByRole('tabpanel').getByText(TITLE, { exact: true })).toBeVisible()
+      await expect(page.getByRole('tabpanel').getByText(RECENT_TITLE, { exact: true })).toBeVisible()
       await expectCurrentCards(page, 'Responsive Home', ['Train today', 'This week', 'Recent workouts'])
       await expectReachableFooter(generate, 'Responsive Home')
     }, { ...responsive, short: generate })
@@ -1034,7 +1039,10 @@ backendTest('history: one card, filters, pagination, routing, loading and error'
     { variant: 'transition-destination' })
 
     await visit('/history')
-    await filter.selectOption('unstarted')
+    // A never-started session is listed under All entries; "Not started" is no longer a filter
+    // choice (src/state/history.ts HISTORY_FILTERS, R08; carried onto Round 7 by A3 task 2).
+    // Test-update rule 2026-11-23: the build selected 'unstarted'.
+    await filter.selectOption('all')
     await list.getByText(UNSTARTED_TITLE, { exact: true }).click()
     const unstartedPath = `/history/${unstarted.session.id}`
     await expect(page).toHaveURL((url) => url.pathname === unstartedPath)
@@ -1153,7 +1161,8 @@ backendTest('detail: metadata, ruled sections, refusals, restart and favorite', 
     await visit(at)
     await page.getByRole('button', { name: 'Back', exact: true }).click()
     await expect(page).toHaveURL((url) => url.pathname === '/history')
-    await page.getByLabel('Show').selectOption('unstarted')
+    // Never-started sessions are under All entries (HISTORY_FILTERS, R08); the build selected 'unstarted'.
+    await page.getByLabel('Show').selectOption('all')
     await page.getByRole('list', { name: 'Workout history' }).getByText(UNSTARTED_TITLE, { exact: true }).click()
     await expect(page).toHaveURL((url) => url.pathname === unstartedAt)
     await page.getByRole('button', { name: 'Back', exact: true }).click()

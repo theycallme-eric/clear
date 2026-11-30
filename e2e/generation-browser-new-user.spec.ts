@@ -380,8 +380,12 @@ test.describe('critical browser lane: a new user, sign-up to Review (REQ-023)', 
 
     // ── Generate ───────────────────────────────────────────────────────────
     await screen('Generate', 'Generate')
-    // The saved Goal is shown as context rather than asked for again.
-    await expect(page.getByText(/^Goal: Strength/)).toBeVisible({ timeout: 30_000 })
+    // The saved Goal is shown as context rather than asked for again. Round 7 states it as the
+    // term "Goal" over its value, with no colon (src/app/Generate.tsx program summary; TASK-119).
+    // Test-update rule 2026-11-23: the build read /^Goal: Strength/.
+    const goalTerm = page.locator('main').getByText('Goal', { exact: true })
+    await expect(goalTerm).toBeVisible({ timeout: 30_000 })
+    await expect(goalTerm.locator('..').locator('strong')).toHaveText('Strength')
     await pressGenerate(page)
 
     // ── Loading ────────────────────────────────────────────────────────────

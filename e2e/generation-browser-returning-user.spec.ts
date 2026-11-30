@@ -392,9 +392,11 @@ test.describe('critical browser lane: a returning user with the owner’s saved 
 
     // The saved Goal is shown as context rather than asked for again; with no
     // history yet, the athlete supplies only the Focus (labelled Anchor).
-    await expect(
-      page.getByText(new RegExp(`^Goal: ${labelOf(GOALS, MIRROR.goal)}`)),
-    ).toBeVisible({ timeout: 30_000 })
+    // Round 7 states it as the term "Goal" over its value, with no colon (src/app/Generate.tsx
+    // program summary; TASK-119). Test-update rule 2026-11-23: the build read /^Goal: <label>/.
+    const goalTerm = page.locator('main').getByText('Goal', { exact: true })
+    await expect(goalTerm).toBeVisible({ timeout: 30_000 })
+    await expect(goalTerm.locator('..').locator('strong')).toHaveText(labelOf(GOALS, MIRROR.goal))
     const anchor = page.getByRole('group', { name: 'Anchor', exact: true })
     await expect(anchor).toBeVisible({ timeout: 30_000 })
     await anchor.getByRole('button', { name: 'Full body', exact: true }).click()

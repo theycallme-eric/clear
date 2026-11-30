@@ -612,7 +612,9 @@ async function ruleMismatches(page: Page, where: string) {
       }
     }
 
-    const header = document.querySelector('.clr-shell__content > header')
+    // The fixed header is the screen ScrollRegion's pinned head (src/app/Screen.tsx, B05 REQ-003,
+    // #576). Test-update rule 2026-11-23: the build read '.clr-shell__content > header'.
+    const header = document.querySelector('main.clr-screen > .clr-scroll-region > .clr-scroll-region__head > header')
     if (header) {
       counted.header += 1
       spansViewport(header, 'header', parseFloat(getComputedStyle(header).borderBottomWidth))
@@ -667,7 +669,9 @@ async function chromeMismatches(page: Page, where: string) {
     const failures: string[] = []
     const scroller = document.querySelector<HTMLElement>('main .clr-scroll-region__scroller')
     if (!scroller) return [`${label} · the screen has no ScrollRegion`]
-    const header = document.querySelector('.clr-shell__content > header')
+    // The pinned head's header (src/app/Screen.tsx, B05 REQ-003, #576); the build read
+    // '.clr-shell__content > header' (test-update rule 2026-11-23).
+    const header = document.querySelector('main.clr-screen > .clr-scroll-region > .clr-scroll-region__head > header')
     const foot = document.querySelector('main .clr-scroll-region__foot')
     const content = scroller.querySelector('.clr-screen__content')
     const boxes = () => ({

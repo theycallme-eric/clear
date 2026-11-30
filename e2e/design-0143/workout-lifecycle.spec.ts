@@ -916,15 +916,17 @@ backendTest('responsive: original route families and seven renderers across widt
   }, { variant: 'responsive-debrief', skins: true, acrossSkins: true, short: save })
   const moods = page.getByRole('radiogroup')
   await moods.locator('[role="radio"][tabindex="0"]').focus()
-  await expect(moods.getByRole('radio', { name: 'Spent', exact: true })).toBeFocused()
-  for (const name of ['Worn', 'Flat', 'Ready', 'Peak']) {
+  await expect(moods.getByRole('radio', { name: '1, Spent', exact: true })).toBeFocused()
+  // U43 (#508): each feeling is named by its number, then its word ("4, Ready").
+  // Test-update rule 2026-11-23: the build read the word alone.
+  for (const name of ['2, Worn', '3, Flat', '4, Ready', '5, Peak']) {
     await page.keyboard.press('ArrowRight')
     // ChoiceGroup moves focus on requestAnimationFrame; Space must wait for it.
     await expect(moods.getByRole('radio', { name, exact: true })).toBeFocused()
   }
   await page.keyboard.press('Space')
   await evidence.shot('Summary', '/summary', 'debrief-unrecorded-or-saved', '/summary', 'Nice work', async () => {
-    await expect(moods.getByRole('radio', { name: 'Peak', exact: true })).toHaveAttribute('aria-checked', 'true')
+    await expect(moods.getByRole('radio', { name: '5, Peak', exact: true })).toHaveAttribute('aria-checked', 'true')
     expect((await focusProbe(page)).focusVisible).toBe(true)
   }, { variant: 'responsive-keyboard-mood', skins: true, acrossSkins: true })
   expect(evidence.modelAttempts()).toBe(0)
@@ -1005,7 +1007,10 @@ backendTest('review: briefing geometry, load suggestion, regenerate, start busy,
   // The load suggestion is the movement's own attached TextAction. Swap is the
   // other TextAction on a Review row, in the movement's slot beside its name
   // (TASK-002 AC-C06-01), so the first TextAction on the screen is a Swap.
-  const suggestion = page.locator('main [data-movement-identity] > .clr-text-action').first()
+  // Round 7's MovementIdentity has no [data-movement-identity] (TASK-112, A3 task 1); the
+  // suggestion is the row's TextAction carrying its confidence (src/ui/load-suggestion.tsx).
+  // Test-update rule 2026-11-23: the build read '[data-movement-identity] > .clr-text-action'.
+  const suggestion = page.locator('main .clr-text-action[data-confidence]').first()
   await evidence.shot('Review', '/review', 'validated-workout', at, TITLE, async () => {
     await expect(start).toBeEnabled()
     await expect(regenerate).toBeEnabled()
@@ -1573,11 +1578,13 @@ backendTest('summary: metric cards, debrief card, public moods, save busy, error
     const probe = await expectContained(page, 'Summary')
     // TASK-045: the mood and notes share the Workout feedback dialog's one
     // frame, with Save and close inside its form; no pinned foot remains.
+    // Round 7's frame is the logging dialog itself, `dialog.clr-logging-overlay` (src/ui/logging-overlay.tsx,
+    // A3 TASK-106/114). Test-update rule 2026-11-23: the build read '[data-logging-frame]'.
     const layout = await page.evaluate(() => {
       const card = (text: string) => Array.from(document.querySelectorAll('main h2, main h3, main legend, main label'))
         .find((el) => el.textContent?.trim() === text)?.closest('.clr-card') ?? null
       const framed = (text: string) => Array.from(document.querySelectorAll('dialog[open] legend, dialog[open] label'))
-        .find((el) => el.textContent?.trim() === text)?.closest('[data-logging-frame]') ?? null
+        .find((el) => el.textContent?.trim() === text)?.closest('dialog.clr-logging-overlay') ?? null
       const duration = card('Duration')
       const streak = card('Streak')
       const legend = framed('How do you feel?')
@@ -1588,7 +1595,7 @@ backendTest('summary: metric cards, debrief card, public moods, save busy, error
         durationSmall: duration ? duration.getBoundingClientRect().width < document.querySelector('main')!.getBoundingClientRect().width : false,
         debriefOneCard: legend !== null && legend === field,
         debriefSeparateFromMetrics: legend !== duration && legend !== streak,
-        pinned: !!button && button.closest('form#summary-debrief') !== null && button.closest('[data-logging-frame]') === legend,
+        pinned: !!button && button.closest('form#summary-debrief') !== null && button.closest('dialog.clr-logging-overlay') === legend,
       }
     })
     expect(layout).toEqual({ durationOwnCard: true, streakOwnCard: true, durationSmall: true,
@@ -1617,9 +1624,10 @@ backendTest('summary: metric cards, debrief card, public moods, save busy, error
   // Keyboard: the roving radio group moves selection with the arrows.
   // The group's one tab stop, then the arrows to the last face.
   await moods.locator('[role="radio"][tabindex="0"]').focus()
-  await expect(moods.getByRole('radio', { name: 'Spent', exact: true })).toBeFocused()
+  await expect(moods.getByRole('radio', { name: '1, Spent', exact: true })).toBeFocused()
   for (let step = 0; step < 4; step += 1) await page.keyboard.press('ArrowRight')
-  const peak = moods.getByRole('radio', { name: 'Peak', exact: true })
+  // U43 (#508): the feeling's name is its number, then its word; the build read 'Peak'.
+  const peak = moods.getByRole('radio', { name: '5, Peak', exact: true })
   await expect(peak).toBeFocused()
   await page.keyboard.press('Space')
   await expect(peak).toHaveAttribute('aria-checked', 'true')
@@ -1673,7 +1681,7 @@ backendTest('summary: metric cards, debrief card, public moods, save busy, error
     }, { variant: 'independent-error' })
   } finally { await streak.dispose() }
   await page.getByRole('button', { name: 'Retry', exact: true }).click()
-  await moods.getByRole('radio', { name: 'Peak', exact: true }).click()
+  await moods.getByRole('radio', { name: '5, Peak', exact: true }).click()
   await notes.fill('TASK-036 capture debrief.')
   await save.click()
   await evidence.shot('Summary', '/summary', 'done-home', '/', 'Today', async () => {
@@ -1685,7 +1693,7 @@ backendTest('summary: metric cards, debrief card, public moods, save busy, error
   })
   await visit('/summary')
   await evidence.shot('Summary', '/summary', 'debrief-unrecorded-or-saved', at, 'Nice work', async () => {
-    await expect(moods.getByRole('radio', { name: 'Peak', exact: true })).toHaveAttribute('aria-checked', 'true')
+    await expect(moods.getByRole('radio', { name: '5, Peak', exact: true })).toHaveAttribute('aria-checked', 'true')
     await expect(notes).toHaveValue('TASK-036 capture debrief.')
     await expect(page.getByText(`${TITLE}, done.`, { exact: true })).toBeVisible()
   }, { variant: 'saved' })
