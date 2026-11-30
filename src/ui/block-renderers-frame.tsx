@@ -231,6 +231,11 @@ const MARKER_WORDS: Readonly<Record<'now' | 'next', string>> = {
 export interface BlockMovementItemProps {
   /** Which movement is live, where the structure tracks a position. */
   marker?: BlockMovementMarker
+  /**
+   * The live movement, for a renderer that draws its own marker words
+   * (Round 7's `TimedWorkoutFlow`): `aria-current` only, no second word.
+   */
+  current?: boolean
   children?: ReactNode
 }
 
@@ -239,10 +244,10 @@ export interface BlockMovementItemProps {
  * `aria-current` is how the same fact reaches a screen reader — colour is
  * never the cue.
  */
-function MovementItem({ marker = null, children }: BlockMovementItemProps) {
+function MovementItem({ marker = null, current = false, children }: BlockMovementItemProps) {
   return (
     <li
-      aria-current={marker === 'now' ? 'step' : undefined}
+      aria-current={marker === 'now' || current ? 'step' : undefined}
       className="clr-stack--tight"
       style={STACK_STYLE}
     >

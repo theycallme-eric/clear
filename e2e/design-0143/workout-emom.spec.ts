@@ -417,9 +417,10 @@ test('JOURNEY-023: hands-off EMOM targets follow the scheduled minute, survive b
   // TASK-011 (C32, AC-R011-01; R40) supersedes the NOT STARTED caption. Round 7 draws no clock
   // before Start, states the window and its rest on the meta line, and marks the second minute's
   // movement Next (TASK-117; UAT-LIST "Before Start an EMOM marks its second movement Next").
-  // Each row's minute reads `Min 1 · …`; the live row has no "Each turn" line, and the whole
-  // sequence is read once the schedule ends (below). Test-update rule 2026-11-23: the build read
-  // 'MIN 1 OF 6', the first movement's Next, 'MIN 1 · 6 reps' and 'Each turn: 6-8-10'.
+  // Each row's minute reads `Min 1 · …`, and the whole sequence is read once the schedule ends
+  // (below). Test-update rule 2026-11-23: the build read 'MIN 1 OF 6', the first movement's Next
+  // and 'MIN 1 · 6 reps'.
+  // Retired: the 'Each turn: 6-8-10' read (Round 7 has no live equivalent; Eric, 2026-11-30, "Yes, retire them").
   await expect(timer).toHaveCount(0)
   await expect(page.locator('[data-structure-meta]')).toHaveText('6 MIN · 15s rest at the end of each minute')
   await expect(second.getByText('Next', { exact: true })).toBeVisible()
@@ -449,9 +450,8 @@ test('JOURNEY-023: hands-off EMOM targets follow the scheduled minute, survive b
   // On a phone the countdown is in view without scrolling, so it can be read
   // from across the room.
   await expect(timer).toBeInViewport()
-  // Kept as written (reported, not changed: test-update rule 2026-11-23). Round 7's EMOM row
-  // (`TimedWorkoutFlow`) shows the word Now but passes no `marker`, so `aria-current` is never set;
-  // the shipped EmomBlock set it (emom-block.tsx `markerFor`), and no Round 7 record drops it.
+  // The live movement is aria-current while its minute's work runs, as the shipped EmomBlock's
+  // `markerFor` set it (restored in TimedWorkoutFlow; Eric, 2026-11-30, "Yes, restore it").
   await expect(first).toHaveAttribute('aria-current', 'step')
   await expect(first.getByText('Min 1 · 6 reps', { exact: true })).toBeVisible()
   await expectHandsOff(page)

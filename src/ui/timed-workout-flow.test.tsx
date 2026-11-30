@@ -2676,6 +2676,40 @@ describe('TASK-011 EMOM schedule and end logging without a completion counter', 
     expect(source).toMatch(/view\.phase === 'paused' \? 'Paused'/)
   }, EMOM_TIMEOUT)
 
+  it('the live EMOM movement is aria-current only while its minute\'s work runs, as the shipped EmomBlock marked it', async () => {
+    // Owner decision (Eric, 2026-11-30, "Yes, restore it"): Round 7 draws the Now word, and the
+    // row carries `aria-current="step"` by the old `markerFor` rule — not before Start, not in
+    // the minute's rest window, not once ended; held while paused.
+    const user = userEvent.setup()
+    await openEmom()
+    const current = () => {
+      const list = within(emomCard()).getByRole('list', { name: EMOM_WORK_LIST })
+      return [...list.querySelectorAll<HTMLElement>(':scope > li[aria-current]')].map((item) => [
+        item.querySelector('.clr-movement-identity__name > span')?.textContent?.replace(/^\d+\s*/, '') ?? '',
+        item.getAttribute('aria-current'),
+      ])
+    }
+    const [swing, burpee] = EMOM_MOVEMENTS
+
+    expect(current()).toEqual([])
+    await user.click(within(emomCard()).getByRole('button', { name: 'Start EMOM' }))
+    expect(current()).toEqual([[swing, 'step']])
+    advance(60 - EMOM_REST_SECONDS - 1)
+    expect(current()).toEqual([[swing, 'step']])
+    // The rest window: Round 7 keeps its Now word, but the work is over, so nothing is current.
+    advance(1)
+    expect(emomWords()).toBe('Minute 1 of 10 · Rest')
+    expect(current()).toEqual([])
+    advance(EMOM_REST_SECONDS)
+    expect(current()).toEqual([[burpee, 'step']])
+    await user.click(within(emomCard()).getByRole('button', { name: 'Pause' }))
+    advance(90)
+    expect(current()).toEqual([[burpee, 'step']])
+    await user.click(within(emomCard()).getByRole('button', { name: 'Resume' }))
+    await user.click(within(emomCard()).getByRole('button', { name: 'Finish early' }))
+    expect(current()).toEqual([])
+  }, EMOM_TIMEOUT)
+
   it('AC-C32-01 EMOM minute progress and Now/Next stay clear across every boundary, a background and a reload, with no phase caption repeating them', async () => {
     const user = userEvent.setup()
     const first = await openEmom()

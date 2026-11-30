@@ -568,7 +568,11 @@ export function TimedWorkoutFlow({ block, format, now = Date.now }: { block: Blo
             const scheduled = format === 'emom' ? scheduledMinuteFor(exercise.position, minute, shape) : null
             const detail = format === 'emom' && scheduled !== null
               ? `Min ${scheduled} · ${targetText(p, targetForMinute(p, scheduled, shape.size))}` : targetText(p)
-            return <BlockPanel.MovementItem key={exercise.exerciseId}>
+            // The minute's live movement is `aria-current`, as the shipped EmomBlock's `markerFor` set it:
+            // only while its minute's work runs — not before Start, in the rest window or once ended
+            // (owner decision 2026-11-30, "Yes, restore it"). The visible words stay Round 7's.
+            const working = format === 'emom' && !ended && minute.phase === 'work' && exercise.position === minute.activePosition
+            return <BlockPanel.MovementItem key={exercise.exerciseId} current={working}>
               {format === 'emom' && minuteAssignment(exercise.position, shape) !== null
                 ? <BlockPanel.Label>{minuteAssignment(exercise.position, shape)}</BlockPanel.Label> : null}
               {format === 'emom' && !ended && exercise.position === minute.activePosition && view.phase !== 'ready'
