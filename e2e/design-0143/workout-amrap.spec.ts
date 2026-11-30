@@ -380,8 +380,11 @@ test.use({ timezoneId: 'UTC' })
 // ── Reading the screen ───────────────────────────────────────────────────
 
 function movement(page: Page, position: number, id: string): Locator {
+  // Round 7's live row is `MovementIdentity`: the name in a line, not a heading, its ordinal
+  // zero-padded inside it (`01 burpee`; TASK-110, timed-workout-flow.tsx). Test-update rule
+  // 2026-11-23: the build read a heading named '1. <movement>'.
   return page.getByRole('listitem').filter({
-    has: page.getByRole('heading', { name: `${position}. ${display(id)}`, exact: true }),
+    has: page.getByText(`${String(position).padStart(2, '0')} ${display(id)}`, { exact: true }),
   })
 }
 
@@ -407,7 +410,9 @@ const logDialog = (page: Page) => page.getByRole('dialog', { name: 'Log results'
 
 async function openLog(page: Page) {
   if ((await logDialog(page).count()) > 0) return
-  await page.locator('[data-timed-log-opener]').getByRole('button', { name: 'Log results', exact: true }).click()
+  // Round 7's opener sits in the card's `.clr-timed-actions` row (TASK-116; task-009's openerOf).
+  // Test-update rule 2026-11-23: the build read `[data-timed-log-opener]`.
+  await page.locator('.clr-timed-actions').getByRole('button', { name: 'Log results', exact: true }).click()
   await expect(logDialog(page)).toBeVisible()
 }
 
@@ -425,6 +430,17 @@ function roundsShown(page: Page): Locator {
 /** The count the partial-round selector is showing, in the open log. */
 function partialShown(page: Page): Locator {
   return logDialog(page).getByRole('group', { name: 'Reps into the next round', exact: true }).getByRole('status')
+}
+
+/**
+ * A blank count: Round 7's `QuantitySelector` draws a dash named "<label>: not recorded" and
+ * marks it `data-empty` (TASK-116; task-009's `shown`). Test-update rule 2026-11-23: the build
+ * read `data-quantity-value="blank"`.
+ */
+async function expectBlank(count: Locator, label: string) {
+  await expect(count).toHaveAttribute('data-empty', '')
+  await expect(count).toHaveText('—')
+  await expect(count).toHaveAttribute('aria-label', `${label}: not recorded`)
 }
 
 /** One framed count's action (TASK-009, C27), in the open log. */
@@ -501,19 +517,24 @@ async function finishToSummary(page: Page) {
 test('JOURNEY-024: the AMRAP window is hands-off, the optional result is compared like-for-like, and an edited result survives refresh and save recovery into Summary', async ({ page, visit, checkA11y, world, modelPosts }) => {
   test.setTimeout(240_000)
   const [first, second] = world.catalog
-  const timer = page.getByRole('timer', { name: 'Time remaining', exact: true })
+  // Round 7's clock is the block's `TimerFrame`, named for its format and drawn once started
+  // (TASK-104, TASK-108; timed-workout-flow.tsx). Test-update rule 2026-11-23: the build read 'Time remaining'.
+  const timer = page.getByRole('timer', { name: 'AMRAP time', exact: true })
   const sessionTime = page.getByRole('timer', { name: 'Session time', exact: true })
-  // TASK-008 (C23): the window's whole frame carries `data-low` only while the
-  // low-time colour is on (ten seconds left); the breathe and edge are the last five's.
-  const urgentCue = page.locator('[data-timer-frame][data-low]').filter({ has: timer })
+  // TASK-008 (C23): the low-time colour is on only for the last ten seconds. Round 7 draws it as the
+  // clock's own frame in the timer-low role (TASK-108; task-008's frameOf). Test-update rule
+  // 2026-11-23: the build read `[data-timer-frame][data-low]` around the timer.
+  const timerFrame = timer.locator('xpath=ancestor-or-self::*[contains(concat(" ", normalize-space(@class), " "), " clr-chamfer ")][1]')
 
   await page.clock.install({ time: Date.now() })
   await visit('/workout')
   await expect(page.getByRole('list', { name: 'Movements in this AMRAP', exact: true })).toBeVisible()
 
-  // Ready: the window is stated, the round is listed, and there is no goal.
-  await expect(page.getByText('As many rounds as possible in 05:00.', { exact: true })).toBeVisible()
-  await expect(page.getByText('Each round:', { exact: true })).toBeVisible()
+  // Ready: the window is stated, the round is listed, and there is no goal. Round 7 states the
+  // window on the card's meta line and has no "Each round:" lead-in (TASK-110, AC-R003-01;
+  // task-009 reads '8 MIN'). Test-update rule 2026-11-23: the build read 'As many rounds as
+  // possible in 05:00.' and 'Each round:'.
+  await expect(page.locator('[data-structure-meta]').getByText('5 MIN', { exact: true })).toBeVisible()
   await expect(movement(page, 1, first.id).getByText('10 reps', { exact: true })).toBeVisible()
   await expect(movement(page, 2, second.id).getByText('10 reps', { exact: true })).toBeVisible()
   await expectHandsOff(page)
@@ -533,13 +554,16 @@ test('JOURNEY-024: the AMRAP window is hands-off, the optional result is compare
   // Running: the countdown is in view on a phone, and nothing asks for a score.
   await expect(timer).toContainText('04:50')
   await expect(timer).toBeInViewport()
-  await expect(page.getByText('Nothing to enter now. Record your rounds afterwards if you like.', { exact: true })).toBeVisible()
+  // Round 7's running AMRAP says 'Log when complete' (X5, applied by Round 7's TimedWorkoutFlow; owner
+  // decision 2026-11-30, TASK-037.md). Test-update rule 2026-11-23: the build read 'Nothing to enter
+  // now. Record your rounds afterwards if you like.'
+  await expect(page.getByText('Log when complete', { exact: true })).toBeVisible()
   await expectHandsOff(page)
 
   // Backgrounded (phone on the floor): the window is the wall clock's.
   await background(page, amrapStart + 150_000)
   await expect(timer).toContainText('02:30')
-  await expect(urgentCue).toHaveCount(0)
+  await expect(timerFrame).not.toHaveClass(/clr-chamfer--timer-low/)
   await expectHandsOff(page)
 
   // Refreshed mid-window: restored from the stored start, not restarted.
@@ -554,19 +578,20 @@ test('JOURNEY-024: the AMRAP window is hands-off, the optional result is compare
   // The low-time cue, still with nothing to enter.
   await page.clock.pauseAt(amrapStart + 292_000)
   await expect(timer).toContainText('00:08')
-  await expect(urgentCue).toHaveCount(1)
+  await expect(timerFrame).toHaveClass(/clr-chamfer--timer-low/)
   await expectHandsOff(page)
 
   // Expiry: the window closes on its own and the result is offered, blank.
   await page.clock.pauseAt(amrapStart + 320_000)
-  await expect(page.getByText('AMRAP complete', { exact: true })).toBeVisible()
-  await expect(page.getByText('05:00 on the clock')).toBeVisible()
-  await expect(page.getByText('Cap reached', { exact: true })).toBeVisible()
-  await expect(timer).toHaveCount(0)
+  // Round 7's AMRAP clock stays after the window and reads 'Time complete' over the window left
+  // (R7-3, Eric 2026-11-20/22; TASK-110; task-009). The elapsed window is still the saved row's
+  // `elapsed_seconds`, below. Test-update rule 2026-11-23: the build read 'AMRAP complete',
+  // '05:00 on the clock', 'Cap reached' and no timer.
+  await expect(timer).toContainText('Time complete. 0 seconds')
   // TASK-009 (C26, C28): offered as the log's two blank counts.
   await openLog(page)
-  await expect(roundsShown(page)).toHaveAttribute('data-quantity-value', 'blank')
-  await expect(partialShown(page)).toHaveAttribute('data-quantity-value', 'blank')
+  await expectBlank(roundsShown(page), 'Rounds completed')
+  await expectBlank(partialShown(page), 'Reps into the next round')
   await expectNoResetControls(page)
   // Blank is not a score, and claims no comparison.
   await expect(page.getByText(/^Score:/)).toHaveCount(0)
@@ -645,19 +670,24 @@ test('JOURNEY-024: a result left blank never blocks completion and is stored as 
   // Finished early, and nothing entered.
   await page.clock.pauseAt(amrapStart + 95_000)
   await page.getByRole('button', { name: 'Finish early', exact: true }).click()
-  await expect(page.getByText('01:35 on the clock')).toBeVisible()
-  await expect(page.getByText('Cap reached', { exact: true })).toHaveCount(0)
+  // Round 7's clock settles on the window left (03:25 of 05:00, after 01:35 of work) and says
+  // 'Finished', never its cap word 'Time complete' (TASK-110; task-009). The 95 s worked is the
+  // saved row's `elapsed_seconds`, below. Test-update rule 2026-11-23: the build read
+  // '01:35 on the clock' and no 'Cap reached'.
+  const timer = page.getByRole('timer', { name: 'AMRAP time', exact: true })
+  await expect(timer).toContainText('Finished. 3 minutes 25 seconds')
+  await expect(timer).not.toContainText('Time complete')
   // TASK-009 (C28): blank counts — stopping early filled nothing in.
   await openLog(page)
-  await expect(roundsShown(page)).toHaveAttribute('data-quantity-value', 'blank')
-  await expect(partialShown(page)).toHaveAttribute('data-quantity-value', 'blank')
+  await expectBlank(roundsShown(page), 'Rounds completed')
+  await expectBlank(partialShown(page), 'Reps into the next round')
   await expect(page.getByText(/^Score:/)).toHaveCount(0)
   await page.clock.resume()
 
   // TASK-009 (C28, R57) supersedes "entered and cleared again": Clear rounds
   // is gone, with nothing in its place, so the blank here is simply left blank.
   await expectNoResetControls(page)
-  await expect(roundsShown(page)).toHaveAttribute('data-quantity-value', 'blank')
+  await expectBlank(roundsShown(page), 'Rounds completed')
 
   await closeLog(page)
   await page.getByRole('button', { name: 'Next section', exact: true }).click()

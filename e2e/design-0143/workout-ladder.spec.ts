@@ -431,9 +431,18 @@ test.use({ timezoneId: 'UTC' })
 
 // ── Reading the screen ───────────────────────────────────────────────────
 
+/**
+ * Every timed ladder's round list. Round 7 names the compact grid "Prescribed ladder rounds"
+ * (A3 TASK-105, `LadderPrescription` in src/ui/ladder-rungs.tsx; UAT-LIST "Round 7 wording").
+ * Test-update rule 2026-11-23: the build read 'Rounds in this ladder'.
+ */
+function roundLists(page: Page): Locator {
+  return page.getByRole('list', { name: 'Prescribed ladder rounds', exact: true })
+}
+
 /** The `n`th timed ladder's round list, in the order the section prescribes. */
 function rounds(page: Page, index: number): Locator {
-  return page.getByRole('list', { name: 'Rounds in this ladder', exact: true }).nth(index)
+  return roundLists(page).nth(index)
 }
 
 /**
@@ -462,13 +471,41 @@ function ending(page: Page): Locator {
  * results", one at a time, over a workout that is inert while it is open.
  */
 function openLadderLog(page: Page): Locator {
-  return page.locator('dialog.clr-accepted-log[open]')
+  // Round 7's logging dialog is `dialog.clr-logging-overlay` (A3 TASK-106, src/ui/logging-overlay.tsx).
+  // Test-update rule 2026-11-23: the build read 'dialog.clr-accepted-log'.
+  return page.locator('dialog.clr-logging-overlay[open]')
+}
+
+/**
+ * The `n`th timed ladder's card: Round 7's `TimedWorkoutFlow` (`.clr-timed-flow[data-timed-format]`,
+ * A3 TASK-105, as e2e/refinement/task-019 reads it), whose "Log results" sits in its
+ * `.clr-timed-actions` row. Test-update rule 2026-11-23: the build read `[data-timed-log-opener]`.
+ */
+function ladderCard(page: Page, index: number): Locator {
+  return page.locator('.clr-timed-flow[data-timed-format="ladder"]').nth(index)
 }
 
 async function openLog(page: Page, index: number) {
   await closeLog(page)
-  await page.locator('[data-timed-log-opener]').nth(index).getByRole('button', { name: 'Log results', exact: true }).click()
+  await ladderCard(page, index).locator('.clr-timed-actions')
+    .getByRole('button', { name: 'Log results', exact: true }).click()
   await expect(openLadderLog(page)).toBeVisible()
+}
+
+/**
+ * Round 7 offers a ladder's "Log results" once its attempt has ended, and opens the log by
+ * itself at Finish (A3 TASK-105/TASK-117, `showLog` in src/ui/timed-workout-flow.tsx; as
+ * e2e/refinement/task-013 drives it). An untimed ladder is therefore started and finished at
+ * once, with nothing tracked, before its result is declared; Finish imports no round (TASK-013,
+ * AC-R013-03), so the answer stays the athlete's. Test-update rule 2026-11-23: the build offered
+ * the log on a ladder that was never started.
+ */
+async function startAndFinish(page: Page, index: number) {
+  const card = ladderCard(page, index)
+  await card.getByRole('button', { name: 'Start ladder', exact: true }).click()
+  await card.getByRole('button', { name: 'Finish', exact: true }).click()
+  await expect(openLadderLog(page)).toBeVisible()
+  await closeLog(page)
 }
 
 async function closeLog(page: Page) {
@@ -554,12 +591,16 @@ test('JOURNEY-029: timed ladders show precomputed rounds, keep free-paced progre
   const timer = page.getByRole('timer', { name: 'Time remaining', exact: true })
   const sessionTime = page.getByRole('timer', { name: 'Session time', exact: true })
   // TASK-008 (C23): the interval's whole frame carries the low colour from ten
-  // seconds left (`data-low`); the breathe and the one edge are the last five's.
-  const countdown = page.locator('[data-timer-frame]').filter({ has: timer })
+  // seconds left; the breathe and the one edge are the last five's. Round 7's interval clock is
+  // its TimerFrame, whose low colour is the timer role of the frame's own chamfer
+  // (`clr-chamfer--timer-low`; A3 TASK-108, src/ui/workout-chrome.tsx, as e2e/refinement/task-008
+  // reads it). Test-update rule 2026-11-23: the build read the frame's `data-low`.
+  const countdown = timer.locator('xpath=ancestor-or-self::*[contains(concat(" ", normalize-space(@class), " "), " clr-chamfer ")][1]')
+  const lowColour = /(?:^|\s)clr-chamfer--timer-low(?:\s|$)/
 
   await page.clock.install({ time: Date.now() })
   await visit('/workout')
-  await expect(page.getByRole('list', { name: 'Rounds in this ladder', exact: true })).toHaveCount(3)
+  await expect(roundLists(page)).toHaveCount(3)
 
   // ENTRY-052 — the scheduled ladder: every round's start, rung target and
   // fixed companion work, already worked out.
@@ -577,12 +618,16 @@ test('JOURNEY-029: timed ladders show precomputed rounds, keep free-paced progre
   await expect(page.getByText('NOT STARTED', { exact: true })).toBeVisible()
   await expect(round(page, 0, 1).getByText('Next', { exact: true })).toBeVisible()
 
-  // ENTRY-053 — free-paced For Time and the capped window, with their caps.
-  await expect(page.getByText('3 rounds · for time, at your pace · 10:00 cap', { exact: true })).toBeVisible()
+  // ENTRY-053 — free-paced For Time and the capped window, with their caps. Round 7's meta line
+  // states a raced ladder's rounds and its cap alone (A3 TASK-110, `summary` in
+  // src/ui/timed-workout-flow.tsx; UAT-LIST "N rounds · 08:00 cap"). Test-update rule 2026-11-23:
+  // the build read '3 rounds · for time, at your pace · 10:00 cap' and
+  // '3 rounds · 06:00 cap on the whole ladder'.
+  await expect(page.getByText('3 rounds · 10:00 cap', { exact: true })).toBeVisible()
   for (const [index, reps] of FREE_PACED_RUNGS.entries()) {
     await expect(round(page, 1, index + 1).getByText(`${reps} × ${display(laddered.id)}`, { exact: true })).toBeVisible()
   }
-  await expect(page.getByText('3 rounds · 06:00 cap on the whole ladder', { exact: true })).toBeVisible()
+  await expect(page.getByText('3 rounds · 06:00 cap', { exact: true })).toBeVisible()
   for (const [index, reps] of CAPPED_RUNGS.entries()) {
     await expect(round(page, 2, index + 1).getByText(`${reps} × ${display(companion.id)}`, { exact: true })).toBeVisible()
   }
@@ -615,7 +660,7 @@ test('JOURNEY-029: timed ladders show precomputed rounds, keep free-paced progre
   await expect(page.getByText('ROUND 2 OF 4', { exact: true })).toBeVisible()
   await expect(round(page, 0, 2)).toHaveAttribute('aria-current', 'step')
   await expect(timer).toContainText('01:10')
-  await expect(countdown).not.toHaveAttribute('data-low')
+  await expect(countdown).not.toHaveClass(lowColour)
   // However long has passed, the free-paced and capped ladders show no progress.
   await expectNoLiveRound(page, 1, FREE_PACED.rounds)
   await expectNoLiveRound(page, 2, CAPPED.rounds)
@@ -624,7 +669,7 @@ test('JOURNEY-029: timed ladders show precomputed rounds, keep free-paced progre
   // The end-of-interval cue, with nothing to press.
   await page.clock.pauseAt(scheduleStart + 145_000)
   await expect(timer).toContainText('00:05')
-  await expect(countdown).toHaveAttribute('data-low', 'true')
+  await expect(countdown).toHaveClass(lowColour)
   // Five seconds before the next start, while the schedule runs: the timer breathes with one edge.
   await expect(timer).toHaveAttribute('data-urgent', 'true')
   await expect(page.locator('[data-countdown-edge]')).toHaveCount(1)
@@ -634,7 +679,7 @@ test('JOURNEY-029: timed ladders show precomputed rounds, keep free-paced progre
   await expect(page.getByText('ROUND 3 OF 4', { exact: true })).toBeVisible()
   await expect(round(page, 0, 3)).toHaveAttribute('aria-current', 'step')
   await expect(timer).toContainText('01:05')
-  await expect(countdown).not.toHaveAttribute('data-low')
+  await expect(countdown).not.toHaveClass(lowColour)
   await projectRender(page, testInfo, 'scheduled-round-3')
 
   // Refreshed inside round 4: restored from the stored start, not restarted.
@@ -673,6 +718,9 @@ test('JOURNEY-029: timed ladders show precomputed rounds, keep free-paced progre
   await openLog(page, 0)
   await expect(ending(page).getByRole('radio', { name: 'Incomplete', exact: true })).toBeChecked()
   await ending(page).getByRole('radio', { name: 'Complete', exact: true }).check()
+  await closeLog(page)
+  await startAndFinish(page, 1)
+  await startAndFinish(page, 2)
   await openLog(page, 1)
   await ending(page).getByRole('radio', { name: 'Complete', exact: true }).check()
   await openLog(page, 2)
@@ -686,8 +734,17 @@ test('JOURNEY-029: timed ladders show precomputed rounds, keep free-paced progre
   await secondRung.click()
   await expect(secondRung).toHaveAttribute('aria-pressed', 'true')
   await expect(reached.getByRole('status')).toHaveText('2 of 3 rounds completed')
-  await expectHandsOff(page)
+  // Round 7's ladder log adds each movement's optional next-round amount and load as number
+  // fields (A3 TASK-117, C37; TASK-AC-339D1096F660), so only the log's other reads stay here: no
+  // set entry, slider or numeric exertion. The screen behind it is read whole once it is closed.
+  // Test-update rule 2026-11-23: the build's log held no number field.
+  const declaredLog = openLadderLog(page)
+  await expect(declaredLog.getByRole('form', { name: /^Log set/ })).toHaveCount(0)
+  await expect(declaredLog.getByRole('slider')).toHaveCount(0)
+  await expect(declaredLog.getByText(/\bRPE\b|exertion|how hard/i)).toHaveCount(0)
   await projectRender(page, testInfo, 'ladders-declared')
+  await closeLog(page)
+  await expectHandsOff(page)
 
   // Save recovery: the shared forward action fails once, the athlete stays on
   // the section with every declaration intact, and the retry is the same action.
@@ -711,7 +768,7 @@ test('JOURNEY-029: timed ladders show precomputed rounds, keep free-paced progre
   } finally {
     await failure.dispose()
   }
-  await expect(page.getByRole('list', { name: 'Rounds in this ladder', exact: true })).toHaveCount(0)
+  await expect(roundLists(page)).toHaveCount(0)
 
   // JOURNEY-029's destination: the next section, then Summary.
   await page.getByRole('button', { name: 'Finish workout', exact: true }).click()

@@ -447,6 +447,18 @@ async function expectHandsOff(page: Page) {
   await expect(main.getByText(/\bRPE\b|exertion|how hard/i)).toHaveCount(0)
 }
 
+/**
+ * Round 7's logging dialog (A3 TASK-106, `AppDialog`) leaves through the design system's
+ * 200 ms close fade, which is a timer (`leave()` in src/design-system/_ds_bundle.js). Under a
+ * paused fake clock that timer never fires, and the closing dialog stays modal over the
+ * workout. A paused journey therefore lets just the fade pass after a close; no observation
+ * is produced by it. Test-update rule 2026-11-23: the build's log closed with no timed fade.
+ */
+async function letDialogClose(page: Page) {
+  await page.clock.runFor(250)
+  await expect(page.locator('dialog.clr-logging-overlay[open]')).toHaveCount(0)
+}
+
 /** Background the tab, let wall-clock time pass, and bring it back. */
 async function background(page: Page, until: number) {
   await page.evaluate(() => {
@@ -491,7 +503,9 @@ async function expectFooterPair(page: Page, forwardName: 'Next section' | 'Finis
   await expect(progress).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
   // TASK-044: the circuit's movement entry is the focused logging dialog (was the half-sheet).
-  if (coveredBySheet) await expect(page.locator('dialog.clr-accepted-log[open]')).toBeVisible()
+  // Round 7's dialog is `dialog.clr-logging-overlay` (A3 TASK-106, src/ui/logging-overlay.tsx).
+  // Test-update rule 2026-11-23: the build read 'dialog.clr-accepted-log' here and below.
+  if (coveredBySheet) await expect(page.locator('dialog.clr-logging-overlay[open]')).toBeVisible()
   await expect.poll(() => navigation.evaluate((nav) =>
     nav.closest('.clr-workout-footer__content[inert]') !== null),
   ).toBe(coveredBySheet)
@@ -546,7 +560,7 @@ async function expectFooterPair(page: Page, forwardName: 'Next section' | 'Finis
         const hit = document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2)
         return {
           inertAncestor: button.closest('.clr-workout-footer__content[inert]') !== null,
-          sheetOnTop: Boolean(hit?.closest('section.clr-set-sheet, dialog.clr-accepted-log')),
+          sheetOnTop: Boolean(hit?.closest('section.clr-set-sheet, dialog.clr-logging-overlay')),
         }
       })
       expect(coverage.inertAncestor, 'the covered footer action has its actual inert owner').toBe(true)
@@ -599,9 +613,15 @@ test('JOURNEY-025: the full ordered circuit runs hands-off, records only observe
 
   // The complete ordered work: every movement, in order, with its reps; the
   // total rounds and the shared rest, once each.
-  await expect(list.getByRole('heading')).toHaveText(
-    world.catalog.map((exercise, index) => `${index + 1}. ${display(exercise.id)}`),
-  )
+  // Round 7's MovementIdentity draws the equipment inline after the name, inside the heading, as
+  // context: the heading is named by its ordinal and movement alone and described by the
+  // equipment (A3 TASK-118/TASK-112, src/ui/movement-presentation.tsx). Test-update rule
+  // 2026-11-23: the build read each heading's text, which now runs on into the equipment.
+  const headings = list.getByRole('heading')
+  await expect(headings).toHaveCount(world.catalog.length)
+  for (const [index, exercise] of world.catalog.entries()) {
+    await expect(headings.nth(index)).toHaveAccessibleName(`${index + 1}. ${display(exercise.id)}`)
+  }
   for (const [index, row] of rows.entries()) {
     await expect(row.getByText(`${REPS[index]} reps`, { exact: true })).toBeVisible()
   }
@@ -634,11 +654,12 @@ test('JOURNEY-025: the full ordered circuit runs hands-off, records only observe
       .toHaveAttribute('aria-expanded', 'false')
   }
   await page.getByRole('button', { name: `Rest for ${second}`, exact: true }).click()
-  const sheet = page.locator('dialog.clr-accepted-log[open]')
+  const sheet = page.locator('dialog.clr-logging-overlay[open]') // Round 7 (A3 TASK-106); the build read dialog.clr-accepted-log
   await expect(page.getByRole('form', { name: /^Log set/ })).toHaveCount(1)
   await expect(sheet.getByRole('form', { name: `Log set 1 of ${second}`, exact: true })).toBeVisible()
   await expect(rows[1].getByRole('form')).toHaveCount(0)
   await sheet.getByRole('button', { name: 'Close log', exact: true }).click()
+  await letDialogClose(page)
   await expect(page.getByRole('form', { name: /^Log set/ })).toHaveCount(0)
   await page.getByRole('button', { name: `Hide load entry for ${second}`, exact: true }).click()
   await expectHandsOff(page)
@@ -784,10 +805,11 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }
     // card and the workout behind it to reach.
     await page.getByRole('dialog', { name: 'Round 1 recorded', exact: true })
       .getByRole('button', { name: 'Close log', exact: true }).click()
+    await letDialogClose(page)
     await expect(timer).toBeVisible()
     const exercise = display(world.catalog[1].id)
     await page.getByRole('button', { name: `Rest for ${exercise}`, exact: true }).click()
-    const sheet = page.locator('dialog.clr-accepted-log[open]')
+    const sheet = page.locator('dialog.clr-logging-overlay[open]') // Round 7 (A3 TASK-106); the build read dialog.clr-accepted-log
     await expect(sheet.getByRole('form', { name: `Log set 1 of ${exercise}`, exact: true })).toBeVisible()
     // Circuit rest belongs to the block, independently of the set-rest sheet.
     await expect(timer).toHaveCount(1)
@@ -797,6 +819,7 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }
     await sheet.getByRole('button', { name: 'Log set 1', exact: true }).scrollIntoViewIfNeeded()
     await expectFooterPair(page, 'Next section', { coveredBySheet: true })
     await sheet.getByRole('button', { name: 'Close log', exact: true }).click()
+    await letDialogClose(page)
     // Only actual Minimize restores the original real click-trial reachability contract.
     await expectFooterPair(page, 'Next section')
     await page.getByRole('button', { name: `Hide load entry for ${exercise}`, exact: true }).click()
@@ -913,7 +936,7 @@ test('JOURNEY-015: menu abandon failure preserves an explicitly logged set, and 
   // A real explicit submit through the shared sheet creates the observation.
   const exercise = display(world.catalog[0].id)
   await page.getByRole('button', { name: `Rest for ${exercise}`, exact: true }).click()
-  const sheet = page.locator('dialog.clr-accepted-log[open]')
+  const sheet = page.locator('dialog.clr-logging-overlay[open]') // Round 7 (A3 TASK-106); the build read dialog.clr-accepted-log
   const form = sheet.getByRole('form', { name: `Log set 1 of ${exercise}`, exact: true })
   await expect(form).toBeVisible()
   const weight = form.getByRole('spinbutton', { name: 'Weight', exact: true })
