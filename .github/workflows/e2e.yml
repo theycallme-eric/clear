@@ -50,7 +50,9 @@ jobs:
     # The existing serial suite includes approved CRT fidelity and the six-run
     # performance comparison, in addition to setup. Allow it to finish without
     # changing per-test timeouts, assertions, selection or protected check names.
-    timeout-minutes: 30
+    # Round 7 grew the suite to 775 cases; on one worker it reaches about 445 in
+    # 30 minutes, so the limit is 75 (about 55 needed, plus margin).
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
         with:

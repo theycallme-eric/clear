@@ -114,6 +114,10 @@ const test = scanned.extend<object, { syntheticOrigin: string | null }>({
 
 test.describe.configure({ mode: 'default' })
 test.use({ timezoneId: 'UTC' })
+// Local evidence proof, never deployed proof: every case reads its owners' captures from this machine's
+// evidence store, which a preview deployment's CI job never has. Round 7's evidence is frozen at #763
+// (owner decision 2026-11-30, docs/journal/2026-11-30.md), so these cases are run and judged locally.
+test.skip(e2e.usesExternalTarget, 'Reads local evidence-store captures; local proof only, never a deployed target.')
 
 const VIEWPORTS = [
   { name: 'phone-320', width: 320, viewport: { width: 320, height: 568 } },
