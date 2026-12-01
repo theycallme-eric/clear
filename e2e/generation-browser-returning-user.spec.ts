@@ -10,6 +10,7 @@ import { seededCatalog } from '../src/test/seed-catalog'
 import { expect, test } from './fixtures'
 import { REQUIRED_SCREENS } from './required-routes'
 import { backend } from './support/backend'
+import { routeEntrySettled } from './support/route-entry'
 
 /**
  * REQ-023 / REQ-025 / TASK-022 — the critical browser lane for a returning
@@ -302,6 +303,7 @@ test.describe('critical browser lane: a returning user with the owner’s saved 
       await expect(page.getByRole('heading', { level: 1 }), `${screen}'s heading`).toHaveAccessibleName(heading, {
         timeout: 30_000,
       })
+      await routeEntrySettled(page)
       await checkA11y()
       visited.push(screen)
     }
@@ -407,6 +409,7 @@ test.describe('critical browser lane: a returning user with the owner’s saved 
       'Generating session',
     )
     await expect(page).toHaveURL((url) => url.pathname === routeOf('Generate'))
+    await routeEntrySettled(page)
     await checkA11y()
     visited.push('Loading')
     release()

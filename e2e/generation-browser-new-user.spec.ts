@@ -7,6 +7,7 @@ import { seededCatalog } from '../src/test/seed-catalog'
 import { REQUIRED_SCREENS } from './required-routes'
 import { expect, test } from './support/authenticated-session'
 import { backend } from './support/backend'
+import { routeEntrySettled } from './support/route-entry'
 
 /**
  * REQ-023 / TASK-021 — the critical browser lane for a new user: Welcome,
@@ -284,6 +285,7 @@ test.describe('critical browser lane: a new user, sign-up to Review (REQ-023)', 
     const visited: string[] = []
     const screen = async (name: string, heading: string) => {
       await expectScreen(page, name, heading)
+      await routeEntrySettled(page)
       await checkA11y()
       visited.push(name)
     }
@@ -342,6 +344,7 @@ test.describe('critical browser lane: a new user, sign-up to Review (REQ-023)', 
     await next.click()
     await page.getByRole('button', { name: 'Skip', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Here’s your setup' })).toBeVisible()
+    await routeEntrySettled(page)
     await checkA11y()
     await page.getByRole('button', { name: 'Finish setup', exact: true }).click()
 
@@ -390,6 +393,7 @@ test.describe('critical browser lane: a new user, sign-up to Review (REQ-023)', 
 
     // ── Loading ────────────────────────────────────────────────────────────
     await expectLoading(page)
+    await routeEntrySettled(page)
     await checkA11y()
     visited.push('Loading')
     release()

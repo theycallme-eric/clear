@@ -9,6 +9,7 @@ import { definitionFixture, fixtureId, reconstructionFixture, snapshotFixture, t
 import { expect, test as base } from '../fixtures'
 import { backend } from '../support/backend'
 import { installDeterministicCapture } from './fixtures'
+import { routeEntrySettled } from '../support/route-entry'
 
 /**
  * REQ-014 (U40) / TASK-026 / JOURNEY-025 — the hands-off circuit on a phone.
@@ -633,6 +634,7 @@ test('JOURNEY-025: the full ordered circuit runs hands-off, records only observe
   await expect(page.getByText('30s rest between rounds', { exact: true })).toHaveCount(1)
   await expect(record).toHaveText('No rounds recorded')
   await expectHandsOff(page)
+  await routeEntrySettled(page)
   await checkA11y()
 
   // Twenty minutes on the clock with no tap: the circuit infers no round, and
@@ -738,6 +740,7 @@ test('JOURNEY-025: the full ordered circuit runs hands-off, records only observe
   await expect(page).toHaveURL((url) => url.pathname === '/summary', { timeout: 30_000 })
   await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName('Nice work', { timeout: 30_000 })
   await expect(page.getByText(`${TITLE}, done.`, { exact: true })).toBeVisible()
+  await routeEntrySettled(page)
   await checkA11y()
 
   // The rows: one circuit result (the failed attempt wrote nothing, the retry
@@ -955,7 +958,14 @@ test('JOURNEY-015: menu abandon failure preserves an explicitly logged set, and 
     actual_distance_unit: null, weight: null, weight_unit: 'kg', effort: 'about_right',
   })
   expect(await world.blockResults()).toEqual([])
-  await sheet.getByRole('button', { name: 'Close log', exact: true }).click()
+  // Round 7: an entry with no rest prescribed is confirmed and then closes its dialog itself once
+  // the shell's list holds the saved set (src/ui/set-save-confirmation.ts; A3 TASK-106,
+  // TASK-AC-C53DC0A896ED), as it does on the test backend. The hermetic fixture's list does not
+  // echo the set, so there it stays open and is closed with its X. Either way it ends closed.
+  await expect(async () => {
+    if (await sheet.count()) await sheet.getByRole('button', { name: 'Close log', exact: true }).click({ timeout: 1_000 })
+    await expect(sheet).toHaveCount(0, { timeout: 1_000 })
+  }).toPass({ timeout: 15_000 })
   await page.getByRole('button', { name: `Hide load entry for ${exercise}`, exact: true }).click()
 
   let abandonAttempts = 0

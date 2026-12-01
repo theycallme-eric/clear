@@ -4,6 +4,7 @@ import { namespaceId } from '../scripts/e2e/namespace.mjs'
 
 import { expect, test } from './fixtures'
 import { backend } from './support/backend'
+import { routeEntrySettled } from './support/route-entry'
 
 /**
  * SET-02 — a signed-in person can manage the places generation actually reads.
@@ -346,6 +347,7 @@ test.describe('settings locations — live CRUD and generation default', () => {
     await expect(page).toHaveURL(/\/settings\/locations$/)
     await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName('Places and equipment')
     await expect(page.getByRole('heading', { name: originalName })).toBeVisible()
+    await routeEntrySettled(page)
     await checkA11y()
     await expectCards(page, [originalName])
     await expectPinnedActions(page, ['Add place'])
@@ -360,6 +362,7 @@ test.describe('settings locations — live CRUD and generation default', () => {
     await expect(editor.getByRole('textbox', { name: 'Name' })).toBeFocused()
     await expect(editor.getByRole('button')).toHaveCount(0)
     await expectPinnedActions(page, ['Save place', 'Cancel'])
+    await routeEntrySettled(page)
     await checkA11y()
 
     // U15/U23: no tier selection and no starter preset outside onboarding; the
@@ -455,6 +458,7 @@ test.describe('settings locations — live CRUD and generation default', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click()
     expect([200, 204], 'deleting the old location').toContain((await deleted).status())
     await expect(page.getByRole('heading', { name: originalName, exact: true })).toHaveCount(0)
+    await routeEntrySettled(page)
     await checkA11y()
 
     // A fresh document proves these are database answers, not optimistic cache.
@@ -467,6 +471,7 @@ test.describe('settings locations — live CRUD and generation default', () => {
     await expect(page.getByRole('heading', { name: originalName, exact: true })).toHaveCount(0)
     await expectCards(page, [renamedName])
     await expectPinnedActions(page, ['Add place'])
+    await routeEntrySettled(page)
     await checkA11y()
     await page.screenshot({ path: testInfo.outputPath('vibe-d-location-settings.png') })
 
@@ -586,6 +591,7 @@ test.describe('settings locations — live CRUD and generation default', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName('Places and equipment')
     await card.getByRole('button', { name: 'Edit', exact: true }).click()
     await expect(page.getByRole('checkbox', { name: 'Dumbbells', exact: true })).toBeChecked()
+    await routeEntrySettled(page)
     await checkA11y()
   })
 })

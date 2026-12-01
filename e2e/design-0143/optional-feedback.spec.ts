@@ -6,6 +6,7 @@ import {
   CORS, createAthlete, dayAgo, expectUnscoredBlockResults, must, prescription, trustedBrowserEligible,
   type Athlete, type Catalogued, type Persisted,
 } from './disposable-athlete'
+import { routeEntrySettled } from '../support/route-entry'
 
 /**
  * REQ-016 / TASK-030 — JOURNEY-028, the no-feedback journey, walked once end
@@ -255,9 +256,14 @@ test.describe('REQ-016 no-feedback journey (TASK-030, JOURNEY-028)', () => {
 
     // ── Pass 1: nothing entered ───────────────────────────────────────────
     await generate(page, visit, TITLES[0])
+    // Review lists every section by its type as a static heading, never a toggle (TASK-002,
+    // AC-R002-02, R37; Round 7 repeats it on each block card). Test-update rule 2026-11-23: the
+    // build read a section button named '<label> …'.
     for (const [, , , label] of SECTIONS) {
-      await expect(page.getByRole('button', { name: new RegExp(`^${label} `) })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 2, name: label, exact: true }).first()).toBeVisible()
+      await expect(page.getByRole('button', { name: new RegExp(`^${label}\\b`) })).toHaveCount(0)
     }
+    await routeEntrySettled(page)
     await checkA11y()
     await page.getByRole('button', { name: 'Start workout', exact: true }).click()
     await expect(page).toHaveURL((url) => url.pathname === '/workout', { timeout: 30_000 })
@@ -278,6 +284,7 @@ test.describe('REQ-016 no-feedback journey (TASK-030, JOURNEY-028)', () => {
     await page.getByRole('button', { name: 'Log workout feedback', exact: true }).click()
     await expect(page.getByRole('radio')).toHaveCount(5)
     await expect(page.getByRole('radio', { checked: true })).toHaveCount(0)
+    await routeEntrySettled(page)
     await checkA11y()
 
     // A save that fails says so and stays; a reload keeps the debrief; one retry saves once.
@@ -314,9 +321,14 @@ test.describe('REQ-016 no-feedback journey (TASK-030, JOURNEY-028)', () => {
     await visit(`/history/${first.id}`)
     await heading(page, TITLES[0])
     const sections = page.getByRole('region', { name: 'Sections' })
-    await expect(sections.getByText('No sets logged', { exact: true })).toHaveCount(SECTIONS.length)
+    // Round 7's detail draws the Warm-up and Cooldown as their concise guides, which list no sets
+    // (A3 TASK-109, src/app/SessionDetail.tsx `PreparationGuide`; UAT-LIST). Test-update rule
+    // 2026-11-23: the build said "No sets logged" for all four sections.
+    await expect(sections.locator('[data-preparation-guide]')).toHaveCount(2)
+    await expect(sections.getByText('No sets logged', { exact: true })).toHaveCount(SECTIONS.length - 2)
     await expect(sections.getByRole('table')).toHaveCount(0)
     await expect(page.getByText('Not recorded', { exact: true }).first()).toBeVisible()
+    await routeEntrySettled(page)
     await checkA11y()
 
     // ── Pass 2: partial entries ───────────────────────────────────────────
@@ -326,26 +338,41 @@ test.describe('REQ-016 no-feedback journey (TASK-030, JOURNEY-028)', () => {
     await expectSection(page, 0)
     await nextSection(page).click()
 
+    // Round 7: a set is entered from its movement's Rest in the logging dialog (#539, A3 TASK-106)
+    // and written through rpc/mutate_set_observation (#545). An accepted set is confirmed in the
+    // dialog; it is closed with its X, and the next Rest opens the next set. Test-update rule
+    // 2026-11-23: the build logged on the card's own form and POSTed exercise_set_logs.
+    const log = page.locator('dialog.clr-logging-overlay[open]')
+    const rest = page.locator('main').getByRole('button', { name: 'Rest', exact: true }).first()
+    const closeLog = async () => {
+      if (await log.count()) await log.getByRole('button', { name: 'Close log', exact: true }).click()
+      await expect(log).toHaveCount(0)
+    }
+
     // Main lift, set 1: a load in an explicitly chosen unit and no reps. Its
     // first write is refused once; the queued set is retried under its own id.
     await expectSection(page, 1)
-    const setOne = page.getByRole('form', { name: /^Log set 1 of / })
+    await rest.click()
+    const setOne = log.getByRole('form', { name: /^Log set 1 of / })
     await expect(setOne).toBeVisible()
     await setOne.getByLabel(/^Weight/).fill('42.5')
     await setOne.getByLabel('Reps', { exact: true }).fill('')
     await setOne.getByLabel('Unit').selectOption('lb')
-    const setWrite = await failOnce(page, 'exercise_set_logs', 'POST')
+    const setWrite = await failOnce(page, 'rpc/mutate_set_observation', 'POST')
     await setOne.getByRole('button', { name: 'Log set 1', exact: true }).click()
     await expect.poll(() => setWrite.failed(), { timeout: 30_000 }).toBe(1)
-    await expect(page.getByText('Set 1 · 42.5 lb', { exact: true })).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByText('Set 1 · 42.5 lb', { exact: true }).first()).toBeVisible({ timeout: 30_000 })
+    await closeLog()
 
     // Set 2: reps, with the carried-forward load cleared.
-    const setTwo = page.getByRole('form', { name: /^Log set 2 of / })
+    await rest.click()
+    const setTwo = log.getByRole('form', { name: /^Log set 2 of / })
     await expect(setTwo).toBeVisible({ timeout: 30_000 })
     await setTwo.getByLabel(/^Weight/).fill('')
     await setTwo.getByLabel('Reps', { exact: true }).fill('6')
     await setTwo.getByRole('button', { name: 'Log set 2', exact: true }).click()
-    await expect(page.getByText('Set 2 · 6 reps', { exact: true })).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByText('Set 2 · 6 reps', { exact: true }).first()).toBeVisible({ timeout: 30_000 })
+    await closeLog()
     await expect(page.getByText('Saved', { exact: true })).toHaveCount(2, { timeout: 60_000 })
     await setWrite.dispose()
 
@@ -359,11 +386,15 @@ test.describe('REQ-016 no-feedback journey (TASK-030, JOURNEY-028)', () => {
 
     // Accessory: a set logged with nothing measured is performed, not zero.
     await expectSection(page, 2)
-    const bare = page.getByRole('form', { name: /^Log set 1 of / })
-    await bare.getByLabel(/^Weight/).fill('')
+    await rest.click()
+    const bare = log.getByRole('form', { name: /^Log set 1 of / })
+    await expect(bare).toBeVisible({ timeout: 30_000 })
+    // Round 7 draws a load field only for a loaded movement (`showLoad`); this one has none to clear.
+    if (await bare.getByLabel(/^Weight/).count()) await bare.getByLabel(/^Weight/).fill('')
     await bare.getByLabel('Reps', { exact: true }).fill('')
     await bare.getByRole('button', { name: 'Log set 1', exact: true }).click()
-    await expect(page.getByText('Set 1', { exact: true })).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByText('Set 1', { exact: true }).first()).toBeVisible({ timeout: 30_000 })
+    await closeLog()
     await nextSection(page).click()
     await expectSection(page, 3)
     await finishWorkout(page).click()
@@ -401,7 +432,12 @@ test.describe('REQ-016 no-feedback journey (TASK-030, JOURNEY-028)', () => {
     await expect(two.getByRole('cell').nth(0)).toHaveText(/not logged/)
     await expect(two.getByRole('cell').nth(1)).toHaveText('6 reps')
     await expect(two.getByRole('cell').nth(2)).toHaveText(/not logged/)
-    await expect(page.getByRole('region', { name: 'Sections' }).getByText('No sets logged', { exact: true })).toHaveCount(2)
+    // Round 7 draws the Warm-up and Cooldown as their concise guides (A3 TASK-109), and both logged
+    // sections have sets here. Test-update rule 2026-11-23: the build said "No sets logged" for the
+    // two preparation sections.
+    await expect(page.getByRole('region', { name: 'Sections' }).locator('[data-preparation-guide]')).toHaveCount(2)
+    await expect(page.getByRole('region', { name: 'Sections' }).getByText('No sets logged', { exact: true })).toHaveCount(0)
+    await routeEntrySettled(page)
     await checkA11y()
 
     // ── Mixed history: the older RPE stays readable and unrewritten ──────

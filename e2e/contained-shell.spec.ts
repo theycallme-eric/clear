@@ -528,6 +528,9 @@ async function actionMismatches(page: Page, where: string) {
   for (let index = 0; index < (await frames.count()); index += 1) {
     const frame = frames.nth(index)
     if (!(await frame.isVisible())) continue
+    // A collapsed disclosure keeps its content in the tree, clipped to no height (DS-04c,
+    // src/ui/collapsible-section.css): Round 7's "Add note" sits in the closed Coaching and notes.
+    if (await frame.evaluate((element) => element.closest('.clr-collapsible__region[data-expanded="false"]') !== null)) continue
     await frame.evaluate((element) => element.scrollIntoView({ block: 'center' }))
     const result = await frame.evaluate((bleed) => {
       const button = bleed.querySelector<HTMLElement>(':scope > button.clr-btn')
@@ -619,7 +622,13 @@ async function ruleMismatches(page: Page, where: string) {
     const header = document.querySelector('main.clr-screen > .clr-scroll-region > .clr-scroll-region__head > header')
     if (header) {
       counted.header += 1
-      spansViewport(header, 'header', parseFloat(getComputedStyle(header).borderBottomWidth))
+      // A header joined by a pinned layer (Setup's progress) gives its closing rule to the one head
+      // it shares (src/app/Screen.tsx JOINED_HEADER_STYLE; TASK-025 C52, A3 TASK-113), or to that
+      // layer: the chrome's rule is read where it is drawn, and a chrome with none still fails.
+      const head = header.parentElement
+      const ruled = [header, head, ...(head ? [...head.children] : [])]
+        .find((element) => element !== null && parseFloat(getComputedStyle(element).borderBottomWidth) > 0) ?? header
+      spansViewport(ruled, 'header', parseFloat(getComputedStyle(ruled).borderBottomWidth))
     }
     const foot = document.querySelector('main .clr-scroll-region__foot')
     if (foot) {
@@ -667,6 +676,19 @@ async function ruleMismatches(page: Page, where: string) {
  * screen's ScrollRegion scrolls; content ends inside it, never under chrome.
  */
 async function chromeMismatches(page: Page, where: string) {
+  // The region publishes its layers' heights from a ResizeObserver, a frame or more after a
+  // viewport change: read the chrome once the published --head-h/--foot-h match the layers (a
+  // reading right after the 430 → 390 return found the 430 footer's 118px against its 130px).
+  await expect.poll(() => page.evaluate(() => {
+    const region = document.querySelector<HTMLElement>('main.clr-screen > .clr-scroll-region')
+    if (region === null) return true
+    const style = getComputedStyle(region)
+    const layer = (part: string) => region.querySelector<HTMLElement>(`:scope > .clr-scroll-region__${part}`)
+    return (['head', 'foot'] as const).every((part) => {
+      const element = layer(part)
+      return element === null || Math.abs(parseFloat(style.getPropertyValue(`--${part}-h`)) - element.getBoundingClientRect().height) < 0.5
+    })
+  }), { message: `${where}: the region never published its layers' heights` }).toBe(true)
   return page.evaluate((label) => {
     const failures: string[] = []
     const scroller = document.querySelector<HTMLElement>('main .clr-scroll-region__scroller')
@@ -731,10 +753,19 @@ async function chromeMismatches(page: Page, where: string) {
   }, where)
 }
 
-/** U03 — heights of equivalent actions, read from their frames. */
-async function heightsOf(page: Page, names: ReadonlyArray<string | RegExp>) {
+/**
+ * U03 — heights of equivalent actions, read from their frames: in the pinned footer, or anywhere on
+ * the screen for a pair the screen splits between its footer and its content.
+ */
+async function heightsOf(page: Page, names: ReadonlyArray<string | RegExp>, where: 'footer' | 'screen' = 'footer') {
   return Promise.all(
     names.map(async (name) => {
+      if (where === 'screen') {
+        const height = await page.locator('main').getByRole('button', { name, exact: typeof name === 'string' })
+          .evaluate((button) => button.closest('.clr-bleed')?.getBoundingClientRect().height ?? null)
+        expect(height, `${String(name)} is rendered`).not.toBeNull()
+        return height ?? 0
+      }
       const box = await page
         .locator('main .clr-footer .clr-bleed')
         .filter({ has: page.getByRole('button', { name, exact: typeof name === 'string' }) })
@@ -747,7 +778,9 @@ async function heightsOf(page: Page, names: ReadonlyArray<string | RegExp>) {
 
 /** Tap a full-width action at the far right of its frame, where U04 lost the hit. */
 async function tapFrameEdge(page: Page, name: string) {
-  const frame = page.locator('main .clr-bleed').filter({
+  // The action's own frame (its direct button): Round 7's Save and close sits in a dialog frame
+  // inside the Debrief card, both of which are frames too (A3 TASK-111).
+  const frame = page.locator('main .clr-bleed:has(> button.clr-btn)').filter({
     has: page.getByRole('button', { name, exact: true }),
   })
   const box = await frame.boundingBox()
@@ -839,7 +872,7 @@ test.describe('REQ-001 phone shell — signed-in screens', () => {
     const chrome: string[] = []
     const heights: Record<string, number[]> = {}
 
-    const measure = async (where: string) => {
+    const measure = async (where: string, { pinsActions = true } = {}) => {
       for (const viewport of PHONE_WIDTHS) {
         await page.setViewportSize(viewport)
         const { failures, measured } = await actionMismatches(page, `${where} ${viewport.width}px`)
@@ -848,7 +881,8 @@ test.describe('REQ-001 phone shell — signed-in screens', () => {
       }
       await page.setViewportSize(PHONE)
       const measuredRules = await ruleMismatches(page, where)
-      expect(measuredRules.counted.foot, `${where} pins its actions`).toBe(1)
+      if (pinsActions) expect(measuredRules.counted.foot, `${where} pins its actions`).toBe(1)
+      else await expect(page.locator('main .clr-scroll-region__foot button'), `${where} pins no action`).toHaveCount(0)
       expect(measuredRules.counted.header, `${where} has its header`).toBe(1)
       rules.push(...measuredRules.failures)
       chrome.push(...(await chromeMismatches(page, where)))
@@ -878,7 +912,9 @@ test.describe('REQ-001 phone shell — signed-in screens', () => {
       const start = page.getByRole('button', { name: 'Start workout', exact: true })
       await expect(start).toBeEnabled({ timeout: 30_000 })
       await measure('Review')
-      heights.Review = await heightsOf(page, ['Regenerate', 'Start workout'])
+      // Review pins Start alone; Regenerate is read at the end of the scrolling content (REQ-006,
+      // TASK-005 #542, src/app/Review.tsx). Test-update rule 2026-11-23: the build read both in the footer.
+      heights.Review = await heightsOf(page, ['Regenerate', 'Start workout'], 'screen')
 
       // Touch: the frame's far edge is part of the action.
       await tapFrameEdge(page, 'Start workout')
@@ -917,7 +953,10 @@ test.describe('REQ-001 phone shell — signed-in screens', () => {
       // close is inside the Workout feedback dialog it opens.
       const feedback = page.getByRole('button', { name: 'Log workout feedback', exact: true })
       await expect(feedback).toBeVisible({ timeout: 30_000 })
-      await measure('Summary')
+      // Round 7's Summary pins no action: the debrief opens from the Debrief card and saves inside
+      // its dialog (A3 TASK-111, F9, owner decision 3). Test-update rule 2026-11-23: the build pinned
+      // Save and close.
+      await measure('Summary', { pinsActions: false })
       await feedback.click()
       await expect(page.getByRole('button', { name: 'Save and close', exact: true })).toBeVisible()
 

@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 
 import { CONTRACT_VERSION } from '../../src/state/schemas'
 import { expect, test } from '../fixtures'
+import { routeEntrySettled } from '../support/route-entry'
 import {
   createAthlete, dayAgo, expectUnscoredBlockResults, must, prescription, trustedBrowserEligible,
   type Athlete, type Catalogued,
@@ -117,7 +118,7 @@ test.describe('REQ-016 all formats, one session (TASK-030)', () => {
         // TASK-027 (C54; R35): the compact navigator repeats no badge; the section's one block names its format on its card.
         await expect(page.getByRole('list', { name: 'Structures in this section' })).toHaveCount(0)
         await expect(page.locator('main .clr-movement-group-header__badge')).toHaveText([badge])
-        if (index === 0) await checkA11y()
+        if (index === 0) { await routeEntrySettled(page); await checkA11y() }
         if (index < sections.length - 1) {
           await nav.getByRole('button', { name: 'Next section', exact: true }).click()
         }

@@ -425,6 +425,7 @@ test.describe('history-detail — History list to Review or Session Detail on th
     await expect(completedRow).toBeVisible()
     await expect(unstartedRow).toHaveCount(0)
     await expect(restRow).toHaveCount(0)
+    await routeEntrySettled(page)
     await checkA11y()
 
     await completedRow.click()
@@ -435,6 +436,7 @@ test.describe('history-detail — History list to Review or Session Detail on th
     await expect(page).toHaveURL(/\/review$/)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(TITLES.completed)
     await expect(page.getByRole('button', { name: 'Start workout', exact: true })).toBeVisible()
+    await routeEntrySettled(page)
     await checkA11y()
     await page.screenshot({ path: testInfo.outputPath('vibe-d-history-review.png') })
 
@@ -473,6 +475,7 @@ test.describe('history-detail — History list to Review or Session Detail on th
     await expect(page.locator('main .clr-scroll-region__foot .clr-footer')).toContainText(
       'Only a completed workout can be restarted.',
     )
+    await routeEntrySettled(page)
     await checkA11y()
     await page.screenshot({ path: testInfo.outputPath('vibe-d-session-detail.png') })
   })
@@ -501,6 +504,7 @@ test.describe('history-detail — History list to Review or Session Detail on th
     await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName(TITLES.completed)
     await expect(page.getByRole('button', { name: 'Start workout', exact: true })).toBeVisible()
     expect(generationRequests, 'Restart called the model-backed generation endpoint').toEqual([])
+    await routeEntrySettled(page)
     await checkA11y()
   })
 
@@ -533,6 +537,7 @@ test.describe('history-detail — History list to Review or Session Detail on th
     await expect(favorites).toHaveClass(/clr-list/)
     await expect(favorites.getByText(TITLES.completed, { exact: true })).toBeVisible()
     await favorites.scrollIntoViewIfNeeded()
+    await routeEntrySettled(page)
     await checkA11y()
     await page.screenshot({ path: testInfo.outputPath('vibe-d-favorites.png') })
 
@@ -542,6 +547,7 @@ test.describe('history-detail — History list to Review or Session Detail on th
     await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName(TITLES.completed)
     await expect(page.getByRole('button', { name: 'Start workout', exact: true })).toBeVisible()
     expect(generationRequests, 'Favorite Start called the model-backed endpoint').toEqual([])
+    await routeEntrySettled(page)
     await checkA11y()
   })
 
@@ -562,6 +568,7 @@ test.describe('history-detail — History list to Review or Session Detail on th
     await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName(TITLES.completed)
     await expectPinnedAction(page, 'Start workout')
     await reachByKeyboard(page, 'Start workout')
+    await routeEntrySettled(page)
     await checkA11y()
     await page.screenshot({ path: testInfo.outputPath('vibe-c-review.png') })
     await page.getByRole('button', { name: 'Start workout', exact: true }).click()
@@ -569,6 +576,7 @@ test.describe('history-detail — History list to Review or Session Detail on th
     await expect(page).toHaveURL(/\/workout$/)
     await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName('Workout')
     await expectPinnedAction(page, 'Finish workout')
+    await routeEntrySettled(page)
     await checkA11y()
     await page.screenshot({ path: testInfo.outputPath('vibe-c-workout.png') })
     await page.getByRole('button', { name: 'Finish workout', exact: true }).click()
@@ -583,6 +591,7 @@ test.describe('history-detail — History list to Review or Session Detail on th
     await expect(page.getByRole('dialog', { name: 'Workout feedback', exact: true })).toBeVisible()
     await page.getByRole('radio', { name: /Ready/ }).click()
     await reachByKeyboard(page, 'Save and close')
+    await routeEntrySettled(page)
     await checkA11y()
     await page.screenshot({ path: testInfo.outputPath('vibe-c-summary.png') })
     await page.getByRole('button', { name: 'Save and close', exact: true }).click()

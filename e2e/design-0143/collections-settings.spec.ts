@@ -893,7 +893,9 @@ backendTest('responsive: representative route families in the missing skins and 
     await evidence.shot('Settings', '/settings', 'appearance-system-or-skin', '/settings', 'Settings', async () => {
       await appearance.scrollIntoViewIfNeeded()
       await expect(appearance).toBeVisible()
-      await expect(appearance.getByRole('radio')).toHaveCount(5)
+      // The four skins: U24 removed the System option (the settings case below holds that). Test-update
+      // rule 2026-11-23: the build counted five.
+      await expect(appearance.getByRole('radio')).toHaveCount(4)
     }, { ...responsive, short: appearance.getByRole('radio', { name: /^Clear\b/i }) })
     evidence.note('fixture', 'Responsive palette sampling uses the existing owned screenshot fixture to set the stored skin and document attribute; real appearance-picker persistence and selection remain asserted in the original settings case. These are layout pictures, not new preference behavior.')
 

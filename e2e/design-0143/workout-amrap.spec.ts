@@ -8,6 +8,7 @@ import { definitionFixture, fixtureId, reconstructionFixture, snapshotFixture, t
 import { expect, test as base } from '../fixtures'
 import { backend } from '../support/backend'
 import { installDeterministicCapture } from './fixtures'
+import { routeEntrySettled } from '../support/route-entry'
 
 /**
  * REQ-014 / TASK-025 / JOURNEY-024 — hands-off AMRAP execution on a phone.
@@ -547,6 +548,7 @@ test('JOURNEY-024: the AMRAP window is hands-off, the optional result is compare
     return startedAt == null ? null : Date.parse(startedAt)
   }, { key: AMRAP_KEY, blockId: world.amrapBlockId }).then((handle) => handle.jsonValue() as Promise<number>)
   // Scanned while the clock still runs: axe schedules its own timers.
+  await routeEntrySettled(page)
   await checkA11y()
   await page.clock.pauseAt(amrapStart + 10_000)
   const sessionAtStart = (await sessionTime.textContent()) ?? ''
@@ -610,6 +612,7 @@ test('JOURNEY-024: the AMRAP window is hands-off, the optional result is compare
   await expect(roundsShown(page)).toHaveText('3')
   await expect(page.getByText('Score: 12 reps/min', { exact: true })).toBeVisible({ timeout: 15_000 })
   await expect(page.getByText('Previous best 8 reps/min · Ahead of your previous best', { exact: true })).toBeVisible()
+  await routeEntrySettled(page)
   await checkA11y()
 
   // A post-window edit: a round taken back and a partial round of zero — an
@@ -648,6 +651,7 @@ test('JOURNEY-024: the AMRAP window is hands-off, the optional result is compare
     await failure.dispose()
   }
   await finishToSummary(page)
+  await routeEntrySettled(page)
   await checkA11y()
 
   // One AMRAP row — the failed attempt wrote nothing — carrying the edited

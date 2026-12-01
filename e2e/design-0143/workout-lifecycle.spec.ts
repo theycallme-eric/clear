@@ -15,6 +15,7 @@ import {
   isProtectedPath, readBaselineInventory, VIEWPORT_OF_PROJECT,
   type CaptureSkin, type CaptureViewportId,
 } from './state-inventory'
+import { routeEntrySettled } from '../support/route-entry'
 
 /**
  * REQ-009/022/023/024/025/029/030 / TASK-036 — the workout-lifecycle group's
@@ -630,27 +631,36 @@ async function expectStaticReviewSections(page: Page) {
     // A section's name is never a control's name.
     await expect(main.getByRole('button', { name: new RegExp(`^${name}`) })).toHaveCount(0)
   }
+  // Round 7's Review card is the Card whose group opens with the shared header; its details are
+  // the meta line under that header (empty for a plain standard block); the block's body is the
+  // card's group (e2e/refinement/task-002, task-003; TASK-112, TASK-118). Test-update rule
+  // 2026-11-23: the build read [data-workout-card="review"], [data-structure-meta] and
+  // [data-review-block].
   const sections = await main.locator('[data-review-section]').evaluateAll((all) => all.map((section) => {
-    const cards = [...section.querySelectorAll<HTMLElement>('[data-workout-card="review"]')]
-    const header = cards[0]?.querySelector<HTMLElement>(':scope > [data-movement-group-header]') ?? null
+    const cards = [...section.querySelectorAll<HTMLElement>('.clr-card')]
+      .filter((card) => card.querySelector(':scope > .clr-card__body > .clr-movement-group > [data-movement-group-header]') !== null)
+    const header = cards[0]?.querySelector<HTMLElement>(':scope > .clr-card__body > .clr-movement-group > [data-movement-group-header]') ?? null
+    const meta = header?.nextElementSibling ?? null
+    const groups = [...section.querySelectorAll<HTMLElement>('.clr-card__body > .clr-movement-group')]
     return {
       cards: cards.length,
-      framed: cards.filter((card) => card.closest('.clr-card') !== null).length,
+      framed: cards.filter((card) => card.classList.contains('clr-card')).length,
       heading: header?.querySelector(':scope > h2')?.textContent ?? null,
       badge: header?.querySelector(':scope > .clr-movement-group-header__badge')?.textContent ?? null,
-      details: header?.querySelector(':scope > [data-structure-meta]')?.textContent ?? null,
+      details: meta instanceof HTMLParagraphElement && meta.classList.contains('clr-timed-meta') && (meta.textContent ?? '') !== ''
+        ? meta.textContent : null,
       // No toggle, chevron, hit area or pointer on the header…
       headerControls: header === null ? -1 : header.querySelectorAll(
         'button, a, [tabindex], [role="button"], [aria-expanded], [aria-controls], .clr-hit, .clr-collapsible__glyph',
       ).length,
       headerPointer: header !== null && getComputedStyle(header).cursor === 'pointer',
       // …the block's work is never inside a disclosure or collapsed…
-      blocks: section.querySelectorAll('[data-review-block]').length,
-      disclosed: section.querySelectorAll(
-        '.clr-collapsible [data-review-block], [data-expanded] [data-review-block], [hidden] [data-review-block]',
-      ).length,
-      // …and the block's body carries no badge of its own.
-      bodyBadges: section.querySelectorAll('[data-review-block] .clr-chamfer--structure').length,
+      blocks: groups.length,
+      disclosed: groups.filter((group) => group.closest('.clr-collapsible, [data-expanded], [hidden]') !== null).length,
+      // …and the block's body carries no badge of its own. Round 7's ladder round grid draws each round
+      // in a structure-role frame (A3 TASK-105, `.clr-ladder-prescription__round`); a tile is not a badge.
+      bodyBadges: groups.flatMap((group) => [...group.querySelectorAll('.clr-chamfer--structure:not(.clr-ladder-prescription__round)')])
+        .filter((badge) => badge.closest('[data-movement-group-header]') === null).length,
     }
   }))
   expect(sections).toEqual(REVIEW_SECTIONS.map(({ heading, badge, details }) => ({
@@ -1034,6 +1044,7 @@ backendTest('review: briefing geometry, load suggestion, regenerate, start busy,
   await page.keyboard.press('Enter')
   const explain = page.getByRole('dialog')
   await expect(explain).toBeVisible()
+  await routeEntrySettled(page)
   await checkA11y()
   await evidence.shot('Review', '/review', 'validated-workout', at, TITLE, async () => {
     await expect(explain).toBeVisible()
@@ -1050,7 +1061,8 @@ backendTest('review: briefing geometry, load suggestion, regenerate, start busy,
   const openHeight = (await firstSection.boundingBox())!.height
   await firstHeading.click()
   await evidence.shot('Review', '/review', 'validated-workout', at, TITLE, async () => {
-    await expect(firstSection.locator('[data-review-block]')).toBeVisible()
+    // Round 7's block body is the card's group (TASK-112); the build read [data-review-block].
+    await expect(firstSection.locator('.clr-card__body > .clr-movement-group').first()).toBeVisible()
     expect((await firstSection.boundingBox())!.height).toBeCloseTo(openHeight, 0)
     await expectStaticReviewSections(page)
     await expectContained(page, 'Review after a section heading tap')
@@ -1133,9 +1145,11 @@ backendTest('review: briefing geometry, load suggestion, regenerate, start busy,
   await restart()
   await start.click()
   await evidence.shot('Review', '/review', 'start-workout', '/workout', 'Workout', async () => {
-    await expect(page.getByRole('form', { name: /^Log set 1 of/ }).first()).toBeVisible()
+    // Round 7: the first set is entered from its movement's Rest (#539, A3 TASK-106); the build
+    // read the set form on the card.
+    await expect(page.locator('main').getByRole('button', { name: 'Rest', exact: true }).first()).toBeVisible()
   })
-  evidence.note('contract', 'Start persists and starts the restarted session and lands on /workout with the first set form.')
+  evidence.note('contract', 'Start persists and starts the restarted session and lands on /workout with the first movement\'s Rest, which opens its set entry.')
 
   evidence.disposition('Review', '/review', 'favorite-progression-loading', 'Reached only from a favorite\'s repeat surface; this lane restarts from History. The panel\'s four states are proved in src/ui/favorite-progression.test.tsx and src/app/ReviewRoute.test.tsx.', ['src/app/ReviewRoute.tsx', 'src/ui/favorite-progression.tsx'])
   evidence.disposition('Review', '/review', 'favorite-progression-error-retry', 'As favorite-progression-loading.', ['src/app/ReviewRoute.tsx', 'src/ui/favorite-progression.tsx'])
@@ -1291,6 +1305,7 @@ backendTest('structures: seven renderers, rest urgency, timers, coaching, effort
   }
 
   await section('Superset')
+  await routeEntrySettled(page)
   await checkA11y()
   await evidence.shot(...key('active-standard-superset-circuit'), at, 'Workout', async () => {
     await expect(page.getByRole('form', { name: /^Log set 1 of/ })).toHaveCount(2)
@@ -1299,6 +1314,7 @@ backendTest('structures: seven renderers, rest urgency, timers, coaching, effort
   }, { variant: 'superset' })
 
   await section('Circuit')
+  await routeEntrySettled(page)
   await checkA11y()
   await evidence.shot(...key('active-standard-superset-circuit'), at, 'Workout', async () => {
     await expect(page.getByRole('list', { name: 'Movements in this circuit' })).toBeVisible()
@@ -1307,6 +1323,7 @@ backendTest('structures: seven renderers, rest urgency, timers, coaching, effort
   }, { variant: 'circuit', skins: true })
 
   await section('EMOM')
+  await routeEntrySettled(page)
   await checkA11y()
   await evidence.shot(...key('active-emom-amrap-for-time-ladder'), at, 'Workout', async () => {
     await expect(page.getByRole('list', { name: 'Movements in this EMOM' })).toBeVisible()
@@ -1340,6 +1357,7 @@ backendTest('structures: seven renderers, rest urgency, timers, coaching, effort
   await page.clock.resume()
 
   await section('AMRAP')
+  await routeEntrySettled(page)
   await checkA11y()
   await page.getByRole('button', { name: 'Start AMRAP', exact: true }).click()
   const amrapStart = await page.evaluate(() => Date.now())
@@ -1355,6 +1373,7 @@ backendTest('structures: seven renderers, rest urgency, timers, coaching, effort
   await page.clock.resume()
 
   await section('Plain For Time')
+  await routeEntrySettled(page)
   await checkA11y()
   await page.getByRole('button', { name: 'Start For Time', exact: true }).click()
   const forTimeStart = await page.evaluate(() => Date.now())
@@ -1370,6 +1389,7 @@ backendTest('structures: seven renderers, rest urgency, timers, coaching, effort
   await page.clock.resume()
 
   await section('Ladder')
+  await routeEntrySettled(page)
   await checkA11y()
   // TASK-010 (C29; R78, R87): Complete beside Incomplete replaces "Finished the ladder".
   const finished = page.getByRole('radio', { name: 'Complete', exact: true })
@@ -1426,7 +1446,10 @@ backendTest('recovery: active read, set-sync failure and retry, re-entry, abando
   const at = '/workout'
   const ready = async () => {
     await heading(page, 'Workout')
-    await expect(page.getByRole('form', { name: /^Log set 1 of/ }).first()).toBeVisible()
+    // Round 7: a set is entered from the movement's Rest into the logging dialog (#539, A3
+    // TASK-106), so the drawn workout is ready when its first Rest is. Test-update rule
+    // 2026-11-23: the build read a set form on the card.
+    await expect(page.locator('main').getByRole('button', { name: 'Rest', exact: true }).first()).toBeVisible()
   }
 
   const noActive = await boundary(page, { tail: 'rpc/resume_session', method: 'POST' }, 'held-real')
@@ -1469,12 +1492,28 @@ backendTest('recovery: active read, set-sync failure and retry, re-entry, abando
   await page.getByRole('button', { name: 'Try again', exact: true }).click()
   await ready()
 
-  await page.getByRole('button', { name: /^Superset, / }).click()
-  const write = await boundary(page, { tail: 'exercise_set_logs', method: 'POST' }, 'failure')
+  // Round 7 names the jump list's sections by type, behind All sections (REQ-010, U34): the
+  // fixture's superset is its Accessory section. Sets are written through
+  // rpc/mutate_set_observation (#545), and a superset's round is entered once, from the block's
+  // Rest, in the logging dialog as "Log round 1" (REQ-016, A3 TASK-106). Test-update rule
+  // 2026-11-23: the build read a "Superset, …" button, POSTed exercise_set_logs and logged
+  // "Log set 1" on the card.
+  await page.getByRole('button', { name: 'All sections', exact: true }).click()
+  await page.getByRole('button', { name: /^Accessory, / }).click()
+  const write = await boundary(page, { tail: 'rpc/mutate_set_observation', method: 'POST' }, 'failure')
   try {
-    const form = page.getByRole('form', { name: /^Log set 1 of/ }).first()
-    await form.getByLabel('Reps', { exact: true }).fill('8')
-    await form.getByRole('button', { name: 'Log set 1', exact: true }).click()
+    await page.locator('main').getByRole('button', { name: 'Rest', exact: true }).first().click()
+    const log = page.locator('dialog.clr-logging-overlay[open]')
+    const form = log.getByRole('form', { name: /^Log round 1 of / })
+    // Round 7 prefills each movement's target; a movement is in the round once it is ticked
+    // Performed or its result is changed (set-logger.tsx `SupersetRoundSheet`).
+    const firstMovement = form.getByRole('group', { name: /, set 1$/ }).first()
+    await firstMovement.getByRole('checkbox', { name: 'Performed', exact: true }).check()
+    await firstMovement.getByLabel('Reps', { exact: true }).fill('8')
+    await form.getByRole('button', { name: 'Log round 1', exact: true }).click()
+    await expect.poll(write.count, { timeout: 20_000 }).toBeGreaterThanOrEqual(1)
+    await log.getByRole('button', { name: 'Close log', exact: true }).click()
+    await expect(log).toHaveCount(0)
     await evidence.shot('Workout', '/workout', 'set-sync-sustained-failure-retry', at, 'Workout', async () => {
       await expect.poll(write.count, { timeout: 20_000 }).toBeGreaterThanOrEqual(2)
       await expect(page.getByRole('status').filter({ hasText: 'Sets waiting to sync' })).toContainText('1 set is saved on this device')
@@ -1499,8 +1538,11 @@ backendTest('recovery: active read, set-sync failure and retry, re-entry, abando
 
   await visit('/')
   await page.getByRole('button', { name: 'Resume workout', exact: true }).click()
+  // The jump list is behind All sections (U34); the resumed section is the Accessory (the superset).
+  const allSections = page.getByRole('button', { name: 'All sections', exact: true })
+  if (await allSections.getAttribute('aria-expanded') !== 'true') await allSections.click()
   await evidence.shot('Workout', '/workout', 'background-resume', at, 'Workout', async () => {
-    await expect(page.getByRole('button', { name: /^Superset, / })).toHaveAttribute('aria-current', 'step')
+    await expect(page.getByRole('button', { name: /^Accessory, / })).toHaveAttribute('aria-current', 'step')
     await expect(page.getByRole('timer', { name: 'Session time', exact: true })).toBeVisible()
     const resumed = await world.snapshot(stored.session.id)
     expect(resumed.state).toBe('active')
@@ -1650,10 +1692,15 @@ backendTest('summary: metric cards, debrief card, public moods, save busy, error
     await evidence.shot('Summary', '/summary', 'streak-empty-or-error', at, 'Nice work', async () => {
       await expect(page.getByRole('alert')).toContainText('Your streak didn’t load')
       await expect(page.getByText(`${TITLE}, done.`, { exact: true })).toBeVisible()
-      await expect(save).toBeEnabled()
+      // Round 7 saves the debrief inside the Workout feedback dialog its card opens (A3 TASK-111);
+      // a failed streak still leaves that entry usable. Test-update rule 2026-11-23: the build read
+      // the pinned Save and close here.
+      await expect(page.getByRole('button', { name: 'Log workout feedback', exact: true })).toBeEnabled()
     }, { variant: 'independent-error' })
   } finally { await streak.dispose() }
   await page.getByRole('button', { name: 'Retry', exact: true }).click()
+  await page.getByRole('button', { name: 'Log workout feedback', exact: true }).click()
+  await expect(save).toBeEnabled()
   await moods.getByRole('radio', { name: '5, Peak', exact: true }).click()
   await notes.fill('TASK-036 capture debrief.')
   await save.click()
@@ -1665,6 +1712,8 @@ backendTest('summary: metric cards, debrief card, public moods, save busy, error
     expect(row).toEqual({ mood: 5, session_notes: 'TASK-036 capture debrief.' })
   })
   await visit('/summary')
+  // The stored debrief is read in the Workout feedback dialog (A3 TASK-111).
+  await page.getByRole('button', { name: 'Log workout feedback', exact: true }).click()
   await evidence.shot('Summary', '/summary', 'debrief-unrecorded-or-saved', at, 'Nice work', async () => {
     await expect(moods.getByRole('radio', { name: '5, Peak', exact: true })).toHaveAttribute('aria-checked', 'true')
     await expect(notes).toHaveValue('TASK-036 capture debrief.')

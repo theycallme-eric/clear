@@ -5,6 +5,7 @@ import { namespaceId } from '../scripts/e2e/namespace.mjs'
 import { expect, test } from './fixtures'
 import { REQUIRED_SCREENS } from './required-routes'
 import { backend } from './support/backend'
+import { routeEntrySettled } from './support/route-entry'
 
 /**
  * REQ-017 / TASK-015 — what happens *after* a code has verified, proved as
@@ -183,6 +184,7 @@ test.describe('after verification: route guard, profile loading, session continu
 
       await expectScreen(page, HOME, HOME_HEADING)
       await expectGenerateAvailable(page)
+      await routeEntrySettled(page)
       await checkA11y()
 
       // The same rule read from the other end: Onboarding is now closed.
@@ -309,6 +311,7 @@ test.describe('after verification: route guard, profile loading, session continu
 
       await expectScreen(page, HOME, HOME_HEADING)
       await expectGenerateAvailable(page)
+      await routeEntrySettled(page)
       await checkA11y()
 
       const after = await storedSession(page)

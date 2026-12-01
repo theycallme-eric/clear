@@ -8,6 +8,7 @@ import { definitionFixture, fixtureId, reconstructionFixture, snapshotFixture, t
 import { expect, test as base } from '../fixtures'
 import { backend } from '../support/backend'
 import { installDeterministicCapture } from './fixtures'
+import { routeEntrySettled } from '../support/route-entry'
 
 /**
  * REQ-014 / TASK-024 / JOURNEY-023 — hands-off EMOM execution on a phone.
@@ -440,6 +441,7 @@ test('JOURNEY-023: hands-off EMOM targets follow the scheduled minute, survive b
     return startedAt == null ? null : Date.parse(startedAt)
   }, world.emomBlockId).then((handle) => handle.jsonValue() as Promise<number>)
   // Scanned while the clock still runs: axe schedules its own timers.
+  await routeEntrySettled(page)
   await checkA11y()
   await page.clock.pauseAt(emomStart + 10_000)
   const sessionAtStart = (await sessionTime.textContent()) ?? ''
@@ -567,6 +569,7 @@ test('JOURNEY-023: hands-off EMOM targets follow the scheduled minute, survive b
   await expect(page).toHaveURL((url) => url.pathname === '/summary', { timeout: 30_000 })
   await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName('Nice work', { timeout: 30_000 })
   await expect(page.getByText(`${TITLE}, done.`, { exact: true })).toBeVisible()
+  await routeEntrySettled(page)
   await checkA11y()
 
   // The rows: one EMOM result (the failed attempt wrote nothing, the retry

@@ -8,6 +8,7 @@ import { expect, test as base } from '../fixtures'
 import { backend } from '../support/backend'
 import { installDeterministicCapture } from './fixtures'
 import { CAPTURE_SKINS, VIEWPORT_OF_PROJECT, isProtectedPath, type CaptureSkin } from './state-inventory'
+import { routeEntrySettled } from '../support/route-entry'
 
 /**
  * REQ-004/006/008/010/011/012/013/029 / TASK-026 — integrated accessibility,
@@ -318,8 +319,11 @@ function layout(page: Page): Promise<Layout> {
     }).map(name)
 
     // Visible text that is cut off on its own line, rather than wrapped or ellipsised by design.
+    // Text for assistive technology only (`.a11y-hidden`, src/styles/a11y.css) is drawn in a 1px
+    // clip on purpose and never on screen: Round 7's workout navigator says its section and status
+    // that way (A3 TASK-108, src/ui/workout-chrome.tsx).
     const clippedText = [...document.querySelectorAll<HTMLElement>('h1, main :is(h2,h3,p,label,button,input,textarea)')]
-      .filter(visible).filter((element) => {
+      .filter(visible).filter((element) => !element.closest('.a11y-hidden')).filter((element) => {
         const style = getComputedStyle(element)
         if (style.textOverflow === 'ellipsis' || element.matches('input, textarea')) {
           return element.getBoundingClientRect().right > window.innerWidth + 1
@@ -513,6 +517,7 @@ async function expectFourSkins(page: Page, checkA11y: () => Promise<void>, where
     for (const skin of CAPTURE_SKINS) {
       await useSkin(page, skin)
       await settled(page)
+      await routeEntrySettled(page)
       await checkA11y()
       const cues = await nonColourCues(page)
       expect(cues.failures, `${where} in ${skin}: a selection is carried by colour alone`).toEqual([])
@@ -1536,6 +1541,7 @@ backendTest('dialog: native safety, phosphor and four-step backdrop, one callbac
   // Safe initial DOM focus: showModal lands on the first action, which is the safe one.
   expect(arrival.focused).toBe('Keep going')
   expect(arrival.hit).toBe('dialog')
+  await routeEntrySettled(page)
   await checkA11y()
 
   // Actions: stacked full width with the main action on top on a phone; an equal row, main right, from 560px.

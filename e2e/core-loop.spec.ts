@@ -25,6 +25,7 @@ import {
   type Task035ReleaseObservations,
   type Task035StoredSession,
 } from './support/task035-release-case'
+import { routeEntrySettled } from './support/route-entry'
 
 /**
  * REQ-010 / TASK-018 — the new-user core loop, walked in a browser on the
@@ -244,6 +245,7 @@ test.describe('core loop: a new user, sign-up to Home (REQ-010)', () => {
       await expect(page.getByRole('heading', { level: 1 }), `${screen}'s heading`).toHaveAccessibleName(heading, {
         timeout: 30_000,
       })
+      await routeEntrySettled(page)
       await checkA11y()
       visited.push(screen)
     }
@@ -320,6 +322,7 @@ test.describe('core loop: a new user, sign-up to Home (REQ-010)', () => {
     await next.click()
     await page.getByRole('button', { name: 'Skip', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Here’s your setup' })).toBeVisible()
+    await routeEntrySettled(page)
     await checkA11y()
     await page.getByRole('button', { name: 'Finish setup', exact: true }).click()
 
@@ -380,6 +383,7 @@ test.describe('core loop: a new user, sign-up to Home (REQ-010)', () => {
       'Generating session',
     )
     await expect(page).toHaveURL((url) => url.pathname === routeOf('Generate'))
+    await routeEntrySettled(page)
     await checkA11y()
     visited.push('Loading')
 

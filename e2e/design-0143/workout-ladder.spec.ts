@@ -9,6 +9,7 @@ import { definitionFixture, fixtureId, reconstructionFixture, snapshotFixture, t
 import { expect, test as base } from '../fixtures'
 import { backend } from '../support/backend'
 import { installDeterministicCapture } from './fixtures'
+import { routeEntrySettled } from '../support/route-entry'
 
 /**
  * REQ-018 / E03 / TASK-033 / JOURNEY-029 — explicitly timed ladders on a phone.
@@ -653,6 +654,7 @@ test('JOURNEY-029: timed ladders show precomputed rounds, keep free-paced progre
     return ids.filter((id) => id in records)
   }), { keys: [LADDER_STORAGE_KEY, FOR_TIME_STORAGE_KEY], ids: [world.blocks.freePaced, world.blocks.capped] })
   expect(freeAndCapped).toEqual([])
+  await routeEntrySettled(page)
   await checkA11y()
 
   await page.clock.pauseAt(scheduleStart + 80_000)
@@ -775,6 +777,7 @@ test('JOURNEY-029: timed ladders show precomputed rounds, keep free-paced progre
   await expect(page).toHaveURL((url) => url.pathname === '/summary', { timeout: 30_000 })
   await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName('Nice work', { timeout: 30_000 })
   await expect(page.getByText(`${TITLE}, done.`, { exact: true })).toBeVisible()
+  await routeEntrySettled(page)
   await checkA11y()
 
   // The rows: one per ladder (the failed attempt wrote nothing, the retry wrote
