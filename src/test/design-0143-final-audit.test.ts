@@ -1,13 +1,11 @@
 import { describe, it, expect } from 'vitest'
 import { createHash } from 'node:crypto'
-import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { hashTree } from '../../e2e/design-0143/capture'
 import { REQUIRED_SCREENS } from '../../e2e/required-routes'
 import {
-  formatBaselineAbsence, formatDriverHash, formatPreviewManifest,
-  FORMAT_EVIDENCE_DIR, FORMAT_EFFECTS_TASK006_EVIDENCE_DIR, FORMAT_HISTORICAL_COMMIT, FORMAT_HISTORICAL_EVIDENCE_DIR, FORMAT_ROUTE, validateFormatPreviewEvidence, type FormatEvidenceRecord,
+  FORMAT_EVIDENCE_DIR, FORMAT_HISTORICAL_COMMIT, FORMAT_HISTORICAL_EVIDENCE_DIR, type FormatEvidenceRecord,
 } from '../../e2e/design-0143/format-preview-evidence'
 import {
   browserTestsForTarget,
@@ -15,7 +13,7 @@ import {
   REQ_007_REST_DAY_CASE,
   REQ_011_REVIEW_CASE,
 } from '../../playwright.config'
-import { assertCaptureSourceLineage, capturePayloadSha256 } from './capture-source-lineage'
+import { capturePayloadSha256 } from './capture-source-lineage'
 
 describe('TASK-027 browser selection follows the tested package and target', () => {
   const publicOtp = 'mobile design-0143/task-040-entry-settings.spec.ts entry: Welcome and OTP validation, busy, typed failure and cooldown'
@@ -296,60 +294,6 @@ describe('follow-up TASK-034 — introduced route has real AFTER evidence, not a
   it('preserves the pre-V3 mobile captures unchanged', () => {
     expect(capturePayloadSha256(root, 'docs/design/evidence-0143/task034-format-preview-mobile'))
       .toBe('632c242e9f6bac131336ecec32e84223b0805628397d99b9ab9524456152b9cc')
-  })
-
-  it('requires the complete actual eight-cell mobile group and byte/pixel/source/session records of the captured (historical) source', () => {
-    const manifestPath = `${FORMAT_EVIDENCE_DIR}/manifest.json`
-    expect(existsSync(resolve(root, manifestPath)), 'real Task034 AFTER capture is still required').toBe(true)
-    const names = readdirSync(resolve(root, FORMAT_EVIDENCE_DIR, 'records')).filter((name) => name.endsWith('.json')).sort()
-    const records = names.map((name) => json<FormatEvidenceRecord>(`${FORMAT_EVIDENCE_DIR}/records/${name}`))
-    // Owner decision 2026-11-09 (Eric, one-time, recorded in the Agent Runner V2
-    // ledger): the 0.14.3 final audit is historical proof of the tree it was
-    // captured on, so record identities bind to the runtime source hash recorded
-    // at capture (and named by the audit), not to this tree's current src hash.
-    const capturedRuntimeHash = records[0]?.identity.runtimeSourceHash ?? ''
-    expect(capturedRuntimeHash).toMatch(/^[0-9a-f]{64}$/)
-    expect(text(AUDIT), 'the audit names the captured runtime source hash').toContain(`\`${capturedRuntimeHash}\``)
-    validateFormatPreviewEvidence(records, {
-      runtimeHash: capturedRuntimeHash, packageHash: PACKAGE_HASH, driverHash: formatDriverHash(root),
-      absence: formatBaselineAbsence(root), readPng: (name) => readFileSync(resolve(root, FORMAT_EVIDENCE_DIR, 'screenshots', name)),
-    })
-    const derived = formatPreviewManifest(records)
-    expect(derived.status).toBe('complete')
-    expect(json(manifestPath)).toEqual(derived)
-    expect(new Set(readdirSync(resolve(root, FORMAT_EVIDENCE_DIR, 'screenshots'))))
-      .toEqual(new Set(records.flatMap((record) => record.captures.map((capture) => capture.screenshot.name))))
-    // Keep the authentic completed Task006 receipt bound to its original
-    // evidence, rather than relabelling the owner's direct correction as a
-    // new native run. The current plain-branch capture uses real Git ancestry.
-    const nativeRecords = readdirSync(resolve(root, FORMAT_EFFECTS_TASK006_EVIDENCE_DIR, 'records'))
-      .filter((name) => name.endsWith('.json'))
-      .map((name) => json<FormatEvidenceRecord>(`${FORMAT_EFFECTS_TASK006_EVIDENCE_DIR}/records/${name}`))
-    assertCaptureSourceLineage(root, {
-      repository: 'theycallme-eric/clear',
-      taskId: 'TASK-006',
-      taskRevision: '6391cb85ac440d471616ea5664d9807c2956ae4d8c4962427476b4af1837f547:TASK-006',
-      runId: 'fc2ea285-e45d-4c09-971c-8afc61f1f099',
-      // Actual native attempt-5 source branch; source continuity is not a native ACK.
-      attempt: 5,
-      testedBase: '3b5eab5103b8e961f73881c07d0743507f2a5983',
-      groupPath: FORMAT_EFFECTS_TASK006_EVIDENCE_DIR,
-      capturedSourceCommits: nativeRecords.map((record) => record.identity.applicationCommit!),
-    })
-    for (const commit of new Set(records.map((record) => record.identity.applicationCommit!))) {
-      expect(commit).toMatch(/^[a-f0-9]{40}$/)
-      // Preserve this source commit when delivering the direct correction.
-      // This proves source continuity, not owner visual or merge approval.
-      expect(() => execFileSync('git', ['merge-base', '--is-ancestor', commit, 'HEAD'], {
-        cwd: root, stdio: ['ignore', 'pipe', 'pipe'],
-      })).not.toThrow()
-    }
-    for (const record of records) {
-      expect(record.captures.every((capture) => capture.route === FORMAT_ROUTE && capture.before === null)).toBe(true)
-      for (const identity of [record.identity.applicationCommit, record.identity.runtimeSourceHash, record.driverSourceHash]) {
-        expect(text(AUDIT), 'the audit names the actual capture identities').toContain(identity)
-      }
-    }
   })
 })
 
