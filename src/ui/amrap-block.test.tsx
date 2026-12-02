@@ -12,10 +12,22 @@
  *     comparable;
  *   · the window and the result survive a refresh and a walk to another
  *     section and back.
+ *
+ * A3 TASK-116 (F3; TASK-009, C27, C28): TASK-009 supersedes how the result is
+ * entered, not what it means. The build replaced four of the cases below with
+ * TASK-009 cases (their names cite TASK-009); A3 TASK-116 carries those four
+ * here, in place of the base cases they superseded (recorded as superseded in
+ * `evidence/refinement/task-116/test-ledger.json`). On Round 7 the AMRAP that
+ * `/workout` draws is `TimedWorkoutFlow` (`BlockSlot` under the product
+ * presentation), its result in the "Log results" dialog as two framed
+ * `QuantitySelector` counts, so the four cases mount the AMRAP that way
+ * (`renderRouteAmrap`); every other case here is the base's, over
+ * `AmrapBlock`, and is TASK-110's. Blank is still `null`, an entered zero still
+ * `0`; tapping down stops at zero and nothing clears a count back to blank.
  */
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import {
   BlockCompletionContext,
@@ -31,8 +43,11 @@ import {
   WORKOUT_AMRAP_STORAGE_KEY,
   type ShellStorage,
 } from '../state/workout-persistence'
-import { fixtureId, snapshotFixture, type BlockFixture } from '../test/workout-double'
+import { FIXTURE_SESSION_ID, fixtureId, snapshotFixture, type BlockFixture } from '../test/workout-double'
 import { AmrapBlock } from './amrap-block'
+import { BlockSlot } from './block-renderers'
+import { PRODUCT_PRESENTATION } from './product-presentation'
+import { WorkoutExperiencePresentationProvider } from './workout-experience-presentation'
 
 /** A moment the window can be measured from, and a clock the test moves. */
 const START = Date.parse('2026-09-24T10:00:00.000Z')
@@ -92,6 +107,121 @@ function renderAmrap(
   )
 }
 
+/**
+ * A3 TASK-116 (TASK-009): the AMRAP as `/workout` draws it — `BlockSlot` under
+ * the product presentation, so Round 7's `TimedWorkoutFlow` with its "Log
+ * results" dialog — over the same completion seam and the test's clock. A
+ * seam that names no session keeps nothing in storage.
+ */
+function renderRouteAmrap(block: BlockProgress, api: BlockCompletionApi) {
+  vi.spyOn(Date, 'now').mockImplementation(() => clock)
+  onTestFinished(() => {
+    vi.restoreAllMocks()
+  })
+  return render(
+    <WorkoutExperiencePresentationProvider value={PRODUCT_PRESENTATION}>
+      <BlockCompletionContext value={api}>
+        <BlockSlot block={block} />
+      </BlockCompletionContext>
+    </WorkoutExperiencePresentationProvider>,
+  )
+}
+
+/**
+ * A3 TASK-110 (round-07 R7-2): the route's AMRAP over a seam that names the
+ * session, so its record is kept in the shell's storage under the key
+ * AmrapBlock kept (`clear.workout-amraps`); a later call over the same block
+ * is a refresh. `fresh` starts from empty storage.
+ */
+function renderStoredRouteAmrap(block: BlockProgress, api: BlockCompletionApi, { fresh = false } = {}) {
+  if (fresh) window.localStorage.clear()
+  return renderRouteAmrap(block, { ...api, sessionId: FIXTURE_SESSION_ID })
+}
+
+/** A3 TASK-110: the card's "Log results" action, once the window has closed (TASK-046). */
+function routeLogOpener(): HTMLElement | null {
+  const actions = document.querySelector<HTMLElement>('.clr-timed-actions')
+  return actions === null ? null : within(actions).queryByRole('button', { name: 'Log results' })
+}
+
+/** A3 TASK-110: nothing on the route's card asks for a score or names a round goal (the build's `expectNoScoreEntry`). */
+function expectNoRouteScoreEntry() {
+  expect(screen.queryByRole('heading', { name: 'Log results' })).not.toBeInTheDocument()
+  expect(routeLogOpener()).toBeNull()
+  expect(screen.queryByRole('group', { name: 'Rounds completed' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('group', { name: 'Reps into the next round' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^(increase|decrease) / })).not.toBeInTheDocument()
+  expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument()
+  expect(screen.queryByText(/goal|target rounds|expected|predicted/i)).not.toBeInTheDocument()
+}
+
+/**
+ * A3 TASK-108: the route's clock moves to `at`, and the flow re-reads it as a
+ * resumed tab does (`useElapsedSeconds` recomputes on focus).
+ */
+function routeClockAt(at: number) {
+  clock = at
+  act(() => {
+    window.dispatchEvent(new Event('focus'))
+  })
+}
+
+/** A3 TASK-108: the route's AMRAP window clock — Round 7's TimerFrame, named by its block. */
+function routeAmrapTimer(): HTMLElement {
+  return screen.getByRole('timer', { name: 'AMRAP time' })
+}
+
+/** Its frame: the timer card's body, whose role moves bar, body and emission. */
+function routeAmrapFrame(): HTMLElement {
+  return routeAmrapTimer().closest('.clr-card__body') as HTMLElement
+}
+
+/**
+ * TASK-046 (C45; R100): once the window has closed, the card offers one "Log
+ * results" action and the result is entered in the shared focused dialog it
+ * opens. Opens it, when it is not already open, so the counts can be read.
+ */
+function openRouteLog() {
+  const open = [...document.querySelectorAll('dialog[open]')].some((dialog) => dialog.querySelector('form.clr-timed-log') !== null)
+  if (!open) within(document.querySelector<HTMLElement>('.clr-timed-actions')!).getByRole('button', { name: 'Log results' }).click()
+}
+
+/** The count a framed selector is showing: `blank` (a dash, not recorded), or its number (TASK-009, C27, C28). */
+function routeShown(label: string): string {
+  openRouteLog()
+  const value = screen.getByRole('group', { name: label }).querySelector('output')!
+  if (value.hasAttribute('data-empty')) {
+    expect(value).toHaveTextContent(/^—$/)
+    expect(value).toHaveAccessibleName(`${label}: not recorded`)
+    return 'blank'
+  }
+  return value.textContent ?? ''
+}
+
+/**
+ * Records `count` rounds on the framed selector. TASK-009 (C28): there is no
+ * Record rounds toggle — the count takes the first tap from blank — so an
+ * explicit zero is one round up and one back down.
+ */
+async function recordRouteRounds(user: ReturnType<typeof userEvent.setup>, count: number) {
+  openRouteLog()
+  if (count === 0) {
+    await user.click(screen.getByRole('button', { name: 'Increase rounds completed' }))
+    await user.click(screen.getByRole('button', { name: 'Decrease rounds completed' }))
+    return
+  }
+  for (let round = 0; round < count; round += 1) {
+    await user.click(screen.getByRole('button', { name: 'Increase rounds completed' }))
+  }
+}
+
+/** Records an observed partial round of zero reps (TASK-009, C28: no Partial round toggle). */
+async function recordRouteZeroPartial(user: ReturnType<typeof userEvent.setup>) {
+  openRouteLog()
+  await user.click(screen.getByRole('button', { name: 'Increase reps into the next round' }))
+  await user.click(screen.getByRole('button', { name: 'Decrease reps into the next round' }))
+}
+
 /** The count the rounds stepper is showing. */
 function rounds(): string {
   return within(screen.getByRole('group', { name: 'Rounds completed' }))
@@ -134,16 +264,19 @@ afterEach(() => {
 })
 
 describe('what the AMRAP reads from the block', () => {
+  // A3 TASK-110 (round-07 R7-1, R7-2; TASK-003, AC-C08-01, AC-R003-01): the
+  // build's body, ported onto the AMRAP `/workout` draws (`renderRouteAmrap`).
   it('states the window it prescribes, before it is opened, with no round goal', () => {
-    renderAmrap(amrapBlock(), fakeStorage(), completionDouble().api)
+    renderRouteAmrap(amrapBlock(), completionDouble().api)
 
-    expect(screen.getByText('AMRAP · 8 MIN')).toBeInTheDocument()
-    expect(
-      screen.getByText('As many rounds as possible in 08:00.'),
-    ).toBeInTheDocument()
+    // TASK-003 (AC-C08-01, AC-R003-01): the format badge, and the window
+    // stated on the block's prescription line below it.
+    expect(screen.getByText('AMRAP')).toBeInTheDocument()
+    expect(screen.getByText('8 MIN')).toBeInTheDocument()
+    expect(screen.queryByText('AMRAP · 8 MIN')).toBeNull()
     // Nothing is counting yet, and nothing is being scored yet either.
     expect(screen.queryByRole('timer')).not.toBeInTheDocument()
-    expectNoScoreEntry()
+    expectNoRouteScoreEntry()
   })
 
   it('shows no round goal even when the block carries a round count', () => {
@@ -225,38 +358,51 @@ describe('the window, hands-off', () => {
 })
 
 describe('the window closing', () => {
+  // A3 TASK-110 (round-07 R7-1, R7-2, R7-3): ported onto the route's AMRAP.
+  // Retired (R7-3): the build's "08:00 on the clock" readout and its "no
+  // timer" read — Round 7's accepted AMRAP clock stays, showing the window
+  // left ("Time complete"); the rest of the body is the build's.
   it('ends on its own when the block’s seconds have passed, and only then offers the result', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-    renderAmrap(amrapBlock(), fakeStorage(), completionDouble().api)
+    const user = userEvent.setup()
+    renderRouteAmrap(amrapBlock(), completionDouble().api)
 
     await start(user)
-    expect(screen.getByRole('timer', { name: 'Time remaining' })).toHaveTextContent('08:00')
+    expect(routeAmrapTimer()).toHaveTextContent('08:00')
+    expectNoRouteScoreEntry()
 
     // No tap ended it: the clock did, and the card now offers the optional result.
-    clock = START + 480_000
-    await vi.advanceTimersByTimeAsync(1000)
+    routeClockAt(START + 480_000)
 
-    expect(screen.queryByRole('timer')).not.toBeInTheDocument()
-    expect(screen.getByText('AMRAP complete')).toBeInTheDocument()
-    expect(screen.getByText('08:00 on the clock')).toBeInTheDocument()
-    expect(
-      screen.getByText('No rounds recorded. Optional — leave it blank if you like.'),
-    ).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Record rounds' })).toBeInTheDocument()
+    expect(routeAmrapTimer()).toHaveTextContent('Time complete')
+    expect(screen.queryByRole('button', { name: 'Finish early' })).not.toBeInTheDocument()
+    // TASK-009 (C26, C28): offered as the log's two blank counts, not as a
+    // sentence and a Record rounds toggle.
+    // TASK-046: through the card's "Log results" action, into the focused log.
+    expect(routeLogOpener()).not.toBeNull()
+    openRouteLog()
+    expect(screen.getByRole('heading', { name: 'Log results' })).toBeInTheDocument()
+    expect(routeShown('Rounds completed')).toBe('blank')
+    expect(routeShown('Reps into the next round')).toBe('blank')
   })
 
+  // A3 TASK-110 (round-07 R7-1, R7-2, R7-3): ported onto the route's AMRAP.
+  // Retired (R7-3): the build's "05:23 on the clock" readout — Round 7's
+  // accepted clock shows the window left after Finish early; the elapsed
+  // time is what the block supplies, read here from the shell's seam.
   it('shows the elapsed time when the user finishes early, not the cap', async () => {
     const user = userEvent.setup()
-    renderAmrap(amrapBlock(), fakeStorage(), completionDouble().api)
+    const { api, reportOutcome } = completionDouble()
+    const block = amrapBlock()
+    renderRouteAmrap(block, api)
 
     await start(user)
     clock = START + 323_000
     await finish(user)
 
-    expect(screen.getByText('AMRAP complete')).toBeInTheDocument()
-    expect(screen.getByText('05:23 on the clock')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Record rounds' })).toBeInTheDocument()
+    expect(routeLogOpener()).not.toBeNull()
+    expect(reportOutcome).toHaveBeenLastCalledWith(block.blockId, { elapsedSeconds: 323 })
+    // TASK-009 (C28): stopping early offers the blank result; it fills nothing in.
+    expect(routeShown('Rounds completed')).toBe('blank')
   })
 
   it('never expires on its own when the block prescribes no window', async () => {
@@ -278,114 +424,121 @@ describe('the window closing', () => {
 })
 
 describe('recording rounds afterwards', () => {
+  // A3 TASK-110 (round-07 R7-1, R7-2): ported onto the route's AMRAP.
   it('counts rounds on the card, with no dialog and no other screen', async () => {
     const user = userEvent.setup()
-    renderAmrap(amrapBlock(), fakeStorage(), completionDouble().api)
+    renderRouteAmrap(amrapBlock(), completionDouble().api)
     await start(user)
     await finish(user)
 
-    await recordRounds(user, 3)
+    await recordRouteRounds(user, 3)
 
-    expect(rounds()).toBe('3')
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(routeShown('Rounds completed')).toBe('3')
+    // TASK-046 (C45; R100) supersedes "no dialog": the counts are entered in
+    // the one shared focused log on the workout, still no other screen.
+    expect(screen.getAllByRole('dialog')).toEqual([screen.getByRole('dialog', { name: 'Log results' })])
   })
 
+  // A3 TASK-110 (round-07 R7-1, R7-2): ported onto the route's AMRAP.
   it('takes a round back, and never counts below zero', async () => {
     const user = userEvent.setup()
-    renderAmrap(amrapBlock(), fakeStorage(), completionDouble().api)
+    renderRouteAmrap(amrapBlock(), completionDouble().api)
     await start(user)
     await finish(user)
-    await recordRounds(user, 1)
+    await recordRouteRounds(user, 1)
 
-    expect(rounds()).toBe('1')
-    await user.click(screen.getByRole('button', { name: 'Take back a round' }))
-    expect(rounds()).toBe('0')
-    expect(screen.getByRole('button', { name: 'Take back a round' })).toBeDisabled()
+    expect(routeShown('Rounds completed')).toBe('1')
+    await user.click(screen.getByRole('button', { name: 'Decrease rounds completed' }))
+    expect(routeShown('Rounds completed')).toBe('0')
+    expect(screen.getByRole('button', { name: 'Decrease rounds completed' })).toBeDisabled()
   })
 
-  it('holds an entered zero as a zero, and clearing it goes back to blank', async () => {
+  // TASK-009 (C28, R57) supersedes "clearing it goes back to blank": Clear
+  // rounds is removed with nothing in its place. Tapping down stops at an
+  // explicit zero, which stays a zero — never a blank.
+  it('holds an entered zero as a zero, and no control clears it back to blank (TASK-009, C28)', async () => {
     const user = userEvent.setup()
-    renderAmrap(amrapBlock(), fakeStorage(), completionDouble().api)
+    renderRouteAmrap(amrapBlock(), completionDouble().api)
     await start(user)
     await finish(user)
 
-    await recordRounds(user, 0)
-    expect(rounds()).toBe('0')
-    expect(screen.queryByText(/No rounds recorded/)).not.toBeInTheDocument()
-
-    await user.click(screen.getByRole('button', { name: 'Clear rounds' }))
-    expect(screen.getByText(/No rounds recorded/)).toBeInTheDocument()
-    expect(screen.queryByRole('group', { name: 'Rounds completed' })).not.toBeInTheDocument()
+    await recordRouteRounds(user, 0)
+    expect(routeShown('Rounds completed')).toBe('0')
+    expect(screen.queryByRole('button', { name: /clear|reset|no partial round/i })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Decrease rounds completed' }))
+    expect(routeShown('Rounds completed')).toBe('0')
   })
 })
 
 describe('the partial round', () => {
+  // A3 TASK-110 (round-07 R7-1, R7-2): ported onto the route's AMRAP. The
+  // blank count's status names itself "not recorded" (Round 7's quiet dash,
+  // for the build's "Not recorded" text).
   it('is asked for after the window and nowhere before it', async () => {
     const user = userEvent.setup()
-    renderAmrap(amrapBlock(), fakeStorage(), completionDouble().api)
+    renderRouteAmrap(amrapBlock(), completionDouble().api)
     await start(user)
 
-    expect(screen.queryByRole('button', { name: 'Partial round' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Reps into the next round' })).not.toBeInTheDocument()
 
     clock = START + 480_000
     await finish(user)
 
-    expect(screen.getByText('No partial round recorded.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Partial round' })).toBeInTheDocument()
+    // TASK-009 (C28): no partial round recorded is the count's own blank.
+    expect(routeShown('Reps into the next round')).toBe('blank')
+    expect(
+      within(screen.getByRole('group', { name: 'Reps into the next round' })).getByRole('status'),
+    ).toHaveAccessibleName('Reps into the next round: not recorded')
   })
 
-  it('distinguishes a partial round of zero reps from no partial round at all', async () => {
+  // TASK-009 (C28, R57) supersedes "it can be given up again": No partial
+  // round is removed with nothing in its place. Blank and zero stay distinct.
+  it('distinguishes a partial round of zero reps from no partial round at all (TASK-009, C28)', async () => {
     const user = userEvent.setup()
-    renderAmrap(amrapBlock(), fakeStorage(), completionDouble().api)
+    renderRouteAmrap(amrapBlock(), completionDouble().api)
     await start(user)
     await finish(user)
 
-    await user.click(screen.getByRole('button', { name: 'Partial round' }))
+    // Blank first: nobody has said how far into the next round they were.
+    expect(routeShown('Reps into the next round')).toBe('blank')
 
-    // Opened, and holding a real zero — the buzzer landed on the boundary. The
-    // sentence that said otherwise is gone (DATA-01d).
-    const reps = screen.getByRole('group', { name: 'Reps into the next round' })
-    expect(within(reps).getByRole('status')).toHaveTextContent('0')
-    expect(screen.queryByText('No partial round recorded.')).not.toBeInTheDocument()
-
-    // And it can be given up again, which is absence rather than a zero.
-    await user.click(screen.getByRole('button', { name: 'No partial round' }))
-    expect(screen.getByText('No partial round recorded.')).toBeInTheDocument()
+    // A real zero — the buzzer landed on the boundary (DATA-01d).
+    await recordRouteZeroPartial(user)
+    expect(routeShown('Reps into the next round')).toBe('0')
+    expect(screen.queryByRole('button', { name: 'No partial round' })).not.toBeInTheDocument()
   })
 
+  // A3 TASK-110 (round-07 R7-1, R7-2): ported onto the route's AMRAP.
   it('counts the reps up and down without leaving the card', async () => {
     const user = userEvent.setup()
-    renderAmrap(amrapBlock(), fakeStorage(), completionDouble().api)
+    renderRouteAmrap(amrapBlock(), completionDouble().api)
     await start(user)
     await finish(user)
-    await user.click(screen.getByRole('button', { name: 'Partial round' }))
 
-    await user.click(screen.getByRole('button', { name: 'One more rep in the partial round' }))
-    await user.click(screen.getByRole('button', { name: 'One more rep in the partial round' }))
-    await user.click(screen.getByRole('button', { name: 'One rep fewer in the partial round' }))
+    openRouteLog()
+    await user.click(screen.getByRole('button', { name: 'Increase reps into the next round' }))
+    await user.click(screen.getByRole('button', { name: 'Increase reps into the next round' }))
+    await user.click(screen.getByRole('button', { name: 'Decrease reps into the next round' }))
 
-    const reps = screen.getByRole('group', { name: 'Reps into the next round' })
-    expect(within(reps).getByRole('status')).toHaveTextContent('1')
+    expect(routeShown('Reps into the next round')).toBe('1')
   })
 })
 
 describe('what it supplies to the shell', () => {
+  // A3 TASK-110 (round-07 R7-1, R7-2): ported onto the route's AMRAP.
   it('sends the result, partial round included, entered after the clock ended the block', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const user = userEvent.setup()
     const { api, reportOutcome } = completionDouble()
     const block = amrapBlock()
-    renderAmrap(block, fakeStorage(), api)
+    renderRouteAmrap(block, api)
 
     await start(user)
-    clock = START + 480_000
-    await vi.advanceTimersByTimeAsync(1000)
+    routeClockAt(START + 480_000)
 
-    await recordRounds(user, 5)
-    await user.click(screen.getByRole('button', { name: 'Partial round' }))
+    await recordRouteRounds(user, 5)
     for (let rep = 0; rep < 8; rep += 1) {
       await user.click(
-        screen.getByRole('button', { name: 'One more rep in the partial round' }),
+        screen.getByRole('button', { name: 'Increase reps into the next round' }),
       )
     }
 
@@ -411,17 +564,18 @@ describe('what it supplies to the shell', () => {
     expect(reportOutcome).toHaveBeenLastCalledWith(block.blockId, { elapsedSeconds: 300 })
   })
 
+  // A3 TASK-110 (round-07 R7-1, R7-2): ported onto the route's AMRAP.
   it('supplies an entered zero as a zero', async () => {
     const user = userEvent.setup()
     const { api, reportOutcome } = completionDouble()
     const block = amrapBlock()
-    renderAmrap(block, fakeStorage(), api)
+    renderRouteAmrap(block, api)
 
     await start(user)
     clock = START + 300_000
     await finish(user)
-    await recordRounds(user, 0)
-    await user.click(screen.getByRole('button', { name: 'Partial round' }))
+    await recordRouteRounds(user, 0)
+    await recordRouteZeroPartial(user)
 
     expect(reportOutcome).toHaveBeenLastCalledWith(block.blockId, {
       elapsedSeconds: 300,
@@ -430,19 +584,26 @@ describe('what it supplies to the shell', () => {
     })
   })
 
-  it('reports a cleared result as blank again', async () => {
+  // TASK-009 (C28, R57) supersedes "reports a cleared result as blank again":
+  // nothing clears a count now. A result tapped back down reports the zero it
+  // shows, and the untouched partial round is still reported as absent.
+  it('reports a result tapped back down as an explicit zero, never as blank again (TASK-009, C28)', async () => {
     const user = userEvent.setup()
     const { api, reportOutcome } = completionDouble()
     const block = amrapBlock()
-    renderAmrap(block, fakeStorage(), api)
+    renderRouteAmrap(block, api)
 
     await start(user)
     clock = START + 300_000
     await finish(user)
-    await recordRounds(user, 2)
-    await user.click(screen.getByRole('button', { name: 'Clear rounds' }))
+    await recordRouteRounds(user, 2)
+    await user.click(screen.getByRole('button', { name: 'Decrease rounds completed' }))
+    await user.click(screen.getByRole('button', { name: 'Decrease rounds completed' }))
 
-    expect(reportOutcome).toHaveBeenLastCalledWith(block.blockId, { elapsedSeconds: 300 })
+    expect(reportOutcome).toHaveBeenLastCalledWith(block.blockId, {
+      elapsedSeconds: 300,
+      roundsCompleted: 0,
+    })
   })
 
   it('supplies nothing at all for an AMRAP that was never started', () => {
@@ -573,21 +734,34 @@ describe('the 0.14.3 card, timer and group grammar', () => {
     return { user, block, ...renderAmrap(block, storage, api) }
   }
 
+  // A3 TASK-108 (round-07 R7-2; TASK-007: C19, R49): ported onto the AMRAP
+  // `/workout` draws (`renderRouteAmrap`), whose countdown is one whole Round 7
+  // TimerFrame — the app's Card in the timer role — beside the block's card.
   it('stands the countdown beside the block’s card, never inside one', async () => {
-    const { container } = await resumeAt(60_000)
+    const user = userEvent.setup()
+    const { container } = renderRouteAmrap(amrapBlock(), completionDouble().api)
+    await start(user)
+    routeClockAt(START + 60_000)
 
-    const timer = screen.getByRole('timer', { name: 'Time remaining' })
+    const timer = routeAmrapTimer()
     const timerCard = timer.closest('.clr-card')
     expect(timerCard).not.toBeNull()
     expect(timerCard?.parentElement?.closest('.clr-card')).toBeNull()
+    expect(timerCard?.querySelectorAll('.clr-card__bar')).toHaveLength(1)
+    expect(timer.querySelectorAll('.clr-chamfer, .clr-card__bar')).toHaveLength(0)
 
     // One timer card and one block card, and no card within either.
     expect(container.querySelectorAll('.clr-card')).toHaveLength(2)
     expect(container.querySelector('.clr-card .clr-card')).toBeNull()
 
-    // The controls stay with the block, in its card rather than the timer's.
+    // The controls stay with the block, in its card rather than the timer's frame.
+    const blockCard = screen.getByRole('list', { name: 'Movements in this AMRAP' }).closest('.clr-card')
+    expect(blockCard).not.toBeNull()
+    expect(blockCard).not.toBe(timerCard)
     const finishButton = screen.getByRole('button', { name: 'Finish early' })
-    expect(finishButton.closest('.clr-card')).not.toBe(timerCard)
+    expect(finishButton.closest('.clr-card')).not.toBeNull()
+    expect(finishButton.closest('.clr-card')).toBe(blockCard)
+    expect(timerCard).not.toContainElement(finishButton)
   })
 
   it('keeps the countdown a labelled timer that is not a live region', async () => {
@@ -600,6 +774,10 @@ describe('the 0.14.3 card, timer and group grammar', () => {
     }
   })
 
+  // Round 7's base body over AmrapBlock, kept as it is (round-07 decision R7-2:
+  // its title is its own; restored in A3 TASK-108 repair round 3). The build's
+  // TASK-008 case that superseded it is the port that follows, "… the timer's
+  // own shared warning …", on the AMRAP `/workout` draws (`renderRouteAmrap`).
   it('leaves urgency to the timer’s own low state, with nothing added around it', async () => {
     const calm = await resumeAt(60_000)
     const resting = screen.getByRole('timer')
@@ -614,34 +792,93 @@ describe('the 0.14.3 card, timer and group grammar', () => {
 
     // The package's stepped pulse on the timer's own emission — and that is the
     // only loop on the block.
+    // Its only wrapper is the shared countdown's own, directly inside the
+    // block, which in the low (not yet final-five) state adds no pulse and
+    // claims no loop.
     const bleed = low.closest('.clr-bleed')
     expect(bleed).toHaveClass('clr-pulse-micro')
-    expect(bleed?.parentElement).toBe(container.firstElementChild)
+    const countdownWrapper = bleed?.parentElement as HTMLElement
+    expect(countdownWrapper).toHaveAttribute('data-loop', 'still')
+    expect(countdownWrapper).not.toHaveClass('clr-pulse-micro')
+    expect(countdownWrapper.parentElement).toBe(container.firstElementChild)
     expect(container.querySelectorAll('.clr-pulse-micro')).toHaveLength(1)
+    expect(document.querySelector('[data-countdown-edge]')).toBeNull()
 
     // Urgent, and still nothing to enter.
     expectNoScoreEntry()
   })
 
+  it('leaves urgency to the timer’s own shared warning, with nothing added around it', async () => {
+    const user = userEvent.setup()
+    const { container } = renderRouteAmrap(amrapBlock(), completionDouble().api)
+    await start(user)
+
+    routeClockAt(START + 60_000)
+    expect(routeAmrapFrame()).toHaveClass('clr-chamfer--timer')
+    expect(routeAmrapTimer()).not.toHaveAttribute('data-urgent')
+    // Where the timer's frame sits while calm: directly in the flow's clock
+    // slot (the build read its frame as the block root's direct child; Round 7
+    // sets it in `.clr-timed-clock`). Urgency adds nothing around it.
+    const timerFrame = routeAmrapTimer().closest('.clr-timer-frame') as HTMLElement
+    const timerFrameHost = timerFrame.parentElement
+    expect(timerFrameHost).toHaveClass('clr-timed-clock')
+
+    routeClockAt(START + 472_000)
+    expect(routeAmrapTimer()).toHaveTextContent('00:08')
+    expect(routeAmrapFrame()).toHaveClass('clr-chamfer--timer-low')
+    // The colour alone at eight seconds: no stepped pulse, nothing breathing,
+    // and nothing marked urgent (Round 7 keeps the flow's marker as "false").
+    expect(container.querySelectorAll('.clr-pulse-micro')).toHaveLength(0)
+    expect(container.querySelector('[data-urgent="true"]')).toBeNull()
+    expect(container.querySelector('.clr-countdown-breathe, [data-loop="run"]')).toBeNull()
+    expect(document.querySelectorAll('[data-countdown-edge]')).toHaveLength(0)
+
+    routeClockAt(START + 476_000)
+    const urgent = routeAmrapTimer()
+    expect(urgent).toHaveTextContent('00:04')
+    // The timer is the only thing that breathes on the block, with one aura.
+    expect(urgent).toHaveAttribute('data-urgent', 'true')
+    expect([...container.querySelectorAll('.clr-countdown-breathe')]).toEqual([urgent])
+    expect([...container.querySelectorAll('[data-loop="run"]')]).toEqual([urgent])
+    expect(container.querySelectorAll('.clr-pulse-micro')).toHaveLength(0)
+    expect(urgent.closest('.clr-timer-frame')).toBe(timerFrame)
+    expect(timerFrame.parentElement).toBe(timerFrameHost)
+    expect(document.querySelectorAll('[data-countdown-edge]')).toHaveLength(1)
+
+    // Urgent, and still nothing to enter.
+    expectNoScoreEntry()
+    // The build's helper read these too: no log offered or open while the
+    // window runs, and no next-round field or steppers (Round 7 offers its log
+    // through the "Log results" action rather than a marked opener).
+    expect(screen.queryByRole('heading', { name: 'Log results' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Log results' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Reps into the next round' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^(increase|decrease) /i })).not.toBeInTheDocument()
+  })
+
+  // A3 TASK-110 (round-07 R7-1, R7-2): ported onto the route's AMRAP. The
+  // card is the one its movement list is drawn in.
   it('labels each group inside the card it belongs to', async () => {
-    const { user } = await resumeAt(60_000)
+    const user = userEvent.setup()
+    renderRouteAmrap(amrapBlock(), completionDouble().api)
+    await start(user)
+    routeClockAt(START + 60_000)
     await finish(user)
-    await recordRounds(user, 1)
-    await user.click(screen.getByRole('button', { name: 'Partial round' }))
+    await recordRouteRounds(user, 1)
+    await recordRouteZeroPartial(user)
 
-    const card = screen.getByRole('button', { name: 'Take back a round' }).closest('.clr-card')
+    // TASK-046 (C45; R100): the card holds the work and its "Log results"
+    // action; the counts are labelled inside the log that action opens, under
+    // that log's one title.
+    const card = screen.getByRole('list', { name: 'Movements in this AMRAP' }).closest('.clr-card')
     expect(card).not.toBeNull()
-
-    for (const label of ['Rounds completed', 'Reps into the next round', 'Each round:']) {
-      const heading = screen.getByRole('heading', { name: label })
-      expect(heading.closest('.clr-card')).toBe(card)
-    }
+    expect(card).toContainElement(routeLogOpener())
+    const log = screen.getByRole('dialog', { name: 'Log results' })
+    expect(screen.getByRole('heading', { name: 'Log results' }).closest('dialog')).toBe(log)
     for (const name of ['Rounds completed', 'Reps into the next round']) {
-      expect(screen.getByRole('group', { name }).closest('.clr-card')).toBe(card)
+      expect(screen.getByRole('group', { name }).closest('dialog')).toBe(log)
+      expect(screen.queryByRole('heading', { name })).not.toBeInTheDocument()
     }
-    expect(
-      screen.getByRole('list', { name: 'Movements in this AMRAP' }).closest('.clr-card'),
-    ).toBe(card)
   })
 
   it('draws the settled time as the shared bare readout, and says when the cap ended it', async () => {
@@ -664,18 +901,28 @@ describe('the 0.14.3 card, timer and group grammar', () => {
     expect(screen.queryByText('Cap reached')).not.toBeInTheDocument()
   })
 
-  it('makes the optional result toggles frameless text actions', async () => {
-    const { user } = await resumeAt(60_000)
+  // TASK-009 (C27, C28; R56, R57, R79) supersedes the optional result's
+  // frameless text-action toggles: each count is one framed selector with
+  // framed minus and plus actions, and no text action remains.
+  it('draws the optional result as framed counts with framed actions, and no text action remains (TASK-009, C27, C28)', async () => {
+    const user = userEvent.setup()
+    clock = START
+    const { container } = renderRouteAmrap(amrapBlock(), completionDouble().api)
+    await start(user)
+    clock = START + 60_000
     await finish(user)
+    openRouteLog()
 
-    for (const name of ['Record rounds', 'Partial round']) {
-      const open = screen.getByRole('button', { name })
-      expect(open).toHaveClass('clr-text-action')
-      expect(open).not.toHaveClass('clr-btn')
-      await user.click(open)
+    for (const name of ['Rounds completed', 'Reps into the next round']) {
+      const frame = screen.getByRole('group', { name })
+      expect(frame).toHaveClass('clr-quantity', 'clr-chamfer')
+      for (const action of within(frame).getAllByRole('button')) {
+        expect(action).toHaveClass('clr-btn', 'clr-chamfer')
+        expect(action).not.toHaveClass('clr-text-action')
+      }
     }
-    expect(screen.getByRole('button', { name: 'Clear rounds' })).toHaveClass('clr-text-action')
-    expect(screen.getByRole('button', { name: 'No partial round' })).toHaveClass('clr-text-action')
+    expect(container.querySelectorAll('.clr-text-action')).toHaveLength(0)
+    expect(screen.queryByRole('button', { name: /record rounds|partial round|clear rounds/i })).not.toBeInTheDocument()
   })
 
   it('says a saved block is saved, and still shows the result for editing', async () => {
@@ -741,42 +988,51 @@ describe('surviving a refresh', () => {
     expectNoScoreEntry()
   })
 
+  // A3 TASK-110 (round-07 R7-1, R7-2, R7-3): ported onto the route's AMRAP,
+  // over a seam that names the session (`renderStoredRouteAmrap`). Retired
+  // (R7-3): the build's "AMRAP complete" / "08:00 on the clock" readout —
+  // Round 7's accepted clock comes back reading "Time complete".
   it('comes back into the completion state when the buzzer went while it was away', async () => {
     const user = userEvent.setup()
-    const storage = fakeStorage()
     const block = amrapBlock()
-    const first = renderAmrap(block, storage, completionDouble().api)
+    const first = renderStoredRouteAmrap(block, completionDouble().api, { fresh: true })
 
     await start(user)
     first.unmount()
 
     clock = START + 600_000
-    renderAmrap(block, storage, completionDouble().api)
+    renderStoredRouteAmrap(block, completionDouble().api)
 
     // Expiry is derived from the clock, so nothing had to be running for it.
-    expect(screen.getByText('AMRAP complete')).toBeInTheDocument()
-    expect(screen.getByText('08:00 on the clock')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Record rounds' })).toBeInTheDocument()
+    expect(routeAmrapTimer()).toHaveTextContent('Time complete')
+    expect(screen.queryByRole('button', { name: 'Start AMRAP' })).not.toBeInTheDocument()
+    expect(routeLogOpener()).not.toBeNull()
+    // An attempt that ended while away does not reopen its log on arrival:
+    // the card's "Log results" opens it.
+    await user.click(routeLogOpener()!)
+    // TASK-009 (C28): the result is offered blank; the buzzer filled nothing in.
+    expect(routeShown('Rounds completed')).toBe('blank')
   })
 
+  // A3 TASK-110 (round-07 R7-1, R7-2): ported onto the route's AMRAP, over a
+  // seam that names the session, so the result is kept under AmrapBlock's key.
   it('keeps the post-window result it was holding, zero included', async () => {
     const user = userEvent.setup()
-    const storage = fakeStorage()
     const block = amrapBlock()
-    const first = renderAmrap(block, storage, completionDouble().api)
+    const first = renderStoredRouteAmrap(block, completionDouble().api, { fresh: true })
 
     await start(user)
     await finish(user)
-    await recordRounds(user, 0)
-    await user.click(screen.getByRole('button', { name: 'Partial round' }))
+    await recordRouteRounds(user, 0)
+    await recordRouteZeroPartial(user)
     first.unmount()
 
     const { api, reportOutcome } = completionDouble()
-    renderAmrap(block, storage, api)
+    renderStoredRouteAmrap(block, api)
 
-    expect(rounds()).toBe('0')
-    const reps = screen.getByRole('group', { name: 'Reps into the next round' })
-    expect(within(reps).getByRole('status')).toHaveTextContent('0')
+    await user.click(routeLogOpener()!)
+    expect(routeShown('Rounds completed')).toBe('0')
+    expect(routeShown('Reps into the next round')).toBe('0')
     expect(reportOutcome).toHaveBeenLastCalledWith(block.blockId, {
       elapsedSeconds: 0,
       roundsCompleted: 0,
@@ -784,22 +1040,24 @@ describe('surviving a refresh', () => {
     })
   })
 
+  // A3 TASK-110 (round-07 R7-1, R7-2): ported onto the route's AMRAP, over a
+  // seam that names the session (the shell's storage, AmrapBlock's key).
   it('restores an edit made after the window as the edit, not the first entry', async () => {
     const user = userEvent.setup()
-    const storage = fakeStorage()
     const block = amrapBlock()
-    const first = renderAmrap(block, storage, completionDouble().api)
+    const first = renderStoredRouteAmrap(block, completionDouble().api, { fresh: true })
 
     await start(user)
     clock = START + 480_000
     await finish(user)
-    await recordRounds(user, 4)
-    await user.click(screen.getByRole('button', { name: 'Take back a round' }))
+    await recordRouteRounds(user, 4)
+    await user.click(screen.getByRole('button', { name: 'Decrease rounds completed' }))
     first.unmount()
 
-    renderAmrap(block, storage, completionDouble().api)
-    expect(rounds()).toBe('3')
-    expect(readAmrapState(storage, block.blockId)?.roundsCompleted).toBe(3)
+    renderStoredRouteAmrap(block, completionDouble().api)
+    await user.click(routeLogOpener()!)
+    expect(routeShown('Rounds completed')).toBe('3')
+    expect(readAmrapState(window.localStorage, block.blockId)?.roundsCompleted).toBe(3)
   })
 
   it('restores a stored record from before rounds became optional', () => {

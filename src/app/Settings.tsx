@@ -248,6 +248,7 @@ function PreferencesSection({ profile }: { profile: Profile }) {
 
   return (
     <SettingsCard id="settings-training" heading="Training">
+      <>
       <ChoiceGroup
         legend="Goal"
         options={goalOptions().map((goal) => ({
@@ -278,6 +279,7 @@ function PreferencesSection({ profile }: { profile: Profile }) {
         }}
       />
 
+      </>
       <CheckboxGroup legend="Sections">
         {locked && <p style={{ margin: 0 }}>{LOCKED_SECTIONS_REASON}</p>}
         {SECTIONS.map((section) => (

@@ -10,6 +10,7 @@ import { seededCatalog } from '../src/test/seed-catalog'
 import { expect, test } from './fixtures'
 import { REQUIRED_SCREENS } from './required-routes'
 import { backend } from './support/backend'
+import { routeEntrySettled } from './support/route-entry'
 
 /**
  * REQ-023 / REQ-025 / TASK-022 — the critical browser lane for a returning
@@ -302,6 +303,7 @@ test.describe('critical browser lane: a returning user with the owner’s saved 
       await expect(page.getByRole('heading', { level: 1 }), `${screen}'s heading`).toHaveAccessibleName(heading, {
         timeout: 30_000,
       })
+      await routeEntrySettled(page)
       await checkA11y()
       visited.push(screen)
     }
@@ -392,9 +394,11 @@ test.describe('critical browser lane: a returning user with the owner’s saved 
 
     // The saved Goal is shown as context rather than asked for again; with no
     // history yet, the athlete supplies only the Focus (labelled Anchor).
-    await expect(
-      page.getByText(new RegExp(`^Goal: ${labelOf(GOALS, MIRROR.goal)}`)),
-    ).toBeVisible({ timeout: 30_000 })
+    // Round 7 states it as the term "Goal" over its value, with no colon (src/app/Generate.tsx
+    // program summary; TASK-119). Test-update rule 2026-11-23: the build read /^Goal: <label>/.
+    const goalTerm = page.locator('main').getByText('Goal', { exact: true })
+    await expect(goalTerm).toBeVisible({ timeout: 30_000 })
+    await expect(goalTerm.locator('..').locator('strong')).toHaveText(labelOf(GOALS, MIRROR.goal))
     const anchor = page.getByRole('group', { name: 'Anchor', exact: true })
     await expect(anchor).toBeVisible({ timeout: 30_000 })
     await anchor.getByRole('button', { name: 'Full body', exact: true }).click()
@@ -405,6 +409,7 @@ test.describe('critical browser lane: a returning user with the owner’s saved 
       'Generating session',
     )
     await expect(page).toHaveURL((url) => url.pathname === routeOf('Generate'))
+    await routeEntrySettled(page)
     await checkA11y()
     visited.push('Loading')
     release()

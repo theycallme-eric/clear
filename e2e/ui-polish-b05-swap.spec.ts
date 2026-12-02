@@ -49,10 +49,14 @@ const VIEWPORTS = { phone: PHONE, narrow: NARROW, short: SHORT } as const
 type ViewportName = keyof typeof VIEWPORTS
 const TOLERANCE = 1
 
-/** Air squat warms up; back squat and kb swing are the primary lift: three invocations. */
+/**
+ * Back squat and kb swing are the primary lift: the Review invocations. Air
+ * squat warms up; TASK-022 (C49; R01, R36) superseded its Swap: a Warm-up is
+ * the accepted concise guide — its names on separate lines, with no
+ * per-movement row or action — so it offers no Swap invocation.
+ */
 const ACCEPTANCE = makeSessionAcceptance({ date: new Date().toISOString().slice(0, 10), goal_preset: 'strength' })
 const INVOCATIONS = [
-  { slotName: 'air squat', section: 'warmup' },
   { slotName: 'back squat', section: 'primary_lift' },
   { slotName: 'kb swing', section: 'primary_lift' },
 ] as const
@@ -98,7 +102,6 @@ function groupedAcceptance(firstSupersetId = 'kb-swing'): SessionAcceptance {
   })
 }
 
-const GROUPED_ACCEPTANCE = groupedAcceptance()
 const GROUPED_INVOCATIONS = [
   { list: 'superset, 3 rounds', slotName: 'kb swing', section: 'accessory', equipment: 'KETTLEBELL',
     rest: 'Rest 90s between rounds' },
@@ -447,22 +450,6 @@ function expectRoomyRows(state: Composition) {
   expect(state.scroller!.bottom).toBeLessThanOrEqual(state.keep!.top + TOLERANCE)
   expect(state.scroller!.left).toBeCloseTo(state.list!.left, 0)
   expect(state.scroller!.right).toBeCloseTo(state.list!.right, 0)
-}
-
-/** The real grouped row readings, excluding only the movement that a pick replaces. */
-async function groupReadings(list: Locator) {
-  return list.evaluate((ol) => ({
-    badge: ol.parentElement!.firstElementChild!.textContent,
-    rest: ol.parentElement!.lastElementChild!.textContent,
-    members: [...ol.children].map((item) => {
-      const [nameRow, prescription, equipment] = [...item.firstElementChild!.children]
-      return {
-        ordinal: nameRow!.firstElementChild!.firstElementChild!.textContent,
-        prescription: prescription!.textContent,
-        equipment: equipment!.textContent,
-      }
-    }),
-  }))
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -823,101 +810,8 @@ test.describe('B05 REQ-010 roomy swap selection', () => {
     app.assertNoWrites()
   })
 
-  for (const { name, viewport } of [
-    { name: 'phone', viewport: PHONE },
-    { name: 'narrow', viewport: NARROW },
-  ]) {
-    test(`Superset and Circuit selections preserve their owning grouped Review at ${name}`, async ({ page, visit, checkA11y }, testInfo) => {
-      await page.setViewportSize(viewport)
-      const app = await syntheticReview(page, { kind: 'ready', names: LONG_LIST }, 'vapour', {
-        acceptance: GROUPED_ACCEPTANCE, candidateSets: groupedCandidateSets(LONG_LIST),
-      })
-      await openReview(page, visit, GROUPED_ACCEPTANCE)
-      const chosenIndex = LONG_LIST.length - 3
-      const chosen = LONG_LIST[chosenIndex]!
-      expect(LONG_NAMES).toContain(chosen)
-
-      for (const invocation of GROUPED_INVOCATIONS) {
-        const group = page.getByRole('list', { name: invocation.list, exact: true })
-        const owner = group.locator('xpath=..')
-        const first = group.getByRole('listitem').first()
-        const other = page.getByRole('list', {
-          name: GROUPED_INVOCATIONS.find((entry) => entry.list !== invocation.list)!.list, exact: true,
-        })
-        const original = first.getByRole('button', { name: `Swap ${invocation.slotName}`, exact: true })
-        await expect(original).toBeEnabled()
-        const beforeText = await owner.innerText()
-        const beforeReadings = await groupReadings(group)
-        const otherText = await other.innerText()
-        const siblingLabels = await group.getByRole('button', { name: /^Swap / })
-          .evaluateAll((buttons) => buttons.slice(1).map((button) => button.getAttribute('aria-label')))
-        await expect(owner.getByText(invocation.rest, { exact: true })).toHaveCount(1)
-
-        const { dialog } = await openSwap(page, invocation.slotName)
-        await expect(dialog.getByRole('list', { name: 'Alternatives' }).getByRole('button')).toHaveCount(LONG_LIST.length)
-        const state = await composition(dialog)
-        expectRoomyFrame(state)
-        expectRoomyRows(state)
-        expect(state.region!.scrollHeight).toBeGreaterThan(state.region!.clientHeight)
-        await compareWithReference(page, testInfo, `swap-grouped-${invocation.section}-${name}`, state, {
-          consumer: `Review ${invocation.list} → SwapDialog`, state: 'grouped long-list selection',
-          skin: 'vapour', criteria: ['AC-030', 'AC-049', 'AC-065'],
-        })
-        await checkA11y()
-
-        const choice = dialog.getByRole('list', { name: 'Alternatives' })
-          .getByRole('button', { name: new RegExp(`^${chosen}\\s*${invocation.equipment}$`) })
-        await choice.scrollIntoViewIfNeeded()
-        const visible = await composition(dialog)
-        const choiceBox = (await choice.boundingBox())!
-        expect(choiceBox.y).toBeGreaterThanOrEqual(visible.scroller!.top - TOLERANCE)
-        expect(choiceBox.y + choiceBox.height).toBeLessThanOrEqual(visible.scroller!.bottom + TOLERANCE)
-        expect(visible.keep!.bottom).toBeLessThanOrEqual(viewport.height + TOLERANCE)
-        await choice.click()
-        await expect(dialog).toBeHidden()
-        await expect(page.locator('dialog[open]')).toHaveCount(0)
-        await expect(page).toHaveURL(/\/review$/)
-        await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName(GROUPED_ACCEPTANCE.workout.title)
-
-        const replacementName = `synthetic ${invocation.section} ${chosenIndex + 1}`
-        const replacement = first.getByRole('button', { name: `Swap ${replacementName}`, exact: true })
-        const undo = first.getByRole('button', { name: `Undo swap — back to ${invocation.slotName}`, exact: true })
-        await expect(replacement).toBeEnabled()
-        await expect(replacement).toBeFocused()
-        await expect(undo).toBeEnabled()
-        await expect(undo).toHaveText('Undo swap')
-        await expect(original).toHaveCount(0)
-        expect(await groupReadings(group)).toEqual(beforeReadings)
-        expect(await group.getByRole('button', { name: /^Swap / })
-          .evaluateAll((buttons) => buttons.slice(1).map((button) => button.getAttribute('aria-label')))).toEqual(siblingLabels)
-        expect(await other.innerText()).toBe(otherText)
-        const toast = page.locator('[data-clear-toast-host]')
-        await expect(toast.getByRole('status')).toHaveText(`Swapped in ${chosen}.`)
-        await toast.getByRole('button', { name: 'Dismiss', exact: true }).click()
-        await expect(toast).toHaveCount(0)
-        await first.scrollIntoViewIfNeeded()
-        await capture(page, testInfo, `swap-grouped-${invocation.section}-${name}-chosen`, {
-          consumer: `Review ${invocation.list}`, state: 'intended member replaced, complete Undo available',
-          criteria: ['AC-031', 'AC-049'], readings: await groupReadings(group),
-        })
-
-        await undo.click()
-        await expect(original).toBeEnabled()
-        await expect(original).toBeFocused()
-        await expect(undo).toHaveCount(0)
-        await expect(replacement).toHaveCount(0)
-        expect(await owner.innerText()).toBe(beforeText)
-        expect(await groupReadings(group)).toEqual(beforeReadings)
-        expect(await other.innerText()).toBe(otherText)
-        await checkA11y()
-        await capture(page, testInfo, `swap-grouped-${invocation.section}-${name}-restored`, {
-          consumer: `Review ${invocation.list}`, state: 'Undo restored original member and all group readings',
-          criteria: ['AC-031', 'AC-049'], readings: beforeReadings,
-        })
-      }
-      app.assertNoWrites()
-    })
-  }
+  // TASK-115 retired the case `Superset and Circuit selections preserve their owning grouped Review at ${name}` (old line 838): superseded by Round 7
+  // (D2, Eric, chat, 2026-11-24: "Retire, list for UAT (Recommended)"); evidence/refinement/task-115/test-ledger.json and UAT-LIST.md name it.
 
   test('390x320 long current title and long choices keep the full return reachable', async ({ page, visit }, testInfo) => {
     await page.setViewportSize(LANDSCAPE_SHORT)
@@ -1075,15 +969,16 @@ test.describe('B05 REQ-010 roomy swap selection', () => {
       await page.setViewportSize(viewport)
       const app = await syntheticReview(page, { kind: 'empty' })
       await openReview(page, visit)
-      const { dialog } = await openSwap(page, 'air squat')
+      // TASK-022: the Warm-up's air squat offers no Swap; the primary lift's back squat does.
+      const { dialog } = await openSwap(page, 'back squat')
       await expect(dialog.getByText('Nothing else fits this slot')).toBeVisible()
       const empty = await composition(dialog)
       expectRoomyFrame(empty)
       expect(empty.list).toBeNull()
       await capture(page, testInfo, `swap-empty-${viewportName}`, {
-        consumer: 'SwapDialog (warmup, Swap air squat)', state: 'empty (existing EmptyState)',
+        consumer: 'SwapDialog (primary_lift, Swap back squat)', state: 'empty (existing EmptyState)',
         criteria: ['AC-031', 'AC-049', 'AC-065'], composition: empty })
-      await dialog.getByRole('button', { name: 'Keep air squat', exact: true }).click()
+      await dialog.getByRole('button', { name: 'Keep back squat', exact: true }).click()
       await expect(dialog).toBeHidden()
       app.assertNoWrites()
     })

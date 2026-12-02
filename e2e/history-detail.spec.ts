@@ -6,6 +6,7 @@ import { namespaceId } from '../scripts/e2e/namespace.mjs'
 import { expect, test } from './fixtures'
 import { REQUIRED_JOURNEYS, REQUIRED_SCREENS } from './required-routes'
 import { backend } from './support/backend'
+import { routeEntrySettled } from './support/route-entry'
 
 /**
  * REQ-010 / JOURNEY-017 — History list to Review or Session Detail, in a
@@ -408,19 +409,23 @@ test.describe('history-detail — History list to Review or Session Detail on th
     await expect(unstartedRow).toBeVisible()
     await expect(restRow).toHaveCount(1)
     await expect(restRow.getByRole('link')).toHaveCount(0)
+    // Scan History at rest, not mid route-entry fade (e2e/support/route-entry.ts).
+    await routeEntrySettled(page)
     await checkA11y()
     await page.screenshot({ path: testInfo.outputPath('vibe-d-history.png') })
 
     const filter = page.getByLabel(HISTORY_FILTER)
 
-    await filter.selectOption({ label: 'Rest days' })
-    await expect(restRow).toHaveCount(1)
-    await expect(list.getByRole('link')).toHaveCount(0)
+    // TASK-026 (C53, R08): the filter offers the useful outcomes only. Rest
+    // days and Not started are not choices; both kinds of record stay in
+    // All entries above.
+    await expect(filter.locator('option')).toHaveText(['All entries', 'Completed', 'Partial'])
 
     await filter.selectOption({ label: 'Completed' })
     await expect(completedRow).toBeVisible()
     await expect(unstartedRow).toHaveCount(0)
     await expect(restRow).toHaveCount(0)
+    await routeEntrySettled(page)
     await checkA11y()
 
     await completedRow.click()
@@ -431,6 +436,7 @@ test.describe('history-detail — History list to Review or Session Detail on th
     await expect(page).toHaveURL(/\/review$/)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(TITLES.completed)
     await expect(page.getByRole('button', { name: 'Start workout', exact: true })).toBeVisible()
+    await routeEntrySettled(page)
     await checkA11y()
     await page.screenshot({ path: testInfo.outputPath('vibe-d-history-review.png') })
 
@@ -439,8 +445,9 @@ test.describe('history-detail — History list to Review or Session Detail on th
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('History')
 
     // A never-started record is history, but it is not a workout that can be
-    // restarted. Its durable information view remains Session Detail.
-    await page.getByLabel(HISTORY_FILTER).selectOption({ label: 'Not started' })
+    // restarted. Its durable information view remains Session Detail. It is
+    // reached from All entries, which still lists it.
+    await expect(page.getByLabel(HISTORY_FILTER)).toHaveValue('all')
     const unstartedAfterBack = page
       .getByRole('list', { name: HISTORY_LIST })
       .getByRole('link', { name: TITLES.unstarted })
@@ -468,6 +475,7 @@ test.describe('history-detail — History list to Review or Session Detail on th
     await expect(page.locator('main .clr-scroll-region__foot .clr-footer')).toContainText(
       'Only a completed workout can be restarted.',
     )
+    await routeEntrySettled(page)
     await checkA11y()
     await page.screenshot({ path: testInfo.outputPath('vibe-d-session-detail.png') })
   })
@@ -496,6 +504,7 @@ test.describe('history-detail — History list to Review or Session Detail on th
     await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName(TITLES.completed)
     await expect(page.getByRole('button', { name: 'Start workout', exact: true })).toBeVisible()
     expect(generationRequests, 'Restart called the model-backed generation endpoint').toEqual([])
+    await routeEntrySettled(page)
     await checkA11y()
   })
 
@@ -528,6 +537,7 @@ test.describe('history-detail — History list to Review or Session Detail on th
     await expect(favorites).toHaveClass(/clr-list/)
     await expect(favorites.getByText(TITLES.completed, { exact: true })).toBeVisible()
     await favorites.scrollIntoViewIfNeeded()
+    await routeEntrySettled(page)
     await checkA11y()
     await page.screenshot({ path: testInfo.outputPath('vibe-d-favorites.png') })
 
@@ -537,6 +547,7 @@ test.describe('history-detail — History list to Review or Session Detail on th
     await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName(TITLES.completed)
     await expect(page.getByRole('button', { name: 'Start workout', exact: true })).toBeVisible()
     expect(generationRequests, 'Favorite Start called the model-backed endpoint').toEqual([])
+    await routeEntrySettled(page)
     await checkA11y()
   })
 
@@ -557,6 +568,7 @@ test.describe('history-detail — History list to Review or Session Detail on th
     await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName(TITLES.completed)
     await expectPinnedAction(page, 'Start workout')
     await reachByKeyboard(page, 'Start workout')
+    await routeEntrySettled(page)
     await checkA11y()
     await page.screenshot({ path: testInfo.outputPath('vibe-c-review.png') })
     await page.getByRole('button', { name: 'Start workout', exact: true }).click()
@@ -564,6 +576,7 @@ test.describe('history-detail — History list to Review or Session Detail on th
     await expect(page).toHaveURL(/\/workout$/)
     await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName('Workout')
     await expectPinnedAction(page, 'Finish workout')
+    await routeEntrySettled(page)
     await checkA11y()
     await page.screenshot({ path: testInfo.outputPath('vibe-c-workout.png') })
     await page.getByRole('button', { name: 'Finish workout', exact: true }).click()
@@ -571,9 +584,14 @@ test.describe('history-detail — History list to Review or Session Detail on th
     await expect(page).toHaveURL(/\/summary$/)
     await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName('Nice work')
     await expect(page.getByText(`${TITLES.completed}, done.`)).toBeVisible()
+    // TASK-045: the debrief is entered in the Workout feedback dialog its
+    // card opens; Save and close is inside it (no pinned foot on Summary).
+    await reachByKeyboard(page, 'Log workout feedback')
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('dialog', { name: 'Workout feedback', exact: true })).toBeVisible()
     await page.getByRole('radio', { name: /Ready/ }).click()
-    await expectPinnedAction(page, 'Save and close')
     await reachByKeyboard(page, 'Save and close')
+    await routeEntrySettled(page)
     await checkA11y()
     await page.screenshot({ path: testInfo.outputPath('vibe-c-summary.png') })
     await page.getByRole('button', { name: 'Save and close', exact: true }).click()

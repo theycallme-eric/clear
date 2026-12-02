@@ -40,6 +40,7 @@ import {
 import { ErrorCode, isErr, type AppError } from '../state/errors'
 import { todayLocal } from '../state/favorites'
 import { useSessionDetailQuery } from '../state/history-queries'
+import { isPreparationSection, persistedPreparationReading } from '../state/preparation-guide'
 import { reviewHandoff } from '../state/review-handoff'
 import type { SessionReconstruction } from '../state/schemas'
 import { sessionDetail, type SessionDetailView } from '../state/session-detail'
@@ -51,9 +52,12 @@ import {
 } from '../state/session-restart'
 import { useWorkoutClients } from '../state/workout-queries'
 import { Card } from '../ui/card'
-import { ActionRow, MetricFrame, MetricGrid, PhoneFooter } from '../ui/composition'
+import { ActionRow, MetricFrame, MetricGrid, PhoneFooter, SummaryFacts, type SummaryFactReading } from '../ui/composition'
+import { EquipmentSummary } from '../ui/equipment-summary'
 import { HeadingSection } from '../ui/Heading'
 import { MoodReading } from '../ui/mood'
+import { PreparationGuide } from '../ui/preparation-guide'
+import { useWorkoutExperiencePresentation } from '../ui/workout-experience-presentation'
 import { SessionProvenance, SessionSectionCard } from '../ui/session-detail'
 import { ErrorView, LoadingView } from '../ui/view-state'
 import { FavoriteToggle } from './FavoriteToggle'
@@ -161,7 +165,7 @@ export function SessionDetail() {
           />
         ) : (
           payload !== null &&
-          view !== null && <SessionDetailBody view={view} />
+          view !== null && <SessionDetailBody view={view} record={payload} onRetry={query.refetch} />
         )}
       </Screen>
     </>
@@ -212,16 +216,28 @@ function SessionDetailErrorAction({
  */
 function SessionDetailBody({
   view,
+  record,
+  onRetry,
 }: {
   view: SessionDetailView
+  /** The reconstruction the view was read from, section for section. */
+  record: SessionReconstruction
+  /** Reads the record again (a malformed preparation row's retry). */
+  onRetry: () => void
 }) {
-  const facts: readonly (readonly [string, string])[] = [
-    ['Date', view.day],
-    ['Focus', view.focus],
-    ['Status', view.stateLabel],
+  const presentation = useWorkoutExperiencePresentation()
+  // TASK-004 (AC-C14-01, R20), carried by A3 TASK-103 with the F1 detail
+  // tests: the readings the record shares with the plan first, in Review's
+  // Overview order, then the record's own date and status. A3 TASK-118: each
+  // carries its kind, so Round 7's `SummaryFacts` gives it Review's glyph,
+  // place and term visibility (C14) over the record's own value (AC-R004-03).
+  const facts: readonly SummaryFactReading[] = [
     // A session nobody timed has no duration, and no term for one.
-    ...(view.duration === null ? [] : [['Duration', view.duration] as const]),
-    ['Intensity', `${view.intensity}/10`],
+    ...(view.duration === null ? [] : [{ kind: 'duration', term: 'Duration', value: view.duration } as const]),
+    { kind: 'focus', term: 'Focus', value: view.focus },
+    { kind: 'intensity', term: 'Intensity', value: String(view.intensity) },
+    { kind: 'date', term: 'Date', value: view.day },
+    { kind: 'status', term: 'Status', value: view.stateLabel },
   ]
 
   return (
@@ -229,14 +245,21 @@ function SessionDetailBody({
       <Card heading={SESSION_DETAIL_OVERVIEW_LABEL}>
         {/* Inside the card `MetricFrame` is a bare readout, so the card is the
             only frame around the facts. */}
-        <MetricGrid as="dl" aria-label={SESSION_DETAIL_FACTS_LABEL} style={{ margin: 0 }}>
-          {facts.map(([label, value]) => (
-            <MetricFrame key={label}>
-              <dt style={LABEL_STYLE}>{label}</dt>
+        {presentation ? <SummaryFacts aria-label={SESSION_DETAIL_FACTS_LABEL} facts={facts} /> : <MetricGrid as="dl" aria-label={SESSION_DETAIL_FACTS_LABEL} style={{ margin: 0 }}>
+          {facts.map(({ term, value }) => (
+            <MetricFrame key={term}>
+              <dt style={LABEL_STYLE}>{term}</dt>
               <dd style={VALUE_STYLE}>{value}</dd>
             </MetricFrame>
           ))}
-        </MetricGrid>
+        </MetricGrid>}
+        {/* A3 TASK-118 (TASK-004: C13, C14, AC-R004-02): the Overview's
+            Required equipment group, Round 7's `EquipmentSummary`, from the
+            record's own rows — each row's saved `equipment_used`, once each,
+            bodyweight excluded, so `None — bodyweight only` is said only of a
+            record whose rows name no equipment. The sections below keep each
+            movement's own equipment. */}
+        <EquipmentSummary equipment={view.equipment} />
         <SessionProvenance provenance={view.provenance} />
 
         {/* The debrief's two answers are ruled sub-groups one level down,
@@ -258,9 +281,19 @@ function SessionDetailBody({
       </Card>
 
       <section aria-label={SESSION_DETAIL_SECTIONS_LABEL} className="clr-stack">
-        {view.sections.map((section) => (
-          <SessionSectionCard key={section.id} section={section} />
-        ))}
+        {view.sections.map((section, index) => {
+          // A3 TASK-109 (TASK-022, TASK-034): a Warm-up or Cooldown is
+          // Round 7's concise guide, read from the record's own active rows
+          // (a swap reads in place) — never the gallery's sample. A malformed
+          // row is the guide's error with its retry, never a guessed guide.
+          // `sessionDetail` keeps the record's section order.
+          const entry = record.sections[index]
+          return isPreparationSection(section.type) && entry !== undefined ? (
+            <PreparationGuide key={section.id} reading={persistedPreparationReading(entry, section.type)} type={section.type} onRetry={onRetry} />
+          ) : (
+            <SessionSectionCard key={section.id} section={section} />
+          )
+        })}
       </section>
     </div>
   )

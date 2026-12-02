@@ -1,0 +1,57 @@
+{
+  "schema": "clear-refinement-required-check-result/v1",
+  "task": "TASK-027",
+  "check": "check-01",
+  "verdict": "passed",
+  "purpose": "delivery",
+  "runner": "vitest",
+  "runnerVersion": "4.1.11",
+  "command": [
+    "npx",
+    "vitest",
+    "run",
+    "src/ui/workout-chrome.test.tsx",
+    "--passWithNoTests=false"
+  ],
+  "manifest": {
+    "path": "evidence/refinement/task-027/required-cases.json",
+    "sha256": "9dec84d79d472f4577dae9be94954818713f1081465d5ac4663c3c153245e73a"
+  },
+  "targets": [
+    {
+      "path": "src/ui/workout-chrome.test.tsx",
+      "sha256": "a64dd07911e09fd8d53e4663d5e84f32298c5995f1b0471f93cba29e1ab80dc5"
+    }
+  ],
+  "requiredCases": [
+    {
+      "file": "src/ui/workout-chrome.test.tsx",
+      "name": "TASK-027 compact live navigator preserves section access > AC-C54-01 the compact navigator keeps the position and status and repeats none of the active card’s identity: no section card, title, status line or structure badges on screen",
+      "status": "passed"
+    },
+    {
+      "file": "src/ui/workout-chrome.test.tsx",
+      "name": "TASK-027 compact live navigator preserves section access > AC-C54-01 the jump list opens by keyboard and touch, jumps and collapses, stays out of the tab order while collapsed, and is read-only while a move is saving",
+      "status": "passed"
+    },
+    {
+      "file": "src/ui/workout-chrome.test.tsx",
+      "name": "TASK-027 compact live navigator preserves section access > AC-R027-01 on the real /workout route a multi-section session jumps away and back: focus lands on each opened section’s first card, the navigator repeats no card identity, and nothing is recorded or reset — the logged set, every status and the session clock stay as they were",
+      "status": "passed"
+    },
+    {
+      "file": "src/ui/workout-chrome.test.tsx",
+      "name": "TASK-027 compact live navigator preserves section access > AC-C54-01 the accepted gallery’s compact navigator specimen draws the route’s own SectionHeader, jumping a memory-only position with nothing read or written",
+      "status": "passed"
+    }
+  ],
+  "totals": {
+    "total": 44,
+    "passed": 44,
+    "failed": 0,
+    "skipped": 0,
+    "todo": 0,
+    "executed": 44
+  },
+  "problems": []
+}

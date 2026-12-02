@@ -17,7 +17,7 @@
  * and Reset side by side underneath as one paired action row, above the
  * card's Rest entry action.
  *
- * The frame is EXC-03's `TimerFrame`, the same adapter the session clock
+ * The frame is `TimerFrame`, the same adapter the session clock
  * draws with, so border, surface, chamfer and bar are one vocabulary. On a
  * card it is an element frame with no bar of its own: never a second card,
  * never a second bar.
@@ -32,18 +32,17 @@
  * and closes — holds `useMovementCountdown` itself and draws
  * `MovementCountdownView` in whichever card is showing.
  */
-import { createPortal } from 'react-dom'
 
 import { Button, Pause, Play, RefreshCw } from '../design-system/index'
 import {
-  COUNTDOWN_LOW_SECONDS,
   useMovementCountdown,
   type MovementCountdownApi,
 } from '../state/movement-countdown'
 import { spokenRest } from '../state/rest'
 import { formatElapsed } from '../state/workout-clock'
+import { movementCountdownDeadline } from '../state/countdown-urgency'
 import { ActionGroup } from './composition'
-import { useInterfaceLoop } from './motion'
+import { useCountdownUrgency } from './countdown-urgency'
 import { TimerFrame } from './workout-chrome'
 import './movement-countdown.css'
 
@@ -76,9 +75,8 @@ export interface MovementCountdownViewProps {
 export function MovementCountdownView({ clock, movement }: MovementCountdownViewProps) {
   const { status, remainingSeconds, start, pause, reset } = clock
 
-  const low = status !== 'ready' && remainingSeconds <= COUNTDOWN_LOW_SECONDS
-  const urgent = status === 'running' && low
-  const loop = useInterfaceLoop('urgent', urgent)
+  // A3 TASK-108 (TASK-008): its own deadline — live once started, held while paused, none before Start or once run out.
+  const { low, urgent, loop, edge } = useCountdownUrgency(movementCountdownDeadline(status, remainingSeconds))
 
   return (
     <section
@@ -88,7 +86,7 @@ export function MovementCountdownView({ clock, movement }: MovementCountdownView
     >
       <div className="clr-movement-countdown__timer">
         <TimerFrame
-          label="Countdown"
+          label="Countdown" fullWidth
           text={formatElapsed(remainingSeconds)}
           spoken={spokenRest(remainingSeconds)}
           size="var(--heading-h1-size)"
@@ -134,19 +132,10 @@ export function MovementCountdownView({ clock, movement }: MovementCountdownView
         aria-live="polite"
         style={{ ...STATUS_STYLE, color: low ? 'var(--text-timer-low)' : 'var(--text-card-label)' }}
       >
-        {urgent ? `Final ${COUNTDOWN_LOW_SECONDS} seconds` : status === 'finished' ? 'Countdown done' : ''}
+        {urgent ? `Final 5 seconds` : status === 'finished' ? 'Countdown done' : ''}
       </p>
 
-      {urgent &&
-        createPortal(
-          <div
-            aria-hidden="true"
-            className="clr-countdown-edge clr-pulse-micro"
-            data-countdown-edge=""
-            {...loop}
-          />,
-          document.body,
-        )}
+      {edge}
     </section>
   )
 }

@@ -7,6 +7,7 @@ import { SKINS } from '../src/design-system/skin'
 import { expect, test } from './fixtures'
 import { REQUIRED_JOURNEYS } from './required-routes'
 import { backend } from './support/backend'
+import { routeEntrySettled } from './support/route-entry'
 
 /**
  * REQ-010 / U24 — the Settings to appearance journey, walked in a browser.
@@ -150,6 +151,7 @@ test.describe('Settings to appearance', () => {
     await page.locator('header').getByRole('button', { name: 'Settings', exact: true }).click()
     await expect(page).toHaveURL(/\/settings$/)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(/settings/i)
+    await routeEntrySettled(page)
     await checkA11y()
 
     // 0.14.3 containment: every section is one card with its heading inside,
@@ -282,6 +284,7 @@ test.describe('Settings to appearance', () => {
       page.getByRole('radio', { name: skinLabel(chosen) }),
       'the picker did not restore the stored choice',
     ).toHaveAttribute('aria-checked', 'true')
+    await routeEntrySettled(page)
     await checkA11y()
 
     // Enhanced contrast, chosen explicitly, and kept when the OS stops asking.
@@ -299,6 +302,7 @@ test.describe('Settings to appearance', () => {
       'aria-checked',
       'true',
     )
+    await routeEntrySettled(page)
     await checkA11y()
   })
 })

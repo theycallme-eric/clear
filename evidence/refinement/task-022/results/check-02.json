@@ -1,0 +1,61 @@
+{
+  "schema": "clear-refinement-required-check-result/v1",
+  "task": "TASK-022",
+  "check": "check-02",
+  "verdict": "passed",
+  "purpose": "delivery",
+  "runner": "playwright",
+  "runnerVersion": "1.63.0",
+  "command": [
+    "npx",
+    "playwright",
+    "test",
+    "e2e/refinement/task-022.spec.ts",
+    "--project=mobile"
+  ],
+  "manifest": {
+    "path": "evidence/refinement/task-022/required-cases.json",
+    "sha256": "86285d12603b456a818cdcff8eeb00d7804a53fe23af7333fe8a52f9d9c8c100"
+  },
+  "targets": [
+    {
+      "path": "e2e/refinement/task-022.spec.ts",
+      "sha256": "6429b03ec8b9cb75afb211e045a8f01ca4c61570181f2c5e5b7a2250e888de9f"
+    }
+  ],
+  "requiredCases": [
+    {
+      "file": "e2e/refinement/task-022.spec.ts",
+      "name": "TASK-022 accepted concise Warm-up and Cooldown with separate preparation timer > JOURNEY-022 phone-320: Review then Workout — concise Warm-up and Cooldown read from the prescriptions, and each preparation clock started, paused and extended with no Dismiss",
+      "project": "mobile",
+      "status": "passed"
+    },
+    {
+      "file": "e2e/refinement/task-022.spec.ts",
+      "name": "TASK-022 accepted concise Warm-up and Cooldown with separate preparation timer > JOURNEY-022 phone-390: Review then Workout — concise Warm-up and Cooldown read from the prescriptions, and each preparation clock started, paused and extended with no Dismiss",
+      "project": "mobile",
+      "status": "passed"
+    },
+    {
+      "file": "e2e/refinement/task-022.spec.ts",
+      "name": "TASK-022 accepted concise Warm-up and Cooldown with separate preparation timer > AC-R022-02 keyboard, reduced motion and reopen phone-390: Start, Pause and Add 30s from the keyboard; a failed session read keeps its meaning and its retry; a reload keeps the section and the guide and fabricates no work",
+      "project": "mobile",
+      "status": "passed"
+    },
+    {
+      "file": "e2e/refinement/task-022.spec.ts",
+      "name": "TASK-022 accepted concise Warm-up and Cooldown with separate preparation timer > gallery preparation phone-320: the accepted state draws the routes’ own PreparationGuide in Review order around the real For Time card, the Warm-up’s clock its own, with no Dismiss and nothing read or written",
+      "project": "mobile",
+      "status": "passed"
+    }
+  ],
+  "totals": {
+    "total": 4,
+    "passed": 4,
+    "failed": 0,
+    "skipped": 0,
+    "todo": 0,
+    "executed": 4
+  },
+  "problems": []
+}

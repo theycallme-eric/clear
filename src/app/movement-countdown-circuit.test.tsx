@@ -49,15 +49,27 @@ async function shell(prescription: Partial<WorkoutExerciseRow> = {}) {
   return double
 }
 
+/**
+ * The movement's own heading. Grouped work also names each movement inside the
+ * block's one "Coaching and notes" disclosure (R29); that heading belongs to
+ * the coaching panel, not to the movement row or its logger, so it is excluded.
+ */
+function movementHeading(): HTMLElement {
+  const headings = screen.getAllByRole('heading', { name: /hollow body hold$/ })
+    .filter((heading) => heading.closest('.clr-collapsible__region') === null)
+  expect(headings).toHaveLength(1)
+  return headings[0]
+}
+
 function row() {
-  const found = screen.getByRole('heading', { name: /hollow body hold$/ }).closest('li')
+  const found = movementHeading().closest('li')
   if (found === null) throw new Error('no owning circuit movement row')
   return found
 }
 
 /** The movement card showing for the row: its own, or the opened logger's. */
 function card() {
-  const found = screen.getByRole('heading', { name: /hollow body hold$/ }).closest('section')
+  const found = movementHeading().closest('section')
   if (found === null) throw new Error('no circuit movement card')
   return found
 }
@@ -96,7 +108,7 @@ describe('AC-051: a circuit movement owns its countdown independently of load en
 
     // Opened: the shared logger's card, the clock above its Rest entry.
     await user.click(within(row()).getByRole('button', { name: 'Rest for hollow body hold' }))
-    await user.click(screen.getByRole('button', { name: 'Minimize' }))
+    await user.click(screen.getByRole('button', { name: 'Close log' }))
     expect(card()).toContainElement(region())
     expect(region().compareDocumentPosition(
       within(card()).getByRole('button', { name: 'Rest' }),
@@ -116,7 +128,7 @@ describe('AC-051: a circuit movement owns its countdown independently of load en
     expect(screen.getAllByRole('region', { name: 'hollow body hold countdown' })).toHaveLength(1)
     expect(card()).toContainElement(region())
     advance(5)
-    await user.click(screen.getByRole('button', { name: 'Minimize' }))
+    await user.click(screen.getByRole('button', { name: 'Close log' }))
     await user.click(within(row()).getByRole('button', { name: 'Hide load entry for hollow body hold' }))
     expect(timer()).toHaveTextContent('00:20')
     expect(button('Pause')).toBeInTheDocument()

@@ -52,9 +52,9 @@ import {
   Plus,
   Stop,
   TextAction,
-  TimerDisplay,
   X,
 } from '../design-system/index'
+import { CountdownDisplay } from './timer-display'
 import {
   amrapOutcome,
   amrapShape,
@@ -93,9 +93,11 @@ import { BlockCompletionControl } from './block-completion-control'
 import { Card } from './card'
 import { MetricFrame } from './composition'
 import { ConditioningScoreLine } from './conditioning-score'
-import { useInterfaceLoop } from './motion'
 import { Heading, HeadingSection } from './Heading'
 import { StructureBadge } from './workout-chrome'
+import { MovementGroupHeader } from './movement-presentation'
+import { useSectionLabel } from './section-label-context'
+import { useWorkoutExperiencePresentation } from './workout-experience-presentation'
 import type { BlockRendererProps } from './block-renderers'
 
 export interface AmrapBlockProps extends BlockRendererProps {
@@ -117,6 +119,8 @@ export function AmrapBlock({
   conditioningHistory,
 }: AmrapBlockProps) {
   const shape = amrapShape(block)
+  const presentation = useWorkoutExperiencePresentation()
+  const sectionLabel = useSectionLabel()
 
   // Restored once, repaired against the block as it is *now*: a cap shortened
   // since the last render cannot leave a logged time longer than the window.
@@ -136,7 +140,6 @@ export function AmrapBlock({
     view.phase === 'running' &&
     view.capSeconds !== null &&
     view.remainingSeconds <= 10
-  const loop = useInterfaceLoop('urgent', urgent)
   const roundsLabelId = useId()
   const outcome = shape.size === 0 ? {} : amrapOutcome(view)
 
@@ -145,23 +148,34 @@ export function AmrapBlock({
       className="clr-stack"
       style={{ display: 'flex', flexDirection: 'column' }}
       data-urgent={urgent ? 'true' : undefined}
-      {...(urgent ? loop : {})}
     >
       {/*
         The shipped timer card, beside the block's card and never within it. Only
         a window that is open and has a deadline has anything to count down.
       */}
       {shape.size > 0 && view.phase === 'running' && view.capSeconds !== null && (
-        <TimerDisplay seconds={view.remainingSeconds} size="lg" />
+        <CountdownDisplay seconds={view.remainingSeconds} size="lg" />
       )}
       <Card>
         <div className="clr-stack" style={{ display: 'flex', flexDirection: 'column' }}>
-          <div className="clr-row" style={{ justifyContent: 'space-between' }}>
-            <StructureBadge identity={block.identity} />
-            <span style={labelStyle}>
-              {block.exerciseCount} {block.exerciseCount === 1 ? 'movement' : 'movements'}
-            </span>
-          </div>
+          {/*
+            A3: under the Round 7 look this card carries the same group header
+            as every other block (BlockPanel's), so the section keeps its
+            heading until the timed tasks move AMRAP onto TimedWorkoutFlow.
+          */}
+          {presentation !== null ? (
+            <MovementGroupHeader
+              title={sectionLabel ?? `${block.exerciseCount} ${block.exerciseCount === 1 ? 'movement' : 'movements'}`}
+              badge={<StructureBadge identity={block.identity} formatOnly={presentation.timedWorkflows !== undefined} />}
+            />
+          ) : (
+            <div className="clr-row" style={{ justifyContent: 'space-between' }}>
+              <StructureBadge identity={block.identity} />
+              <span style={labelStyle}>
+                {block.exerciseCount} {block.exerciseCount === 1 ? 'movement' : 'movements'}
+              </span>
+            </div>
+          )}
 
           {shape.size === 0 ? (
             <p style={{ margin: 0 }}>
@@ -455,8 +469,11 @@ function Rounds({
  * conditioning history holds an identical earlier piece (OVR-03). Outside the
  * signed-in shell — a gallery, a renderer test — there is no history to read,
  * and the score stands alone with no claim about rows nobody read.
+ *
+ * Exported for A3 TASK-103: `TimedWorkoutFlow` draws the AMRAP on /workout
+ * and keeps this line, so switching the AMRAP to it loses nothing.
  */
-function AmrapComparison({ block, outcome }: { block: BlockProgress; outcome: BlockOutcome }) {
+export function AmrapComparison({ block, outcome }: { block: BlockProgress; outcome: BlockOutcome }) {
   const canRead =
     use(WorkoutClientsContext) !== null &&
     use(AuthContext) !== null &&

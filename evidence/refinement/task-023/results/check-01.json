@@ -1,0 +1,64 @@
+{
+  "schema": "clear-refinement-required-check-result/v1",
+  "task": "TASK-023",
+  "check": "check-01",
+  "verdict": "passed",
+  "purpose": "delivery",
+  "runner": "vitest",
+  "runnerVersion": "4.1.11",
+  "command": [
+    "npx",
+    "vitest",
+    "run",
+    "src/app/review-screen.test.tsx",
+    "--testNamePattern",
+    "AC-021",
+    "--passWithNoTests=false"
+  ],
+  "manifest": {
+    "path": "evidence/refinement/task-023/required-cases.json",
+    "sha256": "9dd80676ddc51a9b0bf000c4f3a4ac5ba13834a3d1109229035fb0429f38ebbd"
+  },
+  "targets": [
+    {
+      "path": "src/app/review-screen.test.tsx",
+      "sha256": "0355f26ea94d07d934b6c9954cc6b00b2d0e5fd0cdcf31f1be9b6a63ad185db8"
+    }
+  ],
+  "requiredCases": [
+    {
+      "file": "src/app/review-screen.test.tsx",
+      "name": "AC-021: Regenerate sits at the end of the scrolling content > is the last control in the scrolling content, after every section",
+      "status": "passed"
+    },
+    {
+      "file": "src/app/review-screen.test.tsx",
+      "name": "AC-021: Regenerate sits at the end of the scrolling content > AC-C50-01 follows the whole workout — Warm-up, the work and the Cooldown guide down to its last movement — and nothing readable follows it",
+      "status": "passed"
+    },
+    {
+      "file": "src/app/review-screen.test.tsx",
+      "name": "AC-021: Regenerate sits at the end of the scrolling content > still asks before discarding, and regenerates through the existing flow",
+      "status": "passed"
+    },
+    {
+      "file": "src/app/review-screen.test.tsx",
+      "name": "AC-021: Regenerate sits at the end of the scrolling content > AC-C50-01 after the Cooldown its behaviour is unchanged: Keep it keeps the workout, Discard and regenerate runs the same flow once, and it is held while Start is in flight",
+      "status": "passed"
+    },
+    {
+      "file": "src/app/review-screen.test.tsx",
+      "name": "AC-021: Regenerate sits at the end of the scrolling content > AC-C50-01 the accepted gallery state ?state=preparation draws Review’s own Regenerate after the Cooldown, and it only asks",
+      "status": "passed"
+    }
+  ],
+  "totals": {
+    "total": 39,
+    "passed": 5,
+    "failed": 0,
+    "skipped": 34,
+    "todo": 0,
+    "executed": 5
+  },
+  "problems": []
+}

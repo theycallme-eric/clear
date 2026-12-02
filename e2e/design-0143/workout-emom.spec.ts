@@ -8,6 +8,7 @@ import { definitionFixture, fixtureId, reconstructionFixture, snapshotFixture, t
 import { expect, test as base } from '../fixtures'
 import { backend } from '../support/backend'
 import { installDeterministicCapture } from './fixtures'
+import { routeEntrySettled } from '../support/route-entry'
 
 /**
  * REQ-014 / TASK-024 / JOURNEY-023 — hands-off EMOM execution on a phone.
@@ -340,8 +341,11 @@ test.use({ timezoneId: 'UTC' })
 // ── Reading the screen ───────────────────────────────────────────────────
 
 function movement(page: Page, position: number, id: string): Locator {
+  // Round 7's live row is `MovementIdentity`: the name in a line, not a heading, its ordinal
+  // zero-padded inside it (`01 v up`; TASK-110, timed-workout-flow.tsx). Test-update rule
+  // 2026-11-23: the build read a heading named '1. <movement>'.
   return page.getByRole('listitem').filter({
-    has: page.getByRole('heading', { name: `${position}. ${display(id)}`, exact: true }),
+    has: page.getByText(`${String(position).padStart(2, '0')} ${display(id)}`, { exact: true }),
   })
 }
 
@@ -394,19 +398,37 @@ test('JOURNEY-023: hands-off EMOM targets follow the scheduled minute, survive b
   const [rising, fixed] = world.catalog
   const first = movement(page, 1, rising.id)
   const second = movement(page, 2, fixed.id)
-  const timer = page.getByRole('timer', { name: 'Time remaining', exact: true })
+  // Round 7's clock is the block's `TimerFrame`, named for its format and drawn once started; its
+  // caption is the minute (`Minute 1 of 6`, `· Rest` in the block's rest window) and the end
+  // (`Time complete`) (TASK-117, AC-R011-01; task-011's scheduleLines). Test-update rule
+  // 2026-11-23: the build read 'Time remaining', 'MIN 1 OF 6', 'REST' and 'COMPLETE'.
+  const timer = page.getByRole('timer', { name: 'EMOM time', exact: true })
+  const caption = timer.locator(':scope > span').first()
   const sessionTime = page.getByRole('timer', { name: 'Session time', exact: true })
-  const countdown = page.locator('[data-urgent]').filter({ has: timer })
+  // TASK-008 (C23): the low colour is on from ten seconds left. Round 7 draws it as the clock's own
+  // frame in the timer-low role (TASK-108; task-008's frameOf). Test-update rule 2026-11-23: the
+  // build read `data-low` on a `[data-timer-frame]` around the timer.
+  const countdown = timer.locator('xpath=ancestor-or-self::*[contains(concat(" ", normalize-space(@class), " "), " clr-chamfer ")][1]')
 
   await page.clock.install({ time: Date.now() })
   await visit('/workout')
   await expect(page.getByRole('list', { name: 'Movements in this EMOM', exact: true })).toBeVisible()
 
   // Ready: the schedule is stated before the clock runs, and nothing is a form.
-  await expect(page.getByText('NOT STARTED', { exact: true })).toBeVisible()
-  await expect(first.getByText('MIN 1 · 6 reps', { exact: true })).toBeVisible()
-  await expect(first.getByText('Each turn: 6-8-10', { exact: true })).toBeVisible()
-  await expect(second.getByText('MIN 2 · 12 reps', { exact: true })).toBeVisible()
+  // TASK-011 (C32, AC-R011-01; R40) supersedes the NOT STARTED caption. Round 7 draws no clock
+  // before Start, states the window and its rest on the meta line, and marks the second minute's
+  // movement Next (TASK-117; UAT-LIST "Before Start an EMOM marks its second movement Next").
+  // Each row's minute reads `Min 1 · …`, and the whole sequence is read once the schedule ends
+  // (below). Test-update rule 2026-11-23: the build read 'MIN 1 OF 6', the first movement's Next
+  // and 'MIN 1 · 6 reps'.
+  // Retired: the 'Each turn: 6-8-10' read (Round 7 has no live equivalent; Eric, 2026-11-30, "Yes, retire them").
+  await expect(timer).toHaveCount(0)
+  await expect(page.locator('[data-structure-meta]')).toHaveText('6 MIN · 15s rest at the end of each minute')
+  await expect(second.getByText('Next', { exact: true })).toBeVisible()
+  await expect(first.getByText('Next', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('NOT STARTED', { exact: true })).toHaveCount(0)
+  await expect(first.getByText('Min 1 · 6 reps', { exact: true })).toBeVisible()
+  await expect(second.getByText('Min 2 · 12 reps', { exact: true })).toBeVisible()
   await expectHandsOff(page)
 
   // The one tap: start. Everything after it is the clock's.
@@ -419,52 +441,57 @@ test('JOURNEY-023: hands-off EMOM targets follow the scheduled minute, survive b
     return startedAt == null ? null : Date.parse(startedAt)
   }, world.emomBlockId).then((handle) => handle.jsonValue() as Promise<number>)
   // Scanned while the clock still runs: axe schedules its own timers.
+  await routeEntrySettled(page)
   await checkA11y()
   await page.clock.pauseAt(emomStart + 10_000)
   const sessionAtStart = (await sessionTime.textContent()) ?? ''
 
-  await expect(page.getByText('MIN 1 OF 6', { exact: true })).toBeVisible()
-  await expect(page.getByText('WORK', { exact: true })).toBeVisible()
+  await expect(caption).toHaveText('Minute 1 of 6')
+  // TASK-011 (C32, AC-R011-01; R40): the minute and Now carry the work; no WORK caption.
+  await expect(page.getByText('WORK', { exact: true })).toHaveCount(0)
   // On a phone the countdown is in view without scrolling, so it can be read
   // from across the room.
   await expect(timer).toBeInViewport()
+  // The live movement is aria-current while its minute's work runs, as the shipped EmomBlock's
+  // `markerFor` set it (restored in TimedWorkoutFlow; Eric, 2026-11-30, "Yes, restore it").
   await expect(first).toHaveAttribute('aria-current', 'step')
-  await expect(first.getByText('MIN 1 · 6 reps', { exact: true })).toBeVisible()
+  await expect(first.getByText('Min 1 · 6 reps', { exact: true })).toBeVisible()
   await expectHandsOff(page)
 
   // The end-of-minute cue, then the rest window — with nothing to press.
   await page.clock.pauseAt(emomStart + 52_000)
   await expect(timer).toContainText('00:08')
-  await expect(countdown).toHaveAttribute('data-urgent', 'true')
-  await expect(page.getByText('REST', { exact: true })).toBeVisible()
+  await expect(countdown).toHaveClass(/clr-chamfer--timer-low/)
+  await expect(caption).toHaveText('Minute 1 of 6 · Rest')
   await expect(second.getByText('Next', { exact: true })).toBeVisible()
   await expectHandsOff(page)
 
   // Boundary: minute 2 is the second movement's, with no tap; the cue resets.
   await page.clock.pauseAt(emomStart + 61_000)
-  await expect(page.getByText('MIN 2 OF 6', { exact: true })).toBeVisible()
-  await expect(countdown).toHaveAttribute('data-urgent', 'false')
+  await expect(caption).toHaveText('Minute 2 of 6')
+  await expect(countdown).not.toHaveClass(/clr-chamfer--timer-low/)
   await expect(second).toHaveAttribute('aria-current', 'step')
-  await expect(second.getByText('MIN 2 · 12 reps', { exact: true })).toBeVisible()
-  await expect(first.getByText('MIN 3 · 8 reps', { exact: true })).toBeVisible()
+  await expect(second.getByText('Min 2 · 12 reps', { exact: true })).toBeVisible()
+  await expect(first.getByText('Min 3 · 8 reps', { exact: true })).toBeVisible()
 
   // Backgrounded (phone in a pocket) into minute 3: the rotation, the risen
   // target and the countdown are the wall clock's.
   await background(page, emomStart + 160_000)
-  await expect(page.getByText('MIN 3 OF 6', { exact: true })).toBeVisible()
-  await expect(page.getByText('WORK', { exact: true })).toBeVisible()
+  await expect(caption).toHaveText('Minute 3 of 6')
+  // TASK-011 (C32, AC-R011-01): the minute and Now carry the work; no WORK caption.
+  await expect(page.getByText('WORK', { exact: true })).toHaveCount(0)
   await expect(first).toHaveAttribute('aria-current', 'step')
-  await expect(first.getByText('MIN 3 · 8 reps', { exact: true })).toBeVisible()
+  await expect(first.getByText('Min 3 · 8 reps', { exact: true })).toBeVisible()
   await expect(timer).toContainText('00:20')
-  await expect(countdown).toHaveAttribute('data-urgent', 'false')
+  await expect(countdown).not.toHaveClass(/clr-chamfer--timer-low/)
 
   // Into its rest window: the end-of-minute cue, and the schedule looks ahead.
   await page.clock.pauseAt(emomStart + 172_000)
   await expect(timer).toContainText('00:08')
-  await expect(countdown).toHaveAttribute('data-urgent', 'true')
-  await expect(page.getByText('REST', { exact: true })).toBeVisible()
+  await expect(countdown).toHaveClass(/clr-chamfer--timer-low/)
+  await expect(caption).toHaveText('Minute 3 of 6 · Rest')
   await expect(second.getByText('Next', { exact: true })).toBeVisible()
-  await expect(first.getByText('MIN 5 · 10 reps', { exact: true })).toBeVisible()
+  await expect(first.getByText('Min 5 · 10 reps', { exact: true })).toBeVisible()
 
   // Refreshed inside minute 5: restored from the stored start, not restarted.
   // The boot runs on a live clock; the reading is then pinned to an exact second.
@@ -472,26 +499,47 @@ test('JOURNEY-023: hands-off EMOM targets follow the scheduled minute, survive b
   await page.reload()
   await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName('Workout', { timeout: 30_000 })
   await page.clock.pauseAt(emomStart + 280_000)
-  await expect(page.getByText('MIN 5 OF 6', { exact: true })).toBeVisible()
+  await expect(caption).toHaveText('Minute 5 of 6')
   await expect(page.getByRole('button', { name: 'Start EMOM', exact: true })).toHaveCount(0)
   await expect(first).toHaveAttribute('aria-current', 'step')
-  await expect(first.getByText('MIN 5 · 10 reps', { exact: true })).toBeVisible()
-  await expect(second.getByText('MIN 6 · 12 reps', { exact: true })).toBeVisible()
+  await expect(first.getByText('Min 5 · 10 reps', { exact: true })).toBeVisible()
+  await expect(second.getByText('Min 6 · 12 reps', { exact: true })).toBeVisible()
   await expect(timer).toContainText('00:20')
   await expectHandsOff(page)
 
   // The restored countdown still crosses into its cue at the end of the minute.
   await page.clock.pauseAt(emomStart + 292_000)
   await expect(timer).toContainText('00:08')
-  await expect(countdown).toHaveAttribute('data-urgent', 'true')
+  await expect(countdown).toHaveClass(/clr-chamfer--timer-low/)
 
   // Expiry: the schedule ends; nothing claims the work was performed.
   await page.clock.pauseAt(emomStart + 400_000)
-  await expect(page.getByText('COMPLETE', { exact: true })).toBeVisible()
+  await expect(caption).toHaveText('Time complete')
   await expect(timer).toContainText('00:00')
-  await expect(page.getByText(/The clock has run every prescribed minute/)).toBeVisible()
+  // TASK-011 (C31, AC-R011-02; R43, R84) supersedes the closing sentence with
+  // the end log: no minutes-completed counter or completion question, only
+  // the optional notes for an exception (left blank here, so the row below
+  // still carries no note).
+  await expect(page.getByText(/The clock has run every prescribed minute/)).toHaveCount(0)
   await expect(first.getByText('6-8-10 reps', { exact: true })).toBeVisible()
-  await expectHandsOff(page)
+  // TASK-046 (C45; R43, R100): the end log is the shared focused dialog titled "Log results".
+  // Round 7 opens it by itself as the schedule ends (TASK-117; task-011's ownOpening), so it is
+  // read and closed with its X before the card is read, then reopened from the card's action
+  // (`.clr-timed-actions`). Test-update rule 2026-11-23: the build opened it first from
+  // `[data-timed-log-opener]`. Round 7's log is `AppDialog` (TASK-120), whose exit is the
+  // package's 200 ms timed fade, so the held clock is run through it after the X.
+  const endLog = page.getByRole('dialog', { name: 'Log results', exact: true })
+  for (let opened = 0; opened < 2; opened += 1) {
+    if (opened === 1) {
+      await page.locator('.clr-timed-actions').getByRole('button', { name: 'Log results', exact: true }).click()
+    }
+    await expect(endLog).toBeVisible()
+    await expect(endLog.getByRole('textbox', { name: 'Notes · optional', exact: true })).toBeVisible()
+    await endLog.getByRole('button', { name: 'Close log', exact: true }).click()
+    await page.clock.runFor(200)
+    await expect(endLog).toHaveCount(0)
+    await expectHandsOff(page)
+  }
 
   // The global session clock is untouched by the EMOM: it kept counting
   // through the background, the refresh and the expiry.
@@ -509,7 +557,7 @@ test('JOURNEY-023: hands-off EMOM targets follow the scheduled minute, survive b
     const dialog = page.getByRole('dialog')
     await expect(dialog).toContainText('That didn’t save')
     expect(failure.failed()).toBe(1)
-    await expect(page.getByText('COMPLETE', { exact: true })).toBeVisible()
+    await expect(caption).toHaveText('Time complete')
     await dialog.getByRole('button', { name: 'Try again', exact: true }).click()
   } finally {
     await failure.dispose()
@@ -521,6 +569,7 @@ test('JOURNEY-023: hands-off EMOM targets follow the scheduled minute, survive b
   await expect(page).toHaveURL((url) => url.pathname === '/summary', { timeout: 30_000 })
   await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName('Nice work', { timeout: 30_000 })
   await expect(page.getByText(`${TITLE}, done.`, { exact: true })).toBeVisible()
+  await routeEntrySettled(page)
   await checkA11y()
 
   // The rows: one EMOM result (the failed attempt wrote nothing, the retry

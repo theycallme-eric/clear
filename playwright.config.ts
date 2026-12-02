@@ -56,6 +56,10 @@ function isLocalBrowserTarget(baseURL: string): boolean {
  * servers over this checkout, reads the released owner from git at import and
  * serves `e2e/fixtures/`, none of which a deployed origin has. It is local
  * candidate-source proof, never deployed proof.
+ *
+ * The per-task refinement proofs (`e2e/refinement/`, 399 cases) stay local:
+ * they doubled the preview check past an hour and their timing-exact
+ * assertions fail on slower CI machines. Owner decision, 2026-12-02.
  */
 export function browserTestIgnoreForTarget(baseURL: string): string[] {
   return isLocalBrowserTarget(baseURL)
@@ -64,6 +68,7 @@ export function browserTestIgnoreForTarget(baseURL: string): string[] {
         '**/ui-polish-b05-*.spec.ts',
         '**/ui-polish-integrated.spec.ts',
         '**/library-error-role.spec.ts',
+        '**/refinement/**',
       ]
 }
 

@@ -140,17 +140,8 @@ export function ScrollRegion({
       style={style}
       {...props}
     >
-      <div
-        ref={scrollerRef}
-        {...scrollerProps}
-        onScroll={onScroll}
-        className={"clr-scroll-region__scroller " + (scrollerProps.className || "")}
-      >
-        {children}
-      </div>
-      {hasHead && <div className="clr-scroll-region__streak" aria-hidden="true" />}
-      <div className="clr-scroll-region__streak clr-scroll-region__streak--bottom" aria-hidden="true" />
-      <div className="clr-scroll-region__bar" aria-hidden="true" />
+      {/* CLEAR patch of 0.14.3 (2026-11-30): the head comes first in the DOM, so reading and
+          Tab order reach it before the content. It is absolutely placed, so nothing moves. */}
       {hasHead && (
         <div
           ref={headRef}
@@ -166,6 +157,17 @@ export function ScrollRegion({
           {head}
         </div>
       )}
+      <div
+        ref={scrollerRef}
+        {...scrollerProps}
+        onScroll={onScroll}
+        className={"clr-scroll-region__scroller " + (scrollerProps.className || "")}
+      >
+        {children}
+      </div>
+      {hasHead && <div className="clr-scroll-region__streak" aria-hidden="true" />}
+      <div className="clr-scroll-region__streak clr-scroll-region__streak--bottom" aria-hidden="true" />
+      <div className="clr-scroll-region__bar" aria-hidden="true" />
       {hasFoot && (
         <div ref={footRef} className="clr-scroll-region__foot">
           {foot}

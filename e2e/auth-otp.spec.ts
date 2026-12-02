@@ -4,6 +4,7 @@ import { namespaceId } from '../scripts/e2e/namespace.mjs'
 
 import { expect, test } from './fixtures'
 import { backend } from './support/backend'
+import { routeEntrySettled } from './support/route-entry'
 
 /**
  * ENV-07 / REQ-015 — the one place the one-time code is exercised against the
@@ -301,6 +302,8 @@ test.describe('one-time code screen (REQ-016)', () => {
       cardActions: [],
       actions: ['Send code'],
     })
+    // Scan /login at rest, not mid route-entry fade (e2e/support/route-entry.ts).
+    await routeEntrySettled(page)
     await checkA11y()
     await emailField.fill(address)
     await page.getByRole('button', { name: 'Send code', exact: true }).click()
@@ -309,6 +312,7 @@ test.describe('one-time code screen (REQ-016)', () => {
     expect(sent, 'the Login screen never asked for a code').toEqual([address])
     await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName(ENTRY)
     const code = await expectCodeStep(page, address)
+    await routeEntrySettled(page)
     await checkA11y()
     return { code, sent }
   }
@@ -406,6 +410,7 @@ test.describe('one-time code screen (REQ-016)', () => {
     const refused = await submitCode(page, wrongCodeFor(await issueCode(address)))
     await expectRefusedInPlace(page, refused, code)
     await expectCodeStep(page, address)
+    await routeEntrySettled(page)
     await checkA11y()
 
     // The refusal did not strand the user: a fresh code goes through.
@@ -435,6 +440,7 @@ test.describe('one-time code screen (REQ-016)', () => {
     const resend = page.locator('main .clr-footer').getByRole('button', { name: /^Resend/ })
     await expect(resend).toBeDisabled()
     await expect(resend).toHaveText(/^Resend in \d+s$/)
+    await routeEntrySettled(page)
     await checkA11y()
 
     await page.clock.fastForward((RESEND_COOLDOWN_SECONDS + 1) * 1_000)
@@ -472,6 +478,7 @@ test.describe('one-time code screen (REQ-016)', () => {
       actions: ['Send code'],
     })
     await expect(page.getByRole('button', { name: 'Send code', exact: true })).toBeEnabled()
+    await routeEntrySettled(page)
     await checkA11y()
 
     await emailField.fill(address)
@@ -545,6 +552,7 @@ test.describe('Welcome composition (U13)', () => {
   }) => {
     await visit('/welcome')
     await expectWelcomeCard(page, { centred: true })
+    await routeEntrySettled(page)
     await checkA11y()
 
     await page.getByRole('button', { name: ENTRY, exact: true }).click()
@@ -557,6 +565,7 @@ test.describe('Welcome composition (U13)', () => {
     await page.setViewportSize({ width: viewport?.width ?? 375, height: 320 })
     await visit('/welcome')
     await expectWelcomeCard(page, { centred: false })
+    await routeEntrySettled(page)
     await checkA11y()
   })
 
@@ -582,6 +591,7 @@ test.describe('Welcome composition (U13)', () => {
       ),
       'text is clipped',
     ).toBe(0)
+    await routeEntrySettled(page)
     await checkA11y()
   })
 })

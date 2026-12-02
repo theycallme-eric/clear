@@ -68,6 +68,7 @@ import {
   IconButton,
   Input,
   IntensitySlider,
+  TextAction,
 } from '../design-system/index'
 import {
   clampedIntensity,
@@ -125,6 +126,7 @@ import {
   viewReady,
   type ViewState,
 } from '../state/view-state'
+import { useWorkoutExperiencePresentation } from '../ui/workout-experience-presentation'
 import { AppDialog } from '../ui/app-dialog'
 import { Card } from '../ui/card'
 import { ActionGroup, ActionRow, PhoneFooter } from '../ui/composition'
@@ -214,6 +216,14 @@ export const HISTORY_RETRY_LABEL = 'Retry'
 
 /** The deliberate way off a recommendation, and the way back to it (REQ-007). */
 export const CHANGE_FOCUS_LABEL = 'Change focus'
+/**
+ * Under the product presentation the Focus value is that control (decision 4
+ * of 2026-11-13). Its name starts with the value it shows, so a screen reader
+ * hears the value and a spoken "Tap Strength" reaches it (WCAG 2.5.3, label in
+ * name; Eric, 2026-11-30).
+ */
+const changeFocusName = (value: string | undefined) =>
+  value === undefined ? CHANGE_FOCUS_LABEL : `${value}, change focus`
 export const OVERRIDE_GROUP_LABEL = 'Focus for this workout'
 export const OVERRIDE_SCOPE = 'this workout only'
 export const OVERRIDE_CANCEL_LABEL = 'Use the recommended focus'
@@ -410,6 +420,7 @@ function GenerateForm({
   // U20: Home's next-workout entry also carries the last request's minutes and
   // place, which history cannot re-derive; Goal, Focus and intensity stay the
   // resolver's, so the handoff sends what a direct visit with those would.
+  const presentation = useWorkoutExperiencePresentation()
   const [searchParams, setSearchParams] = useSearchParams()
   const untouched = (): Composition => ({
     draft: initialDraft(
@@ -447,6 +458,9 @@ function GenerateForm({
   const focusChoices = useId()
   const [changing, setChanging] = useState(draft.anchor !== null || draft.recovery)
   const expanded = changing || override !== null
+  // Owner decision 4 (2026-11-18, Q-005): with the choices closed, Round 7
+  // keeps the Recovery chip, beside its note, in view while Recovery is on.
+  const recoveryKept = presentation !== null && draft.recovery
 
   // The draft's intent is written where a refresh will find it. Replaced rather
   // than pushed: an edit to a draft is not a place to go back to.
@@ -596,56 +610,14 @@ function GenerateForm({
         {/* Goal and Focus at the top, said alike (B05-02.6/02.7). The Goal is
             the profile's standing one, as context (U26); it is changed in
             Settings, never asked per workout (REQ-001). */}
-        <div className="clr-stack clr-stack--tight">
-          <p style={{ margin: 0 }}>
-            Goal: <strong>{standingGoal?.label}</strong>
-          </p>
-          {focused && (
-            <p style={{ margin: 0 }}>
-              Focus:{' '}
-              <strong>
-                {ANCHORS.find((anchor) => anchor.value === resolved.focus)?.label}
-              </strong>
-              {override !== null && ` — ${OVERRIDE_SCOPE}`}
-            </p>
-          )}
-        </div>
-
-        {/* Recovery — the secondary, one-workout mode — and the way off the
-            Focus: one action group beneath them (B05-02.7). This semantic
-            pair keeps one control row; label words may wrap inside their
-            cells, with Recovery's tick and both behaviours intact. With no
-            Focus to change, Recovery stands alone.
-            The standing Goal is untouched by Recovery, and Power's refusal is
-            said in text (§2.3). */}
-        <div className="clr-stack clr-stack--tight">
-          {focused ? (
-            <ActionGroup className="clr-action-group--paired-labels">
-              <Chip selected={draft.recovery} onClick={toggleRecovery}>
-                {RECOVERY_LABEL}
-              </Chip>
-              <Button
-                variant="quiet"
-                aria-expanded={expanded}
-                aria-controls={expanded ? focusChoices : undefined}
-                onClick={toggleChanging}
-              >
-                {CHANGE_FOCUS_LABEL}
-              </Button>
-            </ActionGroup>
-          ) : (
-            <div className="clr-row" style={CHIP_ROW}>
-              <Chip selected={draft.recovery} onClick={toggleRecovery}>
-                {RECOVERY_LABEL}
-              </Chip>
-            </div>
-          )}
-          {draft.recovery && (
-            <p style={{ margin: 0 }}>
-              {RECOVERY_NOTE} {POWER_REFUSAL}
-            </p>
-          )}
-        </div>
+        {presentation ? <div className="clr-v4-program-summary">
+          <div className="clr-stack clr-stack--tight"><span className="clr-text-data-xs clr-text-data-xs--upper">Goal</span><strong className="clr-v4-program-value">{standingGoal?.label}</strong></div>
+          {focused ? <div className="clr-stack clr-stack--tight"><span className="clr-text-data-xs clr-text-data-xs--upper">Focus</span><TextAction className="clr-v4-focus-value" aria-label={changeFocusName(ANCHORS.find(anchor => anchor.value === resolved.focus)?.label)} aria-expanded={expanded} aria-controls={expanded ? focusChoices : undefined} onClick={toggleChanging}>{ANCHORS.find(anchor => anchor.value === resolved.focus)?.label}</TextAction>{override !== null && <span className="clr-text-data-xs">{OVERRIDE_SCOPE}</span>}</div> : null}
+        </div> : <>
+          <div className="clr-stack clr-stack--tight"><p style={{margin:0}}>Goal: <strong>{standingGoal?.label}</strong></p>{focused && <p style={{margin:0}}>Focus: <strong>{ANCHORS.find(anchor => anchor.value === resolved.focus)?.label}</strong>{override !== null && ` — ${OVERRIDE_SCOPE}`}</p>}</div>
+          {focused && <div className="clr-stack clr-stack--tight"><ActionGroup className="clr-action-group--paired-labels"><Chip selected={draft.recovery} onClick={toggleRecovery}>{RECOVERY_LABEL}</Chip><Button variant="quiet" aria-expanded={expanded} aria-controls={expanded ? focusChoices : undefined} onClick={toggleChanging}>{CHANGE_FOCUS_LABEL}</Button></ActionGroup></div>}
+        </>}
+        {draft.recovery && <p style={{margin:0}}>{RECOVERY_NOTE} {POWER_REFUSAL}</p>}
 
         {/* Focus — recommended from history when history can, asked for when it
             cannot, and never drawn before the read has answered */}
@@ -653,9 +625,10 @@ function GenerateForm({
           <LoadingView label={HISTORY_LOADING_LABEL} />
         ) : focused ? (
           // An override holds the choices open, so `expanded` covers both.
-          expanded && (
+          // Closed, only a Recovery that is on stays (decision 4, 2026-11-18).
+          (expanded || recoveryKept) && (
           <div className="clr-stack clr-stack--tight">
-            {override !== null && (
+            {expanded && override !== null && (
               <ActionGroup>
                 <Button variant="quiet" onClick={() => chooseOverride(null)}>
                   {OVERRIDE_CANCEL_LABEL}
@@ -684,6 +657,11 @@ function GenerateForm({
                 ))}
               </div>
             )}
+            {presentation && <div className="clr-row" style={CHIP_ROW}>
+              <Chip selected={draft.recovery} onClick={toggleRecovery}>
+                {RECOVERY_LABEL}
+              </Chip>
+            </div>}
           </div>
           )
         ) : (
@@ -723,6 +701,13 @@ function GenerateForm({
                     {anchor.label}
                   </Chip>
                 ))}
+              </div>
+              {/* No history: keep the released manual Anchor flow, with
+                  Recovery grouped inside those choices rather than above. */}
+              <div className="clr-row" style={CHIP_ROW}>
+                <Chip selected={draft.recovery} onClick={toggleRecovery}>
+                  {RECOVERY_LABEL}
+                </Chip>
               </div>
             </FormField>
           </>
@@ -765,7 +750,7 @@ function GenerateForm({
             value: location.id,
             label: location.name,
           }))}
-          helperText={PLACE_HELPER}
+          helperText={presentation ? undefined : PLACE_HELPER}
           errorText={refusal?.fields.location_id}
           onChange={(value) => setDraft(withLocation(draft, value))}
         />
@@ -787,7 +772,7 @@ function GenerateForm({
             rows={3}
             value={draft.notes}
             placeholder={NOTES_PLACEHOLDER}
-            helperText={NOTES_HELPER}
+            helperText={presentation ? undefined : NOTES_HELPER}
             errorText={refusal?.fields.notes}
             maxLength={NOTES_MAX_LENGTH}
             onChange={(value) => setDraft(withNotes(draft, value))}

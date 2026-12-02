@@ -2183,7 +2183,17 @@ function ScrollRegion({
     "data-measured": measured ? "" : undefined,
     "data-scrolling": scrolling ? "" : undefined,
     style: style
-  }, props), /*#__PURE__*/React.createElement("div", _extends({
+  }, props), hasHead && /*#__PURE__*/React.createElement("div", {
+    ref: headRef,
+    className: "clr-scroll-region__head",
+    "data-rule": headRule ? "" : undefined
+  }, (title || actions) && /*#__PURE__*/React.createElement("div", {
+    className: "clr-scroll-region__title-row"
+  }, title && /*#__PURE__*/React.createElement("div", {
+    className: "clr-scroll-region__title"
+  }, title), actions && /*#__PURE__*/React.createElement("div", {
+    className: "clr-scroll-region__actions"
+  }, actions)), head), /*#__PURE__*/React.createElement("div", _extends({
     ref: scrollerRef
   }, scrollerProps, {
     onScroll: onScroll,
@@ -2197,17 +2207,7 @@ function ScrollRegion({
   }), /*#__PURE__*/React.createElement("div", {
     className: "clr-scroll-region__bar",
     "aria-hidden": "true"
-  }), hasHead && /*#__PURE__*/React.createElement("div", {
-    ref: headRef,
-    className: "clr-scroll-region__head",
-    "data-rule": headRule ? "" : undefined
-  }, (title || actions) && /*#__PURE__*/React.createElement("div", {
-    className: "clr-scroll-region__title-row"
-  }, title && /*#__PURE__*/React.createElement("div", {
-    className: "clr-scroll-region__title"
-  }, title), actions && /*#__PURE__*/React.createElement("div", {
-    className: "clr-scroll-region__actions"
-  }, actions)), head), hasFoot && /*#__PURE__*/React.createElement("div", {
+  }), hasFoot && /*#__PURE__*/React.createElement("div", {
     ref: footRef,
     className: "clr-scroll-region__foot"
   }, foot));

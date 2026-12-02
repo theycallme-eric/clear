@@ -9,6 +9,7 @@ import { definitionFixture, fixtureId, reconstructionFixture, snapshotFixture, t
 import { expect, test as base } from '../fixtures'
 import { backend } from '../support/backend'
 import { installDeterministicCapture } from './fixtures'
+import { routeEntrySettled } from '../support/route-entry'
 
 /**
  * REQ-014 (U40) / TASK-026 / JOURNEY-025 — the hands-off circuit on a phone.
@@ -447,6 +448,18 @@ async function expectHandsOff(page: Page) {
   await expect(main.getByText(/\bRPE\b|exertion|how hard/i)).toHaveCount(0)
 }
 
+/**
+ * Round 7's logging dialog (A3 TASK-106, `AppDialog`) leaves through the design system's
+ * 200 ms close fade, which is a timer (`leave()` in src/design-system/_ds_bundle.js). Under a
+ * paused fake clock that timer never fires, and the closing dialog stays modal over the
+ * workout. A paused journey therefore lets just the fade pass after a close; no observation
+ * is produced by it. Test-update rule 2026-11-23: the build's log closed with no timed fade.
+ */
+async function letDialogClose(page: Page) {
+  await page.clock.runFor(250)
+  await expect(page.locator('dialog.clr-logging-overlay[open]')).toHaveCount(0)
+}
+
 /** Background the tab, let wall-clock time pass, and bring it back. */
 async function background(page: Page, until: number) {
   await page.evaluate(() => {
@@ -490,7 +503,10 @@ async function expectFooterPair(page: Page, forwardName: 'Next section' | 'Finis
   await expect(navigation).toBeVisible()
   await expect(progress).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
-  if (coveredBySheet) await expect(page.locator('section.clr-set-sheet')).toBeVisible()
+  // TASK-044: the circuit's movement entry is the focused logging dialog (was the half-sheet).
+  // Round 7's dialog is `dialog.clr-logging-overlay` (A3 TASK-106, src/ui/logging-overlay.tsx).
+  // Test-update rule 2026-11-23: the build read 'dialog.clr-accepted-log' here and below.
+  if (coveredBySheet) await expect(page.locator('dialog.clr-logging-overlay[open]')).toBeVisible()
   await expect.poll(() => navigation.evaluate((nav) =>
     nav.closest('.clr-workout-footer__content[inert]') !== null),
   ).toBe(coveredBySheet)
@@ -545,7 +561,7 @@ async function expectFooterPair(page: Page, forwardName: 'Next section' | 'Finis
         const hit = document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2)
         return {
           inertAncestor: button.closest('.clr-workout-footer__content[inert]') !== null,
-          sheetOnTop: Boolean(hit?.closest('section.clr-set-sheet')),
+          sheetOnTop: Boolean(hit?.closest('section.clr-set-sheet, dialog.clr-logging-overlay')),
         }
       })
       expect(coverage.inertAncestor, 'the covered footer action has its actual inert owner').toBe(true)
@@ -598,17 +614,27 @@ test('JOURNEY-025: the full ordered circuit runs hands-off, records only observe
 
   // The complete ordered work: every movement, in order, with its reps; the
   // total rounds and the shared rest, once each.
-  await expect(list.getByRole('heading')).toHaveText(
-    world.catalog.map((exercise, index) => `${index + 1}. ${display(exercise.id)}`),
-  )
+  // Round 7's MovementIdentity draws the equipment inline after the name, inside the heading, as
+  // context: the heading is named by its ordinal and movement alone and described by the
+  // equipment (A3 TASK-118/TASK-112, src/ui/movement-presentation.tsx). Test-update rule
+  // 2026-11-23: the build read each heading's text, which now runs on into the equipment.
+  const headings = list.getByRole('heading')
+  await expect(headings).toHaveCount(world.catalog.length)
+  for (const [index, exercise] of world.catalog.entries()) {
+    await expect(headings.nth(index)).toHaveAccessibleName(`${index + 1}. ${display(exercise.id)}`)
+  }
   for (const [index, row] of rows.entries()) {
     await expect(row.getByText(`${REPS[index]} reps`, { exact: true })).toBeVisible()
   }
   const card = page.locator('.clr-card').filter({ has: list })
-  await expect(card.getByText('CIRCUIT · 3 ROUNDS', { exact: true })).toBeVisible()
+  // TASK-003 (AC-C08-01, AC-R003-01): the badge names the format; the total
+  // rounds are read once, on the header's line below it.
+  await expect(card.locator('.clr-movement-group-header__badge')).toHaveText('CIRCUIT')
+  await expect(card.getByText('3 ROUNDS', { exact: true })).toBeVisible()
   await expect(page.getByText('30s rest between rounds', { exact: true })).toHaveCount(1)
   await expect(record).toHaveText('No rounds recorded')
   await expectHandsOff(page)
+  await routeEntrySettled(page)
   await checkA11y()
 
   // Twenty minutes on the clock with no tap: the circuit infers no round, and
@@ -630,11 +656,12 @@ test('JOURNEY-025: the full ordered circuit runs hands-off, records only observe
       .toHaveAttribute('aria-expanded', 'false')
   }
   await page.getByRole('button', { name: `Rest for ${second}`, exact: true }).click()
-  const sheet = page.locator('[data-set-sheet-slot]')
+  const sheet = page.locator('dialog.clr-logging-overlay[open]') // Round 7 (A3 TASK-106); the build read dialog.clr-accepted-log
   await expect(page.getByRole('form', { name: /^Log set/ })).toHaveCount(1)
   await expect(sheet.getByRole('form', { name: `Log set 1 of ${second}`, exact: true })).toBeVisible()
   await expect(rows[1].getByRole('form')).toHaveCount(0)
-  await sheet.getByRole('button', { name: 'Minimize', exact: true }).click()
+  await sheet.getByRole('button', { name: 'Close log', exact: true }).click()
+  await letDialogClose(page)
   await expect(page.getByRole('form', { name: /^Log set/ })).toHaveCount(0)
   await page.getByRole('button', { name: `Hide load entry for ${second}`, exact: true }).click()
   await expectHandsOff(page)
@@ -713,6 +740,7 @@ test('JOURNEY-025: the full ordered circuit runs hands-off, records only observe
   await expect(page).toHaveURL((url) => url.pathname === '/summary', { timeout: 30_000 })
   await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName('Nice work', { timeout: 30_000 })
   await expect(page.getByText(`${TITLE}, done.`, { exact: true })).toBeVisible()
+  await routeEntrySettled(page)
   await checkA11y()
 
   // The rows: one circuit result (the failed attempt wrote nothing, the retry
@@ -775,9 +803,16 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }
     await page.getByRole('button', { name: 'Finish round 1', exact: true }).click()
     const timer = page.getByRole('timer', { name: 'Time remaining', exact: true })
     await expect(timer).toBeVisible()
+    // TASK-021: Finish round confirms the round in the shared focused log,
+    // which holds this same rest while open; closing it returns the rest to the
+    // card and the workout behind it to reach.
+    await page.getByRole('dialog', { name: 'Round 1 recorded', exact: true })
+      .getByRole('button', { name: 'Close log', exact: true }).click()
+    await letDialogClose(page)
+    await expect(timer).toBeVisible()
     const exercise = display(world.catalog[1].id)
     await page.getByRole('button', { name: `Rest for ${exercise}`, exact: true }).click()
-    const sheet = page.locator('[data-set-sheet-slot]')
+    const sheet = page.locator('dialog.clr-logging-overlay[open]') // Round 7 (A3 TASK-106); the build read dialog.clr-accepted-log
     await expect(sheet.getByRole('form', { name: `Log set 1 of ${exercise}`, exact: true })).toBeVisible()
     // Circuit rest belongs to the block, independently of the set-rest sheet.
     await expect(timer).toHaveCount(1)
@@ -786,7 +821,8 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }
     // The approved open sheet covers the fitted pager, including after scrolling its entry.
     await sheet.getByRole('button', { name: 'Log set 1', exact: true }).scrollIntoViewIfNeeded()
     await expectFooterPair(page, 'Next section', { coveredBySheet: true })
-    await sheet.getByRole('button', { name: 'Minimize', exact: true }).click()
+    await sheet.getByRole('button', { name: 'Close log', exact: true }).click()
+    await letDialogClose(page)
     // Only actual Minimize restores the original real click-trial reachability contract.
     await expectFooterPair(page, 'Next section')
     await page.getByRole('button', { name: `Hide load entry for ${exercise}`, exact: true }).click()
@@ -903,7 +939,7 @@ test('JOURNEY-015: menu abandon failure preserves an explicitly logged set, and 
   // A real explicit submit through the shared sheet creates the observation.
   const exercise = display(world.catalog[0].id)
   await page.getByRole('button', { name: `Rest for ${exercise}`, exact: true }).click()
-  const sheet = page.locator('[data-set-sheet-slot]')
+  const sheet = page.locator('dialog.clr-logging-overlay[open]') // Round 7 (A3 TASK-106); the build read dialog.clr-accepted-log
   const form = sheet.getByRole('form', { name: `Log set 1 of ${exercise}`, exact: true })
   await expect(form).toBeVisible()
   const weight = form.getByRole('spinbutton', { name: 'Weight', exact: true })
@@ -922,7 +958,14 @@ test('JOURNEY-015: menu abandon failure preserves an explicitly logged set, and 
     actual_distance_unit: null, weight: null, weight_unit: 'kg', effort: 'about_right',
   })
   expect(await world.blockResults()).toEqual([])
-  await sheet.getByRole('button', { name: 'Minimize', exact: true }).click()
+  // Round 7: an entry with no rest prescribed is confirmed and then closes its dialog itself once
+  // the shell's list holds the saved set (src/ui/set-save-confirmation.ts; A3 TASK-106,
+  // TASK-AC-C53DC0A896ED), as it does on the test backend. The hermetic fixture's list does not
+  // echo the set, so there it stays open and is closed with its X. Either way it ends closed.
+  await expect(async () => {
+    if (await sheet.count()) await sheet.getByRole('button', { name: 'Close log', exact: true }).click({ timeout: 1_000 })
+    await expect(sheet).toHaveCount(0, { timeout: 1_000 })
+  }).toPass({ timeout: 15_000 })
   await page.getByRole('button', { name: `Hide load entry for ${exercise}`, exact: true }).click()
 
   let abandonAttempts = 0

@@ -970,10 +970,17 @@ backendTest('generate: the full real form, selection, disabled, validation and r
 
   const recovery = page.getByRole('button', { name: 'Recovery session', exact: true })
   await recovery.click()
+  // U27 (TASK-017 #499): every goal requests 1–10; Recovery's 1–3 is applied downstream and said
+  // in the slider's hint, so the top of the slider is asked for and read as composed at 3.
+  // Test-update rule 2026-11-23: the build read the slider capped at max '3'.
+  await slider.focus()
+  await slider.press('End')
   await evidence.shot('Generate', '/generate', 'recovery-override', at, 'Generate', async () => {
     await expect(recovery).toHaveAttribute('aria-pressed', 'true')
     await expect(slider).toHaveAttribute('min', '1')
-    await expect(slider).toHaveAttribute('max', '3')
+    await expect(slider).toHaveAttribute('max', '10')
+    await expect(slider).toHaveValue('10')
+    await expect(slider).toHaveAccessibleDescription('Recovery works at 1 to 3, so 10 is composed as 3.')
     const power = anchor.getByRole('button', { name: 'Power', exact: true })
     await expect(power).toBeDisabled()
     // Disabled is said by the control and its cursor, not by a tint alone.
@@ -1053,19 +1060,22 @@ backendTest('generate-reads: Goal and Focus ownership, missing goal, no place an
   await fixtureHistory(page, session.userId, rows)
   await visit('/generate')
   await evidence.shot('Generate', '/generate', 'history-recommended-focus', at, 'Generate', async () => {
-    await visibleText(page, 'Focus: Lower body')
-    await visibleText(page, /^No \w+ in 16 days\.$/)
+    await expect(page.getByRole('button', { name: 'Lower body, change focus', exact: true })).toHaveText('Lower body')
+    // The recommendation's reason line was removed on purpose (B05-02.4, TASK-007 #583,
+    // docs/progress/ui-polish-batch-05/TASK-007.md); Round 7 keeps it only inside the intensity
+    // confirmation. Test-update rule 2026-11-23: the build read it here; its absence is read instead.
+    await expect(page.getByText(/^No \w+ in 16 days\.$/)).toHaveCount(0)
   })
-  await page.getByRole('button', { name: 'Change focus', exact: true }).click()
+  await page.getByRole('button', { name: 'Lower body, change focus', exact: true }).click()
   const focusGroup = page.getByRole('group', { name: 'Focus for this workout', exact: true })
   await focusGroup.getByRole('button', { name: 'Upper body', exact: true }).click()
   await evidence.shot('Generate', '/generate', 'focus-override', at, 'Generate', async () => {
-    await expect(page.getByRole('button', { name: 'Change focus', exact: true })).toHaveAttribute('aria-expanded', 'true')
+    await expect(page.getByRole('button', { name: 'Upper body, change focus', exact: true })).toHaveAttribute('aria-expanded', 'true')
     await expect(focusGroup.getByRole('button', { name: 'Upper body', exact: true })).toHaveAttribute('aria-pressed', 'true')
     expect(new URL(page.url()).searchParams.get('override')).toBe('upper_body')
   }, { skins: true })
   await page.getByRole('button', { name: 'Use the recommended focus', exact: true }).click()
-  await visibleText(page, 'Focus: Lower body')
+  await expect(page.getByRole('button', { name: 'Lower body, change focus', exact: true })).toHaveText('Lower body')
   evidence.note('contract', 'Focus stays Generate’s for this workout only: the override lives in the URL and "Use the recommended focus" returns to the history recommendation.')
   await page.unroute(REST)
 

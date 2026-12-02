@@ -49,6 +49,7 @@ import {
 } from '../state/view-state'
 import { Card } from '../ui/card'
 import { HistoryList } from '../ui/history-list'
+import { TrainingProgressReport } from '../ui/training-progress-report'
 import { ActionRow, ListMessage, PhoneFooter } from '../ui/composition'
 import { Select } from '../ui/select'
 import { ViewStateSwitch } from '../ui/view-state'
@@ -131,6 +132,7 @@ export function History() {
         {/* One card for the whole collection, as Home's recents are: the
             filter, the rows and each of the other three states are its
             content, so no state brings a second frame and no row is a card. */}
+        <TrainingProgressReport />
         <Card heading={HISTORY_LIST_LABEL}>
           {/* The control belongs to a history that exists. With none, there is
               nothing to narrow, and an inert dropdown above "No workouts yet"

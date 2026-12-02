@@ -1,0 +1,163 @@
+{
+  "schema": "clear-task-106-parity/v1",
+  "task": "TASK-106",
+  "gallery": "bec44545eb982f6dc136a583400f7e314c306d1d",
+  "state": "circuit-movement",
+  "label": "Circuit movement entry",
+  "width": 320,
+  "route": "/workout",
+  "drive": "card; Rest for goblet squat → Log set 1 — on the browser clock, held between steps; the page behind the dialog held where the card was read",
+  "captures": {
+    "gallery-card": {
+      "file": "store:clear-gallery-adoption-v2-20261118/task-106/captures/circuit-movement-phone-320-gallery-card.png",
+      "sha256": "4e2cb4af3ef0b2d4067d4cdc8f53271483dc679efcfa85b0d9e31da129453fbd"
+    },
+    "route-card": {
+      "file": "store:clear-gallery-adoption-v2-20261118/task-106/captures/circuit-movement-phone-320-route-card.png",
+      "sha256": "7be68a47cafcbc67ffa6799e6d195f2642ac19276be91c030d5625344eb202a8"
+    },
+    "gallery-open": {
+      "file": "store:clear-gallery-adoption-v2-20261118/task-106/captures/circuit-movement-phone-320-gallery-open.png",
+      "sha256": "3fb76b0389963cbc655df60d7a659c2744580e951bc513811679ad25058ca034"
+    },
+    "route-open": {
+      "file": "store:clear-gallery-adoption-v2-20261118/task-106/captures/circuit-movement-phone-320-route-open.png",
+      "sha256": "34d618b0c10dda361df1bbbcb792d7c34b1443abb3b205bdc1f7542f0854791b"
+    }
+  },
+  "lines": {
+    "gallery": {
+      "card": [
+        "CONDITIONING",
+        "CIRCUIT",
+        "3 ROUNDS",
+        "NO ROUNDS RECORDED",
+        "START ROUND 1",
+        "EACH ROUND:",
+        "1. GOBLET SQUATkettlebell",
+        "8 reps",
+        "25 lb",
+        "REST",
+        "2. PUSH UPbodyweight",
+        "8 reps",
+        "REST",
+        "45s rest between rounds",
+        "COACHING AND NOTES",
+        "— CIRCUIT: GOBLET SQUAT, PUSH UP",
+        "GOBLET SQUAT",
+        "ADD NOTE — GOBLET SQUAT",
+        "PUSH UP",
+        "ADD NOTE — PUSH UP"
+      ],
+      "open": [
+        "LOG SET 1",
+        "1. GOBLET SQUAT · 1 × 8 REPS · KETTLEBELL",
+        "WEIGHT",
+        "UNIT",
+        "kg",
+        "lb",
+        "REPS",
+        "EFFORT",
+        "TOO HARD",
+        "ABOUT RIGHT",
+        "TOO EASY",
+        "LOG SET 1"
+      ]
+    },
+    "route": {
+      "card": [
+        "CONDITIONING",
+        "CIRCUIT",
+        "3 ROUNDS",
+        "NO ROUNDS RECORDED",
+        "START ROUND 1",
+        "EACH ROUND:",
+        "1. GOBLET SQUATkettlebell",
+        "8 reps",
+        "25 lb",
+        "REST",
+        "2. PUSH UPbodyweight",
+        "8 reps",
+        "REST",
+        "45s rest between rounds",
+        "COACHING AND NOTES",
+        "— CIRCUIT: GOBLET SQUAT, PUSH UP",
+        "GOBLET SQUAT",
+        "ADD NOTE — GOBLET SQUAT",
+        "PUSH UP",
+        "ADD NOTE — PUSH UP"
+      ],
+      "open": [
+        "LOG SET 1",
+        "1. GOBLET SQUAT · 1 × 8 REPS · KETTLEBELL",
+        "WEIGHT",
+        "UNIT",
+        "kg",
+        "lb",
+        "REPS",
+        "EFFORT",
+        "TOO HARD",
+        "ABOUT RIGHT",
+        "TOO EASY",
+        "LOG SET 1"
+      ]
+    }
+  },
+  "differences": {
+    "card": [],
+    "open": []
+  },
+  "layout": {
+    "method": "element boxes",
+    "keys": "tag, clr- classes and words; the section label read as one name (Accessories / Accessory)",
+    "tolerancePx": 2,
+    "measured": {
+      "gallery": {
+        "card": 72,
+        "open": 71
+      },
+      "route": {
+        "card": 72,
+        "open": 71
+      }
+    },
+    "parts": {
+      "gallery": {
+        "card": {
+          "key": "(part)#0",
+          "x": 0,
+          "y": 0,
+          "width": 288,
+          "height": 613
+        },
+        "open": {
+          "key": "(part)#0",
+          "x": 0,
+          "y": 0,
+          "width": 296,
+          "height": 328
+        }
+      },
+      "route": {
+        "card": {
+          "key": "(part)#0",
+          "x": 0,
+          "y": 0,
+          "width": 288,
+          "height": 613
+        },
+        "open": {
+          "key": "(part)#0",
+          "x": 0,
+          "y": 0,
+          "width": 296,
+          "height": 328
+        }
+      }
+    },
+    "differences": {
+      "card": [],
+      "open": []
+    }
+  }
+}

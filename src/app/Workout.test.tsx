@@ -48,6 +48,7 @@ import {
 import {
   CATALOG_SOURCE_TEXT,
   NO_CUES_TEXT,
+  NO_DEFINITION_TEXT,
   NO_REGRESSION_TEXT,
   NOTE_FAILED_TEXT,
   NOTE_SAVED_TEXT,
@@ -148,13 +149,59 @@ async function shell(options: WorkoutDoubleOptions = {}): Promise<Mounted> {
 }
 
 /**
+ * Round 7's compact section bar: the "All sections N / M" disclosure that
+ * replaced the section card. Its name carries the position after the words.
+ */
+function jumpToggle(): HTMLElement {
+  return screen.getByRole('button', { name: /^All sections/ })
+}
+
+/** The compact bar the disclosure and the jump list live in. */
+function sectionNavigation(): HTMLElement {
+  const bar = jumpToggle().closest('[data-section-navigation]')
+  if (!(bar instanceof HTMLElement)) throw new Error('no section navigation')
+  return bar
+}
+
+/**
+ * The open section's name now heads each of its blocks (Round 7): the group
+ * header of the one block a section in these fixtures has.
+ */
+function blockHeader(section: string): HTMLElement {
+  const [header, ...others] = screen
+    .getAllByRole('heading', { level: 2, name: section })
+    .map((heading) => heading.closest('[data-movement-group-header]'))
+    .filter((found): found is HTMLElement => found instanceof HTMLElement)
+  if (header === undefined || others.length > 0) throw new Error(`not one block headed ${section}`)
+  return header
+}
+
+/**
  * Jumps the way an athlete does: the full list is collapsed (and inert) until
  * its disclosure is opened, and it collapses again once a section is chosen.
  */
 async function jumpTo(user: ReturnType<typeof userEvent.setup>, name: string) {
-  const toggle = screen.getByRole('button', { name: 'All sections' })
+  const toggle = jumpToggle()
   if (toggle.getAttribute('aria-expanded') !== 'true') await user.click(toggle)
   await user.click(screen.getByRole('button', { name }))
+}
+
+/** The open Round 7 logging dialog (set logging, the note) closed with its X. */
+async function closeLog(user: ReturnType<typeof userEvent.setup>) {
+  const [dialog, ...others] = openDialogs().filter((open) => open.classList.contains('clr-logging-overlay'))
+  if (dialog === undefined || others.length > 0) throw new Error('not one open logging dialog')
+  await user.click(within(dialog).getByRole('button', { name: 'Close log' }))
+  await waitFor(() => expect(dialog.open).toBe(false))
+}
+
+/** Round 7: the movement note is entered in its own dialog, opened from the panel. */
+async function openNote(
+  user: ReturnType<typeof userEvent.setup>,
+  scope: Pick<typeof screen, 'getByRole'>,
+  name: string,
+) {
+  await user.click(scope.getByRole('button', { name: new RegExp(`^(Add|Edit) note — ${name}$`) }))
+  return within(screen.getByRole('dialog', { name: 'Movement note' }))
 }
 
 interface Completing extends Mounted {
@@ -307,6 +354,13 @@ describe('Workout — navigation and progress', () => {
 
     expect(screen.getByRole('heading', { name: 'Primary lift' })).toBeInTheDocument()
     expect(screen.getByText('Section 2 / 3 · In progress')).toBeInTheDocument()
+    // A3 TASK-110 (self-check): the base's Round 7 reads, kept — the position
+    // is the section bar's, the status the jump list's.
+    expect(jumpToggle()).toHaveTextContent('2 / 3')
+    expect(screen.getByRole('button', { name: 'Primary lift, in progress' })).toHaveAttribute(
+      'aria-current',
+      'step',
+    )
   })
 
   it('reflects each section’s status, derived from the rows', async () => {
@@ -370,18 +424,34 @@ describe('Workout — navigation and progress', () => {
 
     expect(screen.getByRole('heading', { name: 'Conditioning' })).toBeInTheDocument()
     expect(screen.getByText('Section 3 / 3 · Not started')).toBeInTheDocument()
+    // A3 TASK-110 (self-check): the base's Round 7 reads, kept.
+    expect(jumpToggle()).toHaveTextContent('3 / 3')
+    expect(screen.getByRole('button', { name: 'Conditioning, not started' })).toHaveAttribute(
+      'aria-current',
+      'step',
+    )
   })
 
   it('states the structure identity of the section’s blocks', async () => {
     const user = userEvent.setup()
     await shell()
 
-    const structures = () =>
-      within(screen.getByRole('list', { name: 'Structures in this section' }))
-    expect(structures().getByText('EMOM · 10 MIN')).toBeInTheDocument()
+    // TASK-003 (AC-C08-01): each block is named by its format alone on its
+    // own card's badge; the window is stated on the block's card. TASK-027
+    // (C54; R35): the compact navigator no longer repeats those badges.
+    const badges = () =>
+      [...document.querySelectorAll('.clr-movement-group-header__badge')].map((badge) => badge.textContent)
+    expect(screen.queryByRole('list', { name: 'Structures in this section' })).toBeNull()
+    expect(badges()).toContain('EMOM')
+    expect(screen.getByText('10 MIN')).toBeInTheDocument()
+    // A3 TASK-110 (self-check): the base's Round 7 read, kept — the badge is
+    // the block's own group header's.
+    expect(within(blockHeader('Primary lift')).getByText('EMOM')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Next section' }))
-    expect(structures().getByText('AMRAP · 8 MIN')).toBeInTheDocument()
+    expect(badges()).toContain('AMRAP')
+    expect(screen.getByText('8 MIN')).toBeInTheDocument()
+    expect(within(blockHeader('Conditioning')).getByText('AMRAP')).toBeInTheDocument()
   })
 })
 
@@ -390,16 +460,34 @@ describe('Workout — navigation and progress', () => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('Workout — the active section header', () => {
-  /** The one frame the active section is drawn in. */
+  /**
+   * The compact navigator the active section is headed by (TASK-027): no card
+   * of its own, its position and status read by assistive technology. A3
+   * TASK-108 (Round 7, decision 2): it draws no heading of its own; the
+   * section's name is its block's own heading, which follows it.
+   */
   function activeHeader(name: string): HTMLElement {
-    const frame = screen.getByRole('heading', { level: 2, name }).closest('.clr-card')
-    if (!(frame instanceof HTMLElement)) throw new Error(`No card frames ${name}`)
+    const heading = screen.getByRole('heading', { level: 2, name })
+    const frame = document.querySelector('[data-section-navigation]')
+    if (!(frame instanceof HTMLElement)) throw new Error(`No navigator heads ${name}`)
+    expect(frame.contains(heading)).toBe(false)
+    expect(frame.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(frame).queryByRole('heading')).toBeNull()
+    expect(frame.closest('.clr-card')).toBeNull()
     return frame
   }
 
-  const jumpToggle = () => screen.getByRole('button', { name: 'All sections' })
+  /** The open section's first card: the first card frame after its navigator. */
+  function firstCard(name: string): HTMLElement {
+    const navigator = activeHeader(name)
+    const card = [...document.querySelectorAll<HTMLElement>('.clr-card__body')].find(
+      (frame) => navigator.compareDocumentPosition(frame) & Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+    if (card === undefined) throw new Error(`No card follows ${name}`)
+    return card
+  }
 
-  it('consolidates status, section count and structure identity into one header, with progress above the footer navigation', async () => {
+  it('consolidates status and section count into one compact navigator, with progress above the footer navigation', async () => {
     await shell()
 
     const header = within(activeHeader('Primary lift'))
@@ -412,16 +500,45 @@ describe('Workout — the active section header', () => {
         { name: 'Section 2 of 3' },
       ),
     ).toHaveAttribute('aria-valuenow', '1')
-    expect(
-      within(header.getByRole('list', { name: 'Structures in this section' })).getByText(
-        'EMOM · 10 MIN',
-      ),
-    ).toBeInTheDocument()
+    // TASK-027 (C54; R35): the block's own card names its format (TASK-003,
+    // AC-C08-01); the navigator repeats no block identity.
+    expect(header.queryByRole('list', { name: 'Structures in this section' })).toBeNull()
+    expect(header.queryByText('EMOM')).toBeNull()
     expect(header.getByRole('list', { name: 'Sections' })).toBeInTheDocument()
 
     // No second frame restating the position: one count, one bar, one list.
     expect(screen.queryByRole('heading', { name: 'Sections' })).not.toBeInTheDocument()
     expect(screen.getAllByText(/Section 2 \/ 3/)).toHaveLength(1)
+    expect(screen.getAllByRole('progressbar', { name: /^Section / })).toHaveLength(1)
+    expect(screen.getAllByRole('list', { name: 'Sections' })).toHaveLength(1)
+  })
+
+  it('consolidates status, section count and structure identity into one header, with progress above the footer navigation', async () => {
+    await shell()
+
+    // Round 7: the header is the compact "All sections N / M" bar. It states
+    // the count; the jump list inside it carries each section's status; the
+    // block's group header carries the section name and its structure.
+    const header = within(sectionNavigation())
+    expect(jumpToggle()).toHaveTextContent('2 / 3')
+    expect(header.getByRole('button', { name: 'Primary lift, in progress' })).toHaveAttribute(
+      'aria-current',
+      'step',
+    )
+    // REQ-018: the bar sits immediately above the paired footer actions.
+    expect(header.queryByRole('progressbar')).not.toBeInTheDocument()
+    expect(
+      within(screen.getByRole('navigation', { name: 'Workout sections' })).getByRole(
+        'progressbar',
+        { name: 'Section 2 of 3' },
+      ),
+    ).toHaveAttribute('aria-valuenow', '1')
+    expect(within(blockHeader('Primary lift')).getByText('EMOM')).toBeInTheDocument()
+    expect(header.getByRole('list', { name: 'Sections' })).toBeInTheDocument()
+
+    // No second frame restating the position: one count, one bar, one list.
+    expect(screen.queryByRole('heading', { name: 'Sections' })).not.toBeInTheDocument()
+    expect(screen.getAllByText(/^2 \/ 3$/)).toHaveLength(1)
     expect(screen.getAllByRole('progressbar', { name: /^Section / })).toHaveLength(1)
     expect(screen.getAllByRole('list', { name: 'Sections' })).toHaveLength(1)
   })
@@ -432,6 +549,9 @@ describe('Workout — the active section header', () => {
     expect(jumpToggle()).toHaveAttribute('aria-expanded', 'false')
     expect(screen.getByRole('progressbar', { name: 'Section 2 of 3' })).toBeInTheDocument()
     expect(screen.getByText('Section 2 / 3 · In progress')).toBeInTheDocument()
+    // A3 TASK-110 (self-check): the base's Round 7 read, kept — the collapsed
+    // bar still states the position.
+    expect(jumpToggle()).toHaveTextContent('2 / 3')
     expect(screen.getByRole('list', { name: 'Sections' })).toHaveAttribute('inert')
   })
 
@@ -445,10 +565,17 @@ describe('Workout — the active section header', () => {
 
     await jumpTo(user, 'Conditioning, not started')
 
-    const heading = screen.getByRole('heading', { level: 2, name: 'Conditioning' })
-    expect(heading).toHaveFocus()
+    // TASK-027 (owner decision 2026-11-10, option a): the heading is visually
+    // hidden, so the jump lands on the opened section's first card.
+    expect(firstCard('Conditioning')).toHaveFocus()
     expect(within(activeHeader('Conditioning')).getByText('Section 3 / 3 · Not started'))
       .toBeInTheDocument()
+    // Round 7's base body of this title read the same moment: the bar states
+    // the new position, the jump list the new current.
+    expect(jumpToggle()).toHaveTextContent('3 / 3')
+    expect(
+      within(sectionNavigation()).getByRole('button', { name: 'Conditioning, not started' }),
+    ).toHaveAttribute('aria-current', 'step')
     expect(jumpToggle()).toHaveAttribute('aria-expanded', 'false')
 
     // The section passed over is still unfinished, and nothing was written.
@@ -468,7 +595,8 @@ describe('Workout — the active section header', () => {
     await jumpTo(user, 'Primary lift, in progress')
 
     expect(jumpToggle()).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.getByRole('heading', { level: 2, name: 'Primary lift' })).toHaveFocus()
+    // TASK-027: the same section's first card, as for any jump.
+    expect(firstCard('Primary lift')).toHaveFocus()
     expect(double.recorded()).toEqual([])
     expect(screen.getByRole('timer', { name: 'Session time' })).toHaveTextContent('12:30')
   })
@@ -479,7 +607,9 @@ describe('Workout — the active section header', () => {
 
     await user.click(screen.getByRole('button', { name: 'Previous' }))
 
-    expect(screen.getByRole('heading', { level: 2, name: 'Warm-up' })).toHaveFocus()
+    // TASK-027: the heading is visually hidden; Previous lands on the
+    // opened section's first card, as a jump does.
+    expect(firstCard('Warm-up')).toHaveFocus()
     expect(double.recorded()).toEqual([])
     expect(screen.getByRole('button', { name: 'Primary lift, in progress' })).toBeInTheDocument()
     expect(screen.getByRole('timer', { name: 'Session time' })).toHaveTextContent('12:30')
@@ -491,7 +621,9 @@ describe('Workout — the active section header', () => {
 
     await user.click(screen.getByRole('button', { name: 'Next section' }))
 
-    expect(await screen.findByRole('heading', { level: 2, name: 'Conditioning' })).toHaveFocus()
+    await screen.findByRole('heading', { level: 2, name: 'Conditioning' })
+    // TASK-027: Next lands on the opened section's first card, as a jump does.
+    expect(firstCard('Conditioning')).toHaveFocus()
     expect(screen.getByRole('button', { name: 'Conditioning, not started' })).toHaveAttribute(
       'aria-current',
       'step',
@@ -513,6 +645,14 @@ describe('Workout — the active section header', () => {
 
     const header = within(activeHeader('Conditioning'))
     expect(header.getByText('Section 3 / 3 · Not started')).toBeInTheDocument()
+    // A3 TASK-110 (self-check): the base's Round 7 reads, kept — the restored
+    // section heads its block; the bar states its position and the jump list
+    // marks it current.
+    expect(blockHeader('Conditioning')).toBeInTheDocument()
+    expect(jumpToggle()).toHaveTextContent('3 / 3')
+    expect(
+      within(sectionNavigation()).getByRole('button', { name: 'Conditioning, not started' }),
+    ).toHaveAttribute('aria-current', 'step')
     expect(screen.getByRole('progressbar', { name: 'Section 3 of 3' })).toHaveAttribute(
       'aria-valuenow',
       '1',
@@ -520,6 +660,7 @@ describe('Workout — the active section header', () => {
     // Restoring is not a move the athlete made: the heading is not grabbed,
     // and the section left behind is not marked complete by being skipped.
     expect(screen.getByRole('heading', { level: 2, name: 'Conditioning' })).not.toHaveFocus()
+    expect(firstCard('Conditioning')).not.toHaveFocus()
     expect(screen.getByRole('button', { name: 'Primary lift, in progress' })).toBeInTheDocument()
     expect(screen.getByRole('timer', { name: 'Session time' })).toHaveTextContent('12:30')
   })
@@ -635,8 +776,12 @@ describe('Workout — the focus mode', () => {
     expect(router.state.location.pathname).toBe('/summary')
     expect(screen.queryByRole('heading', { name: HOME_HEADING })).not.toBeInTheDocument()
     // The debrief's surface, whole: mood, notes, the streak and the favorite.
-    expect(screen.getByRole('group', { name: 'How do you feel?' })).toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: /Notes/ })).toBeInTheDocument()
+    // TASK-045: mood and notes are in the Workout feedback dialog its card opens.
+    await user.click(screen.getByRole('button', { name: 'Log workout feedback' }))
+    const feedback = screen.getByRole('dialog', { name: 'Workout feedback' })
+    expect(within(feedback).getByRole('group', { name: 'How do you feel?' })).toBeInTheDocument()
+    expect(within(feedback).getByRole('textbox', { name: /Notes/ })).toBeInTheDocument()
+    await user.click(within(feedback).getByRole('button', { name: 'Close log' }))
     expect(await screen.findByText('4 days')).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: SAVE_FAVORITE_LABEL })).toBeInTheDocument()
     // Asked after the completion, so it cannot be an answer cached before it.
@@ -662,6 +807,8 @@ describe('Workout — the focus mode', () => {
 
     await jumpTo(user, 'Conditioning, not started')
     await user.click(screen.getByRole('button', { name: 'Finish workout' }))
+    // TASK-045: Save and close is in the Workout feedback dialog.
+    await user.click(await screen.findByRole('button', { name: 'Log workout feedback' }))
     await user.click(await screen.findByRole('button', { name: 'Save and close' }))
 
     expect(await screen.findByRole('heading', { name: HOME_HEADING })).toBeInTheDocument()
@@ -863,23 +1010,30 @@ describe('Workout — one forward action saves, then continues', () => {
     return section.blocks.map((block) => block.blockId)
   }
 
-  /** The AMRAP's live round count, as the athlete reads it. */
+  /**
+   * The AMRAP's round count, as the athlete entered it. A3 TASK-103: Round 7's
+   * AMRAP takes its result in the "Log results" dialog, which keeps its form
+   * while closed, so the count is read there whether or not it is open.
+   */
   function roundsShown(): string | null {
-    return within(screen.getByRole('group', { name: 'Rounds completed' })).getByRole('status')
-      .textContent
+    return within(screen.getByRole('group', { name: 'Rounds completed', hidden: true }))
+      .getByRole('status', { hidden: true }).textContent
   }
 
   /**
    * Runs the Finisher's AMRAP window, then records two rounds after it — the
-   * result is entered only once the window has closed (REQ-014).
+   * result is entered only once the window has closed (REQ-014). A3 TASK-103:
+   * Round 7's log opens as the window closes; it is closed again without Save
+   * log, so the section's forward action is what saves the count, as before.
    */
   async function performTwoRounds(user: ReturnType<typeof userEvent.setup>) {
     await user.click(screen.getByRole('button', { name: 'Start AMRAP' }))
     await user.click(screen.getByRole('button', { name: 'Finish early' }))
-    await user.click(screen.getByRole('button', { name: 'Record rounds' }))
-    await user.click(screen.getByRole('button', { name: 'Add a completed round' }))
-    await user.click(screen.getByRole('button', { name: 'Add a completed round' }))
+    const log = within(dialogTitled('Log results'))
+    await user.click(log.getByRole('button', { name: 'Increase rounds completed' }))
+    await user.click(log.getByRole('button', { name: 'Increase rounds completed' }))
     expect(roundsShown()).toBe('2')
+    await closeLog(user)
   }
 
   /**
@@ -1197,7 +1351,7 @@ describe('Workout — coaching and notes', () => {
     expect(document.body).not.toHaveTextContent(SECTION_NOTE)
   })
 
-  it('opens one movement’s coaching on demand, inside that movement, and closes it (U38)', async () => {
+  it('groups coaching under one disclosure, preserving separate movement drafts (R29)', async () => {
     const user = userEvent.setup()
     await shell({
       session: activeSession([{
@@ -1215,30 +1369,88 @@ describe('Workout — coaching and notes', () => {
       definitions: { 'back-squat': definitionFixture() },
     })
 
-    const squat = screen.getByRole('button', { name: PANEL })
-    const row = screen.getByRole('button', { name: 'Coaching and notes — barbell row' })
-    expect(squat).toHaveAttribute('aria-expanded', 'false')
-    expect(row).toHaveAttribute('aria-expanded', 'false')
-
-    // Each panel is inside its own movement, so the cues cannot be read as
-    // the partner's: the movements' rows do not contain each other's panel.
-    let movement: HTMLElement | null = squat.parentElement
-    while (movement !== null && within(movement).queryAllByRole('heading').length === 0) {
-      movement = movement.parentElement
-    }
-    if (movement === null) throw new Error('the coaching panel sits under no movement')
-    expect(within(movement).getAllByRole('heading')[0]).toHaveTextContent(/back squat/i)
-    expect(movement).not.toContainElement(row)
-
-    await user.click(squat)
-    const panel = screen.getByRole('region', { name: PANEL })
+    // TASK-005 (the build's name): the block's format and movements name it apart.
+    const GROUP = 'Coaching and notes — SUPERSET: back squat, barbell row'
+    const toggle = screen.getByRole('button', { name: GROUP })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('button', { name: PANEL })).not.toBeInTheDocument()
+    await user.click(toggle)
+    const panel = screen.getByRole('region', { name: GROUP })
     expect(await within(panel).findByText('Brace before you descend')).toBeInTheDocument()
-    expect(within(panel).getByText(CATALOG_SOURCE_TEXT)).toBeInTheDocument()
-    // Opening one movement's coaching opens nothing else.
-    expect(row).toHaveAttribute('aria-expanded', 'false')
+    expect(within(panel).getByRole('heading', { name: 'back squat' })).toBeInTheDocument()
+    expect(within(panel).getByRole('heading', { name: 'barbell row' })).toBeInTheDocument()
+    // Round 7: each movement's note is entered in its own note dialog, opened
+    // from the panel and labelled by that movement.
+    const squat = (await openNote(user, within(panel), 'back squat')).getByRole('textbox', {
+      name: 'back squat',
+    })
+    await user.type(squat, 'Keep my stance')
+    await closeLog(user)
+    const row = (await openNote(user, within(panel), 'barbell row')).getByRole('textbox', {
+      name: 'barbell row',
+    })
+    await user.type(row, 'Keep my back stable')
+    await closeLog(user)
+    await user.click(toggle)
+    expect(panel).toHaveAttribute('data-expanded', 'false')
+    await user.click(toggle)
+    expect(squat).toHaveValue('Keep my stance')
+    expect(row).toHaveValue('Keep my back stable')
+  })
 
-    await user.click(squat)
-    expect(squat).toHaveAttribute('aria-expanded', 'false')
+  // AC-C16-01 (TASK-005; C16, R29) supersedes the per-movement disclosures a
+  // superset drew inside each row: the pair has one bottom Coaching and notes
+  // disclosure with a labelled section per movement. U38 still holds — on
+  // demand, and each movement's cues under its own name.
+  // A3 TASK-109: the build's body, restored beside Round 7's own (above); the
+  // block's card is Round 7's `.clr-movement-group` (no `data-workout-card`).
+  it('opens a superset’s one coaching disclosure on demand, each movement’s cues under its own name, and closes it (U38, C16)', async () => {
+    const user = userEvent.setup()
+    const definition = vi.fn(async (slug: string) =>
+      ok(slug === 'back-squat' ? definitionFixture() : null),
+    )
+    await shell({
+      session: activeSession([{
+        title: 'Accessory',
+        sectionType: 'accessory',
+        blocks: [{
+          structureType: 'superset',
+          rounds: 3,
+          exercises: [
+            { prescription: { exercise_id: 'back-squat' } },
+            { prescription: { exercise_id: 'barbell-row' } },
+          ],
+        }],
+      }]),
+      exercises: { definition },
+    })
+
+    // No disclosure inside either movement's row.
+    expect(screen.queryByRole('button', { name: PANEL })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Coaching and notes — barbell row' })).toBeNull()
+    const GROUP = 'Coaching and notes — SUPERSET: back squat, barbell row'
+    const toggle = screen.getByRole('button', { name: GROUP })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(definition).not.toHaveBeenCalled()
+
+    // The disclosure is the card's last part, after both movements.
+    const card = toggle.closest<HTMLElement>('.clr-movement-group')!
+    expect(card.lastElementChild).toContainElement(toggle)
+    const list = within(card).getByRole('list', { name: 'Movements in this superset' })
+    expect(list).not.toContainElement(toggle)
+
+    await user.click(toggle)
+    const panel = screen.getByRole('region', { name: GROUP })
+    const squat = within(panel).getByRole('group', { name: 'back squat' })
+    const row = within(panel).getByRole('group', { name: 'barbell row' })
+    // Each movement's cues sit in its own labelled section, never the partner's.
+    expect(await within(squat).findByText('Brace before you descend')).toBeInTheDocument()
+    expect(within(squat).getByText(CATALOG_SOURCE_TEXT)).toBeInTheDocument()
+    expect(within(row).queryByText('Brace before you descend')).toBeNull()
+    expect(await within(row).findByText(NO_DEFINITION_TEXT)).toBeInTheDocument()
+
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
     expect(panel).toHaveAttribute('data-expanded', 'false')
   })
 
@@ -1256,7 +1468,12 @@ describe('Workout — coaching and notes', () => {
     expect(await within(panel).findByText(NO_CUES_TEXT)).toBeInTheDocument()
     expect(within(panel).getByText(NO_REGRESSION_TEXT)).toBeInTheDocument()
     expect(within(panel).queryAllByRole('listitem')).toEqual([])
-    expect(within(panel).getByRole('textbox', { name: /Notes — back squat/ })).toBeEnabled()
+    // TASK-045: the note's entry is its opener; the field is in its dialog.
+    expect(within(panel).getByRole('button', { name: 'Add note — back squat' })).toBeEnabled()
+    // A3 TASK-110 (self-check): the base's Round 7 read, kept — the note
+    // dialog's field, labelled by the movement, takes a note.
+    const note = await openNote(user, within(panel), 'back squat')
+    expect(note.getByRole('textbox', { name: 'back squat' })).toBeEnabled()
   })
 
   it('says a movement with no cues and no regression has none', async () => {
@@ -1305,19 +1522,29 @@ describe('Workout — coaching and notes', () => {
 
     await user.click(screen.getByRole('button', { name: PANEL }))
     const panel = screen.getByRole('region', { name: PANEL })
+    // TASK-045: the note is entered in its focused logging dialog. Round 7
+    // titles it "Movement note" and labels its field by the movement (A3
+    // TASK-110, test-update rule: the build read "Notes — back squat").
+    await user.click(within(panel).getByRole('button', { name: 'Add note — back squat' }))
+    const note = screen.getByRole('dialog', { name: 'Movement note' })
     await user.type(
-      within(panel).getByRole('textbox', { name: /Notes — back squat/ }),
+      within(note).getByRole('textbox', { name: 'back squat' }),
       'Left knee felt tight',
     )
-    await user.click(within(panel).getByRole('button', { name: 'Save note — back squat' }))
+    await user.click(within(note).getByRole('button', { name: 'Save note — back squat' }))
 
-    expect(await within(panel).findByText(NOTE_SAVED_TEXT)).toBeInTheDocument()
+    expect(await within(note).findByText(NOTE_SAVED_TEXT)).toBeInTheDocument()
+    expect(within(panel).getByText(NOTE_SAVED_TEXT)).toBeInTheDocument()
     expect(double.savedNotes()).toEqual([{ exerciseId, notes: 'Left knee felt tight' }])
+    // The note dialog's X (the build's click), read closed as the base's helper does.
+    await closeLog(user)
 
     // The card is remounted on the way back; the note it shows is the stored one.
     await user.click(screen.getByRole('button', { name: /^Conditioning/ }))
     await user.click(screen.getByRole('button', { name: /^Primary lift/ }))
-    expect(screen.getByRole('textbox', { name: /Notes — back squat/ })).toHaveValue(
+    await user.click(screen.getByRole('button', { name: PANEL }))
+    await user.click(screen.getByRole('button', { name: 'Edit note — back squat' }))
+    expect(screen.getByRole('textbox', { name: 'back squat' })).toHaveValue(
       'Left knee felt tight',
     )
   })
@@ -1332,11 +1559,20 @@ describe('Workout — coaching and notes', () => {
 
     await user.click(screen.getByRole('button', { name: PANEL }))
     const panel = screen.getByRole('region', { name: PANEL })
-    const field = within(panel).getByRole('textbox', { name: /Notes — back squat/ })
+    // TASK-045: the note is entered in its focused logging dialog. Round 7
+    // titles it "Movement note" and labels its field by the movement (A3
+    // TASK-110, test-update rule: the build read "Notes — back squat").
+    await user.click(within(panel).getByRole('button', { name: 'Add note — back squat' }))
+    const note = screen.getByRole('dialog', { name: 'Movement note' })
+    const field = within(note).getByRole('textbox', { name: 'back squat' })
     await user.type(field, 'Grip slipped')
-    await user.click(within(panel).getByRole('button', { name: 'Save note — back squat' }))
+    await user.click(within(note).getByRole('button', { name: 'Save note — back squat' }))
 
-    expect(await within(panel).findByText(NOTE_FAILED_TEXT)).toBeInTheDocument()
+    expect(await within(note).findByText(NOTE_FAILED_TEXT)).toBeInTheDocument()
+    expect(within(note).queryByText(NOTE_SAVED_TEXT)).toBeNull()
+    // A3 TASK-110 (self-check): the base's Round 7 reads, kept — the panel
+    // holding the note reads the failure, and no success.
+    expect(within(panel).getByText(NOTE_FAILED_TEXT)).toBeInTheDocument()
     expect(within(panel).queryByText(NOTE_SAVED_TEXT)).toBeNull()
     expect(field).toHaveValue('Grip slipped')
   })
@@ -1464,9 +1700,19 @@ describe('Workout — the session’s one rest', () => {
     await logSet('plank', 1)
     await logSet('dead bug', 1)
 
-    await screen.findByRole('form', { name: 'Log set 2 of dead bug' })
+    // TASK-020 (C46): the saved set is confirmed, with no rest to wait for —
+    // since TASK-043 in the standard block's focused logging dialog.
+    await screen.findByRole('dialog', { name: 'Set 1 logged' })
     expect(restBars()).toEqual([])
     expect(screen.queryByText(/Rest: 0|00:00/)).not.toBeInTheDocument()
+    // A3 TASK-110 (self-check): the base's Round 7 reads, kept — with no rest
+    // to run the confirmation then closes itself (A3 TASK-106,
+    // TASK-AC-C53DC0A896ED), and the next Rest opens the next set, starting
+    // no rest either.
+    await waitFor(() => expect(openDialogs()).toEqual([]))
+    logForm('dead bug', 2)
+    expect(screen.getByRole('form', { name: 'Log set 2 of dead bug' })).toBeInTheDocument()
+    expect(restBars()).toEqual([])
   })
 
   it('rests a superset once, after the pair, for the block’s own number', async () => {
@@ -1481,6 +1727,7 @@ describe('Workout — the session’s one rest', () => {
   })
 
   it('keeps a running rest through another Rest and Log, rather than restarting or queueing one', async () => {
+    const user = userEvent.setup()
     await restShell()
 
     await logSet('back squat', 1)
@@ -1489,6 +1736,8 @@ describe('Workout — the session’s one rest', () => {
     expect(restTimer()).toHaveTextContent('00:50')
 
     // REQ-012: Rest with a rest running reopens it; saving never restarts it.
+    // Round 7: the set dialog is modal, so it is closed before the next Rest.
+    await closeLog(user)
     await logRound(1)
 
     expect(restBars()).toHaveLength(1)
@@ -1496,10 +1745,12 @@ describe('Workout — the session’s one rest', () => {
     expect(screen.queryByText('Rest after round 1')).not.toBeInTheDocument()
     expect(restTimer()).toHaveTextContent('00:50')
 
-    // Run out, the next Rest starts the full prescribed rest again.
+    // Run out, the next Rest starts the full prescribed rest again. Round 7:
+    // the logged-round dialog closes with the rest it was showing.
     advance(50)
     returnToForeground()
     expect(restBars()).toEqual([])
+    await waitFor(() => expect(openDialogs()).toEqual([]))
     await logSet('back squat', 2)
     expect(restBars()).toHaveLength(1)
     expect(restTimer()).toHaveTextContent('01:30')
@@ -1521,7 +1772,7 @@ describe('Workout — the session’s one rest', () => {
 
   it('extends and skips the rest from the bar', async () => {
     const user = userEvent.setup()
-    await restShell()
+    const { double } = await restShell()
 
     await logSet('back squat', 1)
     advance(60)
@@ -1531,6 +1782,17 @@ describe('Workout — the session’s one rest', () => {
     await user.click(screen.getByRole('button', { name: 'Skip rest' }))
     expect(restBars()).toEqual([])
     // Skipping ends the rest and records nothing: the set is still the set.
+    // TASK-020 (C46): the rest's end collapses set 1's confirmation and opens
+    // no next form.
+    // TASK-043: the confirmation is the focused logging dialog's.
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Set 1 logged' })).toBeNull())
+    expect(screen.queryByRole('form', { name: /^Log set \d+ of back squat$/ })).toBeNull()
+    expect(screen.getByText('Set 1 · 8 reps')).toBeInTheDocument()
+    // A3 TASK-110 (self-check): the base's Round 7 reads, kept — no dialog is
+    // left open, one set is recorded, and Rest then opens set 2.
+    expect(openDialogs()).toEqual([])
+    expect(double.loggedSets()).toHaveLength(1)
+    logForm('back squat', 2)
     expect(screen.getByRole('form', { name: 'Log set 2 of back squat' })).toBeInTheDocument()
   })
 
@@ -1604,7 +1866,9 @@ describe('Workout — the session’s one rest', () => {
     const [bar] = restBars()
     expect(bar).toHaveAttribute('data-urgent', 'false')
     expect(bar).not.toHaveClass('clr-pulse-micro')
-    expect(bar).toHaveAttribute('data-loop', 'still')
+    // TASK-008: the rest's timer claims the loop only in its final five seconds.
+    expect(bar).not.toHaveAttribute('data-loop')
+    expect(restTimer()).not.toHaveAttribute('data-loop')
     expect(restBody()).not.toHaveClass('clr-chamfer--timer-low')
     expect(screen.queryByText('Final 10 seconds')).not.toBeInTheDocument()
   })
@@ -1618,8 +1882,11 @@ describe('Workout — the session’s one rest', () => {
     const [bar] = restBars()
     expect(restTimer()).toHaveTextContent('00:09')
     expect(bar).toHaveAttribute('data-urgent', 'true')
-    expect(bar).toHaveClass('clr-pulse-micro')
-    expect(bar).toHaveAttribute('data-loop', 'run')
+    // TASK-008 (C23, R133, R135): the colour at ten seconds is the colour alone
+    // — no stepped micro-pulse on the card, no breathe and no edge before five.
+    expect(bar).not.toHaveClass('clr-pulse-micro')
+    expect(restTimer()).not.toHaveAttribute('data-loop')
+    expect(document.querySelector('[data-countdown-edge]')).toBeNull()
     expect(restBody()).toHaveClass('clr-chamfer--timer-low')
     // The milestone is the one thing that speaks; the timers stay labelled
     // and not live.
@@ -1638,7 +1905,21 @@ describe('Workout — the session’s one rest', () => {
     const session = screen.getByRole('timer', { name: 'Session time' })
     expect(session).not.toHaveClass('clr-chamfer--timer-low')
     expect(session.closest('.clr-pulse-micro')).toBeNull()
-    expect(document.querySelectorAll('.clr-pulse-micro')).toHaveLength(1)
+    expect(document.querySelectorAll('.clr-pulse-micro')).toHaveLength(0)
+
+    // The final five, as Round 7's base body of this title read it: urgent, the
+    // rest's own warning running (on its timer), one edge cue, still low, and
+    // the milestone still the one thing that speaks.
+    advance(5)
+    returnToForeground()
+    expect(restTimer()).toHaveTextContent('00:04')
+    expect(bar).toHaveAttribute('data-urgent', 'true')
+    expect(restTimer()).toHaveAttribute('data-loop', 'run')
+    expect(restBody()).toHaveClass('clr-chamfer--timer-low')
+    expect(document.querySelectorAll('[data-countdown-edge]')).toHaveLength(1)
+    expect(within(bar).getByRole('status')).toHaveTextContent('Final 10 seconds')
+    expect(bar.querySelector('.clr-glow')).toBeNull()
+    expect(document.querySelectorAll('.clr-pulse-micro')).toHaveLength(0)
   })
 
   it.each(['skip', 'expiry'] as const)(
@@ -1650,7 +1931,8 @@ describe('Workout — the session’s one rest', () => {
         exercises: { definition: () => new Promise(() => {}) },
       })
       await logSet('back squat', 1)
-      advance(82)
+      // TASK-008 (C23, C61): the warning holds the loop in the rest's final five.
+      advance(85)
       returnToForeground()
 
       await user.click(screen.getByRole('button', { name: COACHING_PANEL }))
@@ -1661,10 +1943,17 @@ describe('Workout — the session’s one rest', () => {
       if (!wait) throw new Error('no coaching wait')
       expect(wait).toHaveAttribute('aria-busy', 'true')
 
-      // The low rest outranks the wait; the wait is stilled, not removed.
-      expect(restBars()[0]).toHaveAttribute('data-loop', 'run')
+      // The urgent rest outranks the wait; the wait is stilled, not removed.
+      // What runs is the one warning: the rest's timer and its one aura.
+      expect(restTimer()).toHaveTextContent('00:05')
+      expect(restTimer()).toHaveAttribute('data-loop', 'run')
       expect(wait).toHaveAttribute('data-loop', 'still')
-      expect(document.querySelectorAll('[data-loop="run"]')).toHaveLength(1)
+      expect([...document.querySelectorAll('[data-loop="run"]')].every((node) =>
+        node === restTimer() || node.matches('[data-countdown-edge]'))).toBe(true)
+      expect(document.querySelectorAll('[data-countdown-edge]')).toHaveLength(1)
+      // Exactly those two, as Round 7's base body of this title read them.
+      const edges = document.querySelectorAll('[data-countdown-edge]')
+      expect(Array.from(document.querySelectorAll('[data-loop="run"]'))).toEqual([restTimer(), edges[0]])
 
       // The visible wait must regain the loop; a closed dialog owns no hidden claim.
       if (ending === 'skip') {
@@ -1679,10 +1968,11 @@ describe('Workout — the session’s one rest', () => {
       expect(wait).toHaveAttribute('data-loop', 'run')
       expect(document.querySelectorAll('[data-loop="run"]')).toHaveLength(1)
       expect(document.querySelectorAll('dialog:not([open]) [data-loop="run"]')).toHaveLength(0)
+      expect(document.querySelector('[data-countdown-edge]')).toBeNull()
     },
   )
 
-  it('coordinates a low AMRAP window with the low session rest across navigation', async () => {
+  it('coordinates an urgent AMRAP window with the urgent session rest across navigation: one warning, one edge', async () => {
     const user = userEvent.setup()
     await shell({
       session: activeSession([
@@ -1700,25 +1990,25 @@ describe('Workout — the session’s one rest', () => {
     returnToForeground()
     await user.click(screen.getByRole('button', { name: /^Primary lift,/ }))
     await logRound(1)
-    advance(52)
+    advance(55)
     returnToForeground()
     await user.click(screen.getByRole('button', { name: /^Conditioning,/ }))
 
-    const lowOwners = Array.from(document.querySelectorAll('[data-urgent="true"]'))
-    expect(lowOwners).toHaveLength(2)
-    expect(lowOwners.map((owner) => owner.getAttribute('data-loop')).sort()).toEqual(['run', 'still'])
-    for (const owner of lowOwners) {
-      expect(
-        owner.matches('.clr-pulse-micro') || owner.querySelector('.clr-pulse-micro') !== null,
-      ).toBe(true)
-      expect(owner.querySelector('[role="timer"]')).toHaveTextContent('00:08')
-    }
-    expect(document.querySelectorAll('[data-loop="run"]')).toHaveLength(1)
+    const urgentTimers = Array.from(document.querySelectorAll('[role="timer"][data-urgent="true"]'))
+    expect(urgentTimers).toHaveLength(2)
+    expect(urgentTimers.map((timer) => timer.getAttribute('data-loop'))).toEqual(['run', 'run'])
+    for (const timer of urgentTimers) expect(timer).toHaveTextContent('00:05')
+    expect(document.querySelectorAll('.clr-pulse-micro')).toHaveLength(0)
+    const edges = document.querySelectorAll('[data-countdown-edge]')
+    expect(edges).toHaveLength(1)
+    expect(edges[0]).toHaveAttribute('data-loop', 'run')
+    expect([...document.querySelectorAll('[data-loop="run"]')].every((node) =>
+      urgentTimers.includes(node) || node === edges[0])).toBe(true)
     expect(document.querySelectorAll('dialog:not([open]) [data-loop="run"]')).toHaveLength(0)
-    expect(restTimer()).toHaveTextContent('00:08')
+    expect(restTimer()).toHaveTextContent('00:05')
   })
 
-  it('coordinates a low Circuit round rest with the low session rest across navigation', async () => {
+  it('coordinates an urgent Circuit round rest with the urgent session rest across navigation: one warning, one edge', async () => {
     const user = userEvent.setup()
     await shell({
       session: activeSession([
@@ -1742,22 +2032,22 @@ describe('Workout — the session’s one rest', () => {
     returnToForeground()
     await user.click(screen.getByRole('button', { name: /^Primary lift,/ }))
     await logRound(1)
-    advance(52)
+    advance(55)
     returnToForeground()
     await user.click(screen.getByRole('button', { name: /^Conditioning,/ }))
 
-    const lowOwners = Array.from(document.querySelectorAll('[data-urgent="true"]'))
-    expect(lowOwners).toHaveLength(2)
-    expect(lowOwners.map((owner) => owner.getAttribute('data-loop')).sort()).toEqual(['run', 'still'])
-    for (const owner of lowOwners) {
-      expect(
-        owner.matches('.clr-pulse-micro') || owner.querySelector('.clr-pulse-micro') !== null,
-      ).toBe(true)
-      expect(owner.querySelector('[role="timer"]')).toHaveTextContent('00:08')
-    }
-    expect(document.querySelectorAll('[data-loop="run"]')).toHaveLength(1)
+    const urgentTimers = Array.from(document.querySelectorAll('[role="timer"][data-urgent="true"]'))
+    expect(urgentTimers).toHaveLength(2)
+    expect(urgentTimers.map((timer) => timer.getAttribute('data-loop'))).toEqual(['run', 'run'])
+    for (const timer of urgentTimers) expect(timer).toHaveTextContent('00:05')
+    expect(document.querySelectorAll('.clr-pulse-micro')).toHaveLength(0)
+    const edges = document.querySelectorAll('[data-countdown-edge]')
+    expect(edges).toHaveLength(1)
+    expect(edges[0]).toHaveAttribute('data-loop', 'run')
+    expect([...document.querySelectorAll('[data-loop="run"]')].every((node) =>
+      urgentTimers.includes(node) || node === edges[0])).toBe(true)
     expect(document.querySelectorAll('dialog:not([open]) [data-loop="run"]')).toHaveLength(0)
-    expect(restTimer()).toHaveTextContent('00:08')
+    expect(restTimer()).toHaveTextContent('00:05')
   })
 
   it('groups coaching inside its own card, with every label inside the group', async () => {
@@ -1787,7 +2077,9 @@ describe('Workout — the session’s one rest', () => {
     expect(restTimer()).toHaveTextContent('00:05')
     expect(within(bar).getByRole('status')).toHaveTextContent('Final 10 seconds')
     expect(restBody()).toHaveClass('clr-chamfer--timer-low')
-    expect(bar).toHaveAttribute('data-loop', 'still')
+    // TASK-008 (C22): the urgent timer and its one aura stay drawn, still at .5.
+    expect(restTimer()).toHaveAttribute('data-loop', 'still')
+    expect(document.querySelector('[data-countdown-edge]')).toHaveAttribute('data-loop', 'still')
     expect(document.querySelectorAll('[data-loop="run"]')).toHaveLength(0)
   })
 
@@ -1856,5 +2148,7 @@ describe('Workout — the session’s one rest', () => {
     expect(double.abandoned()).toEqual([FIXTURE_SESSION_ID])
     expect(restBars()).toEqual([])
     expect(document.querySelectorAll('.clr-pulse-micro')).toHaveLength(0)
+    // TASK-008 (C24): the urgent rest's aura is cleaned up with it.
+    expect(document.querySelector('[data-countdown-edge]')).toBeNull()
   })
 })

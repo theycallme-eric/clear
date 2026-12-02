@@ -7,6 +7,9 @@
  * payload committed is `toAnswers(draft)` and nothing assembled beside it, and
  * that committing, commit-failed and the step view are each a real screen.
  */
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, relative, resolve } from 'node:path'
+
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent, { type UserEvent } from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
@@ -33,6 +36,7 @@ import type { Location, Profile } from '../state/schemas'
 import { locationsQueryKey, profileQueryKey } from '../state/user-queries'
 import { createFakeConstraintsClient } from '../test/constraints-double'
 import { renderApp, signedIn } from '../test/render'
+import { PRODUCT_PRESENTATION } from '../ui/product-presentation'
 import {
   committedFor,
   createFakeUserDataClient,
@@ -610,5 +614,238 @@ describe('U09 checkbox activation', () => {
     expect(committed?.equipment).toContain('barbell')
     expect(committed?.equipment).not.toContain('dumbbells')
     expect(committed?.avoid_patterns).toEqual(['pull'])
+  })
+})
+
+/**
+ * TASK-025 (C52, G17, R24; AC-C52-01, AC-R025-01): Set up CLEAR, the step
+ * label and its progress are pinned together in Screen's one head — the
+ * shared AppHeader and its pinned layer — over one divider, while the step's
+ * card scrolls in the region below. jsdom has no layout; the browser proof of
+ * the geometry, the scroll and focus is `e2e/refinement/task-025.spec.ts`.
+ */
+describe('TASK-025 pinned Setup title, step and progress', () => {
+  function head() {
+    const found = screen.getByRole('main').querySelector<HTMLElement>(
+      ':scope > .clr-scroll-region > .clr-scroll-region__head',
+    )
+    expect(found).not.toBeNull()
+    return found!
+  }
+  const scroller = () => screen.getByRole('region', { name: `${ONBOARDING_TITLE} content` })
+
+  it('AC-C52-01 pins the title, step label and progress in one head above the scrolling equipment', async () => {
+    const { user } = setup()
+    await onStep('location')
+    await user.click(screen.getByRole('radio', { name: 'Home gym' }))
+
+    const title = screen.getByRole('heading', { level: 1, name: ONBOARDING_TITLE })
+    const progress = screen.getByRole('progressbar', { name: 'Step 1 of 5' })
+    expect(head().querySelector(':scope > header')).toContainElement(title)
+    // A3 task 2: Round 7's setup head (category a) pins the progress as
+    // `.clr-setup-progress` in Screen's pinned slot, not in TASK-025's wrapper.
+    expect(head().querySelector(':scope > .clr-setup-progress')).toContainElement(progress)
+    expect(within(head()).getByText('Step 1 of 5')).toBeVisible()
+    expect(progress).toHaveAttribute('aria-valuenow', '1')
+    expect(progress).toHaveAttribute('aria-valuemax', '5')
+    // One divider: the head's own rule; the header hands its rule over.
+    expect(head()).toHaveAttribute('data-rule')
+    // The equipment scrolls in the region beneath; nothing pinned is inside it.
+    const equipment = within(scroller()).getByRole('group', { name: 'Equipment' })
+    expect(within(equipment).getAllByRole('checkbox').length).toBeGreaterThan(10)
+    expect(scroller()).not.toContainElement(title)
+    expect(scroller()).not.toContainElement(progress)
+    expect(scroller()).toContainElement(stepCard())
+  })
+
+  it('AC-C52-01 keeps the pinned step label and progress current as the step controls move through the steps', async () => {
+    const { user } = setup()
+    await onStep('location')
+    await user.click(screen.getByRole('radio', { name: 'Home gym' }))
+    await user.click(next())
+    await onStep('experience')
+    expect(within(head()).getByRole('progressbar', { name: 'Step 2 of 5' })).toHaveAttribute('aria-valuenow', '2')
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await onStep('location')
+    expect(within(head()).getByRole('progressbar', { name: 'Step 1 of 5' })).toBeInTheDocument()
+    expect(screen.getAllByRole('progressbar')).toHaveLength(1)
+    // The draft survives the step change.
+    expect(screen.getByRole('radio', { name: 'Home gym' })).toBeChecked()
+  })
+
+  it('AC-R025-01 reuses Screen’s header and pinned slot: no bespoke sticky overlay, no second divider, no hidden progress', async () => {
+    setup()
+    await onStep('location')
+
+    const main = screen.getByRole('main')
+    // Exactly one region head, holding the header and the pinned layer only.
+    expect(main.querySelectorAll('.clr-scroll-region__head')).toHaveLength(1)
+    expect([...head().children].map((child) => child.tagName.toLowerCase() + (child.className ? `.${child.className}` : '')))
+      .toEqual(['header.clr-setup-header', 'div.clr-setup-progress'])
+    // No second divider: Round 7's setup header gives up its own closing rule,
+    // so the head's one rule closes title and progress together.
+    const presentationCss = readFileSync(resolve(import.meta.dirname, '../ui/workout-experience-presentation.css'), 'utf8')
+    expect(presentationCss).toMatch(/\.clr-setup-header\s*\{\s*border-block-end:\s*0;?\s*\}/)
+    expect(head()).toHaveAttribute('data-rule')
+    // Nothing sticky or hidden in the route's own markup.
+    expect(main.querySelector('[style*="sticky"]')).toBeNull()
+    const progress = screen.getByRole('progressbar', { name: 'Step 1 of 5' })
+    expect(progress.closest('[aria-hidden="true"], [hidden], [inert]')).toBeNull()
+    const source = readFileSync(resolve(import.meta.dirname, 'Onboarding.tsx'), 'utf8')
+    expect(source).not.toMatch(/sticky/)
+    expect(source).toMatch(/pinnedHead=\{presentation \? <div className="clr-setup-progress"><Progress /)
+    // The scroller stays a named, keyboard-reachable region.
+    expect(scroller()).toHaveAttribute('tabindex', '0')
+  })
+
+  it('AC-R025-01 keeps the title pinned in the header while the setup is committing and after a failed commit', async () => {
+    let attempt = 0
+    const { user } = setup({
+      completeOnboarding: async () => {
+        attempt += 1
+        return err(createError(ErrorCode.NETWORK_SERVER_ERROR, { details: { status: 500 } }))
+      },
+    })
+    await answerEverything(user)
+    await user.click(screen.getByRole('button', { name: 'Finish setup' }))
+    await screen.findByRole('button', { name: 'Try again' })
+    expect(attempt).toBe(1)
+    expect(head().querySelector(':scope > header h1')).toHaveTextContent(ONBOARDING_TITLE)
+    expect(within(head()).getByRole('progressbar', { name: 'Step 5 of 5' })).toBeInTheDocument()
+    expect(within(scroller()).getByText(COMMIT_FAILED_TITLE)).toBeInTheDocument()
+  })
+})
+
+/**
+ * A3 TASK-113 (TASK-AC-A76ECE156C75, TASK-AC-7B8DC9E87617; JOURNEY-025): the
+ * real route is wired to Round 7's setup head and keeps every onboarding step.
+ * `equipmentSetupDraft` is the review app's preview — a seeded draft and two
+ * steps — and never the product's: the product presentation carries none, so
+ * `/onboarding` starts from the empty draft and walks all five steps under the
+ * one pinned head, and no production module supplies a draft.
+ */
+describe('A3 TASK-113 Setup on Round 7’s setup head with every onboarding step', () => {
+  const head = () => {
+    const found = screen.getByRole('main').querySelector<HTMLElement>(
+      ':scope > .clr-scroll-region > .clr-scroll-region__head',
+    )
+    expect(found).not.toBeNull()
+    return found!
+  }
+
+  it('TASK-AC-A76ECE156C75 /onboarding under the product presentation pins Round 7’s setup head on every one of the five steps, from the empty draft, never the review app’s two-step preview', async () => {
+    expect(PRODUCT_PRESENTATION).not.toHaveProperty('equipmentSetupDraft')
+    const { user } = setup()
+
+    await onStep('location')
+    // Real data only: nothing is chosen for the athlete before they answer.
+    for (const radio of screen.getAllByRole('radio')) expect(radio).not.toHaveAttribute('aria-checked', 'true')
+    expect(screen.queryByRole('group', { name: 'Equipment' })).not.toBeInTheDocument()
+    expect(next()).toBeDisabled()
+
+    const expectHead = (n: number) => {
+      // Round 7's head: its setup header with the title, then its progress, and the head's one rule.
+      expect([...head().children].map((child) => `${child.tagName.toLowerCase()}.${child.className}`))
+        .toEqual(['header.clr-setup-header', 'div.clr-setup-progress'])
+      expect(head().querySelector(':scope > header h1')).toHaveTextContent(ONBOARDING_TITLE)
+      const progress = within(head()).getByRole('progressbar', { name: `Step ${n} of ${ONBOARDING_STEPS.length}` })
+      expect(progress).toHaveAttribute('aria-valuenow', String(n))
+      expect(progress).toHaveAttribute('aria-valuemax', String(ONBOARDING_STEPS.length))
+      expect(within(head()).getByText(`Step ${n} of ${ONBOARDING_STEPS.length}`)).toBeVisible()
+      expect(head()).toHaveAttribute('data-rule')
+      expect(screen.getAllByRole('progressbar')).toHaveLength(1)
+    }
+
+    expectHead(1)
+    await user.click(screen.getByRole('radio', { name: 'Home gym' }))
+    await user.click(next())
+    await onStep('experience')
+    expectHead(2)
+    await user.click(screen.getByRole('radio', { name: 'Some experience' }))
+    await user.click(next())
+    await onStep('goals')
+    expectHead(3)
+    await user.click(screen.getByRole('radio', { name: 'Strength' }))
+    await user.click(next())
+    await onStep('limitations')
+    expectHead(4)
+    await user.click(next())
+    await onStep('confirm')
+    expectHead(5)
+
+    // The confirmation reads back every answer, not the preview's two rows.
+    expect([...stepCard().querySelectorAll('dt')].map((term) => term.textContent))
+      .toEqual(['Setup', 'Equipment', 'Experience', 'Goal', 'Sections', 'Work around'])
+  })
+
+  it('AC-R025-01 one divider: Round 7’s setup header hands its closing rule to the head under the pinned progress, on the header itself, so no stylesheet order can draw a second rule', async () => {
+    setup()
+    await onStep('location')
+
+    const header = head().querySelector<HTMLElement>(':scope > header.clr-setup-header')!
+    expect(header).not.toBeNull()
+    // shell.css closes every fixed header with its own rule at a specificity
+    // Round 7's `.clr-setup-header { border-block-end: 0 }` does not outrank,
+    // so in a browser that header drew a second rule over the progress. The
+    // shared Screen gives it up on the header when a pinned layer joins it.
+    expect(header.style.borderBottom).toMatch(/^0(px)?$/)
+    expect(head()).toHaveAttribute('data-rule')
+    expect(head().querySelector(':scope > .clr-setup-progress')).toContainElement(
+      screen.getByRole('progressbar', { name: 'Step 1 of 5' }),
+    )
+    // The source names the joined head in the one shared owner, not a bespoke overlay.
+    const owner = readFileSync(resolve(import.meta.dirname, 'Screen.tsx'), 'utf8')
+    expect(owner).toMatch(/style=\{pinnedHead \? JOINED_HEADER_STYLE : undefined\}/)
+    expect(owner).not.toMatch(/sticky/)
+  })
+
+  it('AC-R025-01 keeps the title pinned in Round 7’s setup header while the setup is committing, closed by the header’s own rule, then rejoins the progress after a failed commit', async () => {
+    let finish: (value: Awaited<ReturnType<NonNullable<FakeUserDataOptions['completeOnboarding']>>>) => void = () => undefined
+    const { user } = setup({ completeOnboarding: () => new Promise((settle) => { finish = settle }) })
+    await answerEverything(user)
+    const before = head().querySelector(':scope > header h1')
+    expect(before).toHaveTextContent(ONBOARDING_TITLE)
+    await user.click(screen.getByRole('button', { name: 'Finish setup' }))
+
+    // Committing: the same header pins the title; nothing joins it, so it keeps its own rule.
+    const waiting = await within(screen.getByRole('main')).findByRole('status')
+    expect(waiting).toHaveTextContent(COMMITTING_LABEL)
+    const committingHeader = head().querySelector<HTMLElement>(':scope > header.clr-setup-header')
+    expect(committingHeader?.querySelector('h1')).toHaveTextContent(ONBOARDING_TITLE)
+    expect([...head().children].map((child) => child.tagName.toLowerCase())).toEqual(['header'])
+    expect(committingHeader!.style.borderBottom).toBe('')
+    expect(head()).not.toHaveAttribute('data-rule')
+    expect(screen.getByRole('region', { name: `${ONBOARDING_TITLE} content` })).toContainElement(waiting)
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+
+    finish(err(createError(ErrorCode.NETWORK_SERVER_ERROR, { details: { status: 500 } })))
+    await screen.findByRole('button', { name: 'Try again' })
+    expect(head().querySelector(':scope > header h1')).toHaveTextContent(ONBOARDING_TITLE)
+    expect(within(head()).getByRole('progressbar', { name: 'Step 5 of 5' })).toBeInTheDocument()
+    expect(head()).toHaveAttribute('data-rule')
+  })
+
+  it('TASK-AC-7B8DC9E87617 no production module supplies a setup draft: only Onboarding reads equipmentSetupDraft, only the gallery’s dev runtime gives one, and the app root mounts the product presentation', () => {
+    const root = process.cwd()
+    const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const path = join(dir, entry.name)
+      if (entry.isDirectory()) return walk(path)
+      return /\.(?:ts|tsx)$/.test(entry.name) && !/\.test\.(?:ts|tsx)$/.test(entry.name) ? [path] : []
+    })
+    const production = walk(resolve(root, 'src'))
+      .map((path) => relative(root, path).split('\\').join('/'))
+      .filter((path) => !path.startsWith('src/dev/') && !path.startsWith('src/test/'))
+    const mentions = production.filter((path) => readFileSync(resolve(root, path), 'utf8').includes('equipmentSetupDraft'))
+    // The type, and the one reader.
+    expect(mentions.sort()).toEqual(['src/app/Onboarding.tsx', 'src/ui/workout-experience-presentation.tsx'])
+    // Neither gives it a value: the type declares it optional, Onboarding only reads it.
+    for (const path of mentions) {
+      expect(readFileSync(resolve(root, path), 'utf8'), path).not.toMatch(/equipmentSetupDraft\s*:/)
+    }
+    expect(readFileSync(resolve(root, 'src/ui/product-presentation.ts'), 'utf8')).not.toMatch(/equipmentSetupDraft|setupDraft|onboardingReducer/)
+    expect(readFileSync(resolve(root, 'src/app/AppRuntime.tsx'), 'utf8'))
+      .toMatch(/<WorkoutExperiencePresentationProvider value=\{PRODUCT_PRESENTATION\}>/)
+    // The sample draft is the gallery runtime's own.
+    expect(readFileSync(resolve(root, 'src/dev/gallery-refinement-runtime.tsx'), 'utf8')).toMatch(/equipmentSetupDraft: setupDraft/)
   })
 })

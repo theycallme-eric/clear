@@ -215,12 +215,20 @@ function logRoundButton(round: number): HTMLElement {
   })
 }
 
-/** Every movement's heading, in the order the document lays them out. */
-function movementHeadings(): string[] {
-  return screen
-    .getAllByRole('heading')
-    .map((heading) => heading.textContent ?? '')
+/**
+ * A3 task 1's Round 7 helpers, for the cases it rewrote (kept here): each
+ * movement's heading element, named by its movement alone — Round 7 draws the
+ * equipment inline after the name as the heading's description.
+ */
+function movementHeadingElements(): HTMLElement[] {
+  return within(movementList()).getAllByRole('heading')
 }
+
+function expectNamed(headings: readonly HTMLElement[], names: readonly string[]) {
+  expect(headings).toHaveLength(names.length)
+  headings.forEach((heading, index) => expect(heading).toHaveAccessibleName(names[index]))
+}
+
 
 /**
  * The one movement's part of the round sheet, so two movements' fields never
@@ -235,19 +243,22 @@ function formFor(name: string, setNumber = 1) {
 }
 
 describe('a superset keeps its movements in the order the rows prescribe', () => {
+  // A3 TASK-106: kept as A3 task 1 rewrote it for the Round 7 look (movement
+  // identity, wording and frame); the build's body reads the build's own.
   it('labels them A1 and A2 by order_index, not by the order they arrived in', () => {
     mount()
 
-    expect(movementHeadings()).toEqual(['A1 romanian deadlift', 'A2 back squat'])
+    expectNamed(movementHeadingElements(), ['A1 romanian deadlift', 'A2 back squat'])
   })
 
+  // A3 TASK-106: kept as A3 task 1 rewrote it for the Round 7 look (movement
+  // identity, wording and frame); the build's body reads the build's own.
   it('states the alternation in words, not only with the connector', () => {
     mount()
 
-    // Colour is never the only cue: the rule down the pair's left edge says
-    // "one unit" visually, and this says it in the text.
+    // Consecutive execution remains explicit after removing the inner rail.
     expect(
-      screen.getByText('Alternate A1 → A2 — no rest between movements'),
+      screen.getByText('One round: A1 → A2 — no rest between movements'),
     ).toBeInTheDocument()
   })
 
@@ -365,6 +376,8 @@ describe('every set persists its unit and its exercise and block attribution', (
     })
   })
 
+  // A3 TASK-106: kept as A3 task 1 rewrote it for the Round 7 look (movement
+  // identity, wording and frame); the build's body reads the build's own.
   it('shows each target kind from the structured prescription, never a parsed string', () => {
     mount({
       block: {
@@ -393,7 +406,7 @@ describe('every set persists its unit and its exercise and block attribution', (
       },
     })
 
-    expect(screen.getByText('3 × 8–10 reps')).toBeInTheDocument()
+    expect(screen.getByText('8–10 reps')).toBeInTheDocument()
     expect(screen.getByText('5 rungs · 15-12-9-6-3 reps')).toBeInTheDocument()
   })
 })
@@ -413,6 +426,8 @@ describe('a superset whose movements were swapped out', () => {
     expect(screen.queryByRole('form')).not.toBeInTheDocument()
   })
 
+  // A3 TASK-106: kept as A3 task 1 rewrote it for the Round 7 look (movement
+  // identity, wording and frame); the build's body reads the build's own.
   it('still states the block’s rest and its remaining movement when one survives', () => {
     mount({
       block: {
@@ -431,7 +446,7 @@ describe('a superset whose movements were swapped out', () => {
       },
     })
 
-    expect(movementHeadings()).toEqual(['A1 romanian deadlift'])
+    expectNamed(movementHeadingElements(), ['A1 romanian deadlift'])
     // One movement is not an alternation, so the pairing line is not drawn —
     // but the block's rest is still the block's.
     expect(screen.queryByText(/Alternate/)).not.toBeInTheDocument()
@@ -461,6 +476,8 @@ describe('a superset whose movements were swapped out', () => {
 })
 
 describe('the superset draws with the shared block frame', () => {
+  // A3 TASK-106: kept as A3 task 1 rewrote it for the Round 7 look (movement
+  // identity, wording and frame); the build's body reads the build's own.
   it('is one card, with the pair as rows of one list and never a card inside it', () => {
     mount()
 
@@ -476,34 +493,41 @@ describe('the superset draws with the shared block frame', () => {
       // A superset tracks no live position: neither row is marked current.
       expect(row).not.toHaveAttribute('aria-current')
     }
-    expect(rows.map((row) => within(row).getAllByRole('heading')[0].textContent)).toEqual([
+    expectNamed(rows.map((row) => within(row).getAllByRole('heading')[0]), [
       'A1 romanian deadlift',
       'A2 back squat',
     ])
   })
 
+  // A3 TASK-106: kept as A3 task 1 rewrote it for the Round 7 look (movement
+  // identity, wording and frame); the build's body reads the build's own.
   it('carries the identity row, the pairing and the rest inside the card, and no completion of its own', () => {
     mount()
 
     const inside = within(cards()[0])
     expect(inside.getByText('2 movements')).toBeInTheDocument()
     expect(
-      inside.getByText('Alternate A1 → A2 — no rest between movements'),
+      inside.getByText('One round: A1 → A2 — no rest between movements'),
     ).toBeInTheDocument()
     expect(inside.getByText('Rest 90s after both movements')).toBeInTheDocument()
     // REQ-013: the section's forward action completes the block.
     expect(inside.queryByRole('button', { name: /^Complete/ })).not.toBeInTheDocument()
   })
 
-  it('links the pair with one rule drawn from tokens, not one per row', () => {
+  // TASK-001 (C04, R28, R75): the owner rejected the inner grouping rail this
+  // case used to require. The pair is the shared peer list instead: a
+  // separator only between two peers, and no rail on the list, its container
+  // or its rows.
+  it('draws the pair as the shared peer list, with no inner grouping rail', () => {
     mount()
 
-    const connector = movementList().parentElement as HTMLElement
-    expect(connector.style.borderLeft).toBe(
-      'var(--border-width) solid var(--border-frame-structure)',
-    )
-    expect(connector.style.paddingLeft).toBe('var(--spacing-200)')
-    for (const row of movementRows()) expect(row.style.borderLeft).toBe('')
+    const list = movementList()
+    expect(list).toHaveClass('clr-movement-list')
+    for (const element of [list, list.parentElement as HTMLElement, ...movementRows()]) {
+      expect(element.style.borderLeft).toBe('')
+      expect(element.style.borderInlineStart).toBe('')
+      expect(element.style.paddingLeft).toBe('')
+    }
   })
 
   it('sets each movement’s fields in one compact row of current element frames', () => {
@@ -558,7 +582,8 @@ describe('set progression follows the round, and each movement keeps its own row
 
     // The round moves on. A1 is prefilled from the set just done; A2 missed
     // round one and stays missing there rather than being filled in.
-    await screen.findByRole('form', { name: /^Log round 2 of / })
+    // TASK-020 (C46): round 1 is confirmed first; round 2 is opened deliberately.
+    await screen.findByRole('dialog', { name: 'Round 1 logged' })
     const next = formFor('romanian deadlift', 2)
     expect(rowFor('A1 romanian deadlift').getByText('Set 2/3')).toBeInTheDocument()
     expect(next.getByLabelText('Weight')).toHaveValue(60)
@@ -583,7 +608,8 @@ describe('set progression follows the round, and each movement keeps its own row
         await user.type(form.getByLabelText('Weight'), '60')
       }
       await user.click(logRoundButton(round))
-      await screen.findByRole('form', { name: new RegExp(`^Log round ${round + 1} of `) })
+      // TASK-020 (C46): confirmed; the next round is opened by the block's Rest.
+      await screen.findByRole('dialog', { name: `Round ${round} logged` })
     }
 
     await waitFor(() => expect(workout.loggedSets()).toHaveLength(4))
@@ -643,7 +669,10 @@ describe('saving, refusing and retrying a set', () => {
 
     // The set is on the screen at once, and said to be saving — not saved.
     const a1 = rowFor('A1 romanian deadlift')
-    await screen.findByRole('form', { name: /^Log round 2 of / })
+    // TASK-020 (C46): round 1 is confirmed while in flight; round 2 is opened
+    // deliberately, and its action waits for the set still saving.
+    await screen.findByRole('dialog', { name: 'Round 1 logged' })
+    formFor('back squat', 2)
     const busy = logRoundButton(2)
     await waitFor(() => expect(busy).toBeDisabled())
     expect(busy).toHaveAttribute('aria-busy', 'true')
@@ -706,8 +735,10 @@ describe('saving, refusing and retrying a set', () => {
     expect(workout.loggedSets()).toEqual([])
     expect(attempts).toHaveLength(1)
 
-    // Logging is not blocked by it: the round has moved on and is open.
-    await screen.findByRole('form', { name: /^Log round 2 of / })
+    // Logging is not blocked by it: the round is confirmed as it stands, and
+    // the next deliberate Rest opens round 2 (TASK-020: C46).
+    await screen.findByRole('dialog', { name: 'Round 1 logged' })
+    formFor('back squat', 2)
     expect(logRoundButton(2)).toBeInTheDocument()
 
     // The connection returns, and the next set logged carries the first along.

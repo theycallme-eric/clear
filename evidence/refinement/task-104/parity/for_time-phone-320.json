@@ -1,0 +1,394 @@
+{
+  "schema": "clear-task-104-parity/v1",
+  "task": "TASK-104",
+  "gallery": "bec44545eb982f6dc136a583400f7e314c306d1d",
+  "state": "for_time",
+  "format": "for_time",
+  "width": 320,
+  "route": "/workout",
+  "drive": "Start; 30 s; Pause; 60 s; Finish; 1 s — on the browser clock, held between steps",
+  "captures": {
+    "gallery-ready": {
+      "file": "store:clear-gallery-adoption-v2-20261116/task-104/captures/for_time-phone-320-gallery-ready.png",
+      "sha256": "494f7b1ea4b46e834339c86efeafb8fb1475a733e67a43961efb511cf2c16d4a"
+    },
+    "route-ready": {
+      "file": "store:clear-gallery-adoption-v2-20261116/task-104/captures/for_time-phone-320-route-ready.png",
+      "sha256": "1407073fb2ee89956836709e864dabe6b1a40f6b2b48ddb62df7513ab211ff85"
+    },
+    "gallery-running": {
+      "file": "store:clear-gallery-adoption-v2-20261116/task-104/captures/for_time-phone-320-gallery-running.png",
+      "sha256": "5cc913ef083702738e5af38b1b8af3f5d214e066a87b01502de6c98351fdbc3e"
+    },
+    "route-running": {
+      "file": "store:clear-gallery-adoption-v2-20261116/task-104/captures/for_time-phone-320-route-running.png",
+      "sha256": "5caec55d223cd59a92a69609f52b749b2a9d419e289b91994b1d37f46b1d832f"
+    },
+    "gallery-paused": {
+      "file": "store:clear-gallery-adoption-v2-20261116/task-104/captures/for_time-phone-320-gallery-paused.png",
+      "sha256": "9ab82aa0fe16936071628ebcba2cbd35e82674427904e460dbfb571f541b16e6"
+    },
+    "route-paused": {
+      "file": "store:clear-gallery-adoption-v2-20261116/task-104/captures/for_time-phone-320-route-paused.png",
+      "sha256": "2555838dd0bf428ab3a7657483eaa38963a176e7a1918f083adc6349d3e7f15e"
+    },
+    "gallery-ended": {
+      "file": "store:clear-gallery-adoption-v2-20261116/task-104/captures/for_time-phone-320-gallery-ended.png",
+      "sha256": "28edccf3b0c55363cbd6087700ead139da7f993c8b5a7dfbf3f37c6b8282bf8a"
+    },
+    "route-ended": {
+      "file": "store:clear-gallery-adoption-v2-20261116/task-104/captures/for_time-phone-320-route-ended.png",
+      "sha256": "2e34eb315c42ed444d4c8b869ec912f4e5f1b2d37d9ce953cf7740e9a5890f27"
+    },
+    "gallery-log": {
+      "file": "store:clear-gallery-adoption-v2-20261116/task-104/captures/for_time-phone-320-gallery-log.png",
+      "sha256": "0957c4e926353b228321db7b6738fac3e14ef5231c09f9bf77e121ac429163b6"
+    },
+    "route-log": {
+      "file": "store:clear-gallery-adoption-v2-20261116/task-104/captures/for_time-phone-320-route-log.png",
+      "sha256": "978500d0720508ad919f47e78dfb232ec412c9ce0d59c4d7fb017ba77b47212f"
+    }
+  },
+  "lines": {
+    "gallery": {
+      "ready": [
+        "CONDITIONING",
+        "FOR TIME",
+        "15 MIN CAP",
+        "01 WALL BALLmedicine ball",
+        "40 reps",
+        "9 lb",
+        "02 BURPEEbodyweight",
+        "40 reps",
+        "START FOR TIME",
+        "COACHING AND NOTES",
+        "— FOR TIME: WALL BALL, BURPEE",
+        "WALL BALL",
+        "ADD NOTE — WALL BALL",
+        "BURPEE",
+        "ADD NOTE — BURPEE"
+      ],
+      "running": [
+        "ELAPSED",
+        "0",
+        "0",
+        ":",
+        "3",
+        "0",
+        "Elapsed. 30 seconds",
+        "CONDITIONING",
+        "FOR TIME",
+        "15 MIN CAP",
+        "01 WALL BALLmedicine ball",
+        "40 reps",
+        "9 lb",
+        "02 BURPEEbodyweight",
+        "40 reps",
+        "PAUSE",
+        "FINISH",
+        "COACHING AND NOTES",
+        "— FOR TIME: WALL BALL, BURPEE",
+        "WALL BALL",
+        "ADD NOTE — WALL BALL",
+        "BURPEE",
+        "ADD NOTE — BURPEE"
+      ],
+      "paused": [
+        "PAUSED",
+        "0",
+        "0",
+        ":",
+        "3",
+        "0",
+        "Paused. 30 seconds",
+        "CONDITIONING",
+        "FOR TIME",
+        "15 MIN CAP",
+        "01 WALL BALLmedicine ball",
+        "40 reps",
+        "9 lb",
+        "02 BURPEEbodyweight",
+        "40 reps",
+        "RESUME",
+        "FINISH",
+        "COACHING AND NOTES",
+        "— FOR TIME: WALL BALL, BURPEE",
+        "WALL BALL",
+        "ADD NOTE — WALL BALL",
+        "BURPEE",
+        "ADD NOTE — BURPEE"
+      ],
+      "ended": [
+        "FINISHED",
+        "0",
+        "0",
+        ":",
+        "3",
+        "0",
+        "Finished. 30 seconds",
+        "CONDITIONING",
+        "FOR TIME",
+        "15 MIN CAP",
+        "01 WALL BALLmedicine ball",
+        "40 reps",
+        "9 lb",
+        "02 BURPEEbodyweight",
+        "40 reps",
+        "LOG RESULTS",
+        "COACHING AND NOTES",
+        "— FOR TIME: WALL BALL, BURPEE",
+        "WALL BALL",
+        "ADD NOTE — WALL BALL",
+        "BURPEE",
+        "ADD NOTE — BURPEE"
+      ],
+      "log": [
+        "WORK COMPLETED",
+        "COMPLETE",
+        "INCOMPLETE",
+        "WALL BALL",
+        "WEIGHT USED",
+        "LB",
+        "EFFORT · OPTIONAL",
+        "TOO HARD",
+        "ABOUT RIGHT",
+        "TOO EASY",
+        "NOTES · OPTIONAL",
+        "SAVE LOG"
+      ]
+    },
+    "route": {
+      "ready": [
+        "CONDITIONING",
+        "FOR TIME",
+        "15 MIN CAP",
+        "01 WALL BALLmedicine ball",
+        "40 reps",
+        "9 lb",
+        "02 BURPEEbodyweight",
+        "40 reps",
+        "START FOR TIME",
+        "COACHING AND NOTES",
+        "— FOR TIME: WALL BALL, BURPEE",
+        "WALL BALL",
+        "ADD NOTE — WALL BALL",
+        "BURPEE",
+        "ADD NOTE — BURPEE"
+      ],
+      "running": [
+        "ELAPSED",
+        "0",
+        "0",
+        ":",
+        "3",
+        "0",
+        "Elapsed. 30 seconds",
+        "CONDITIONING",
+        "FOR TIME",
+        "15 MIN CAP",
+        "01 WALL BALLmedicine ball",
+        "40 reps",
+        "9 lb",
+        "02 BURPEEbodyweight",
+        "40 reps",
+        "PAUSE",
+        "FINISH",
+        "COACHING AND NOTES",
+        "— FOR TIME: WALL BALL, BURPEE",
+        "WALL BALL",
+        "ADD NOTE — WALL BALL",
+        "BURPEE",
+        "ADD NOTE — BURPEE"
+      ],
+      "paused": [
+        "PAUSED",
+        "0",
+        "0",
+        ":",
+        "3",
+        "0",
+        "Paused. 30 seconds",
+        "CONDITIONING",
+        "FOR TIME",
+        "15 MIN CAP",
+        "01 WALL BALLmedicine ball",
+        "40 reps",
+        "9 lb",
+        "02 BURPEEbodyweight",
+        "40 reps",
+        "RESUME",
+        "FINISH",
+        "COACHING AND NOTES",
+        "— FOR TIME: WALL BALL, BURPEE",
+        "WALL BALL",
+        "ADD NOTE — WALL BALL",
+        "BURPEE",
+        "ADD NOTE — BURPEE"
+      ],
+      "ended": [
+        "FINISHED",
+        "0",
+        "0",
+        ":",
+        "3",
+        "0",
+        "Finished. 30 seconds",
+        "CONDITIONING",
+        "FOR TIME",
+        "15 MIN CAP",
+        "01 WALL BALLmedicine ball",
+        "40 reps",
+        "9 lb",
+        "02 BURPEEbodyweight",
+        "40 reps",
+        "LOG RESULTS",
+        "COACHING AND NOTES",
+        "— FOR TIME: WALL BALL, BURPEE",
+        "WALL BALL",
+        "ADD NOTE — WALL BALL",
+        "BURPEE",
+        "ADD NOTE — BURPEE"
+      ],
+      "log": [
+        "WORK COMPLETED",
+        "COMPLETE",
+        "INCOMPLETE",
+        "WALL BALL",
+        "WEIGHT USED",
+        "LB",
+        "EFFORT · OPTIONAL",
+        "TOO HARD",
+        "ABOUT RIGHT",
+        "TOO EASY",
+        "NOTES · OPTIONAL",
+        "SAVE LOG"
+      ]
+    }
+  },
+  "readouts": {
+    "gallery": {
+      "ready": null,
+      "running": "00:30",
+      "paused": "00:30",
+      "ended": "00:30",
+      "log": null
+    },
+    "route": {
+      "ready": null,
+      "running": "00:30",
+      "paused": "00:30",
+      "ended": "00:30",
+      "log": null
+    }
+  },
+  "differences": {
+    "ready": [],
+    "running": [],
+    "paused": [],
+    "ended": [],
+    "log": []
+  },
+  "layout": {
+    "method": "element boxes",
+    "tolerancePx": 2,
+    "measured": {
+      "gallery": {
+        "ready": 71,
+        "running": 93,
+        "paused": 93,
+        "ended": 87,
+        "log": 64
+      },
+      "route": {
+        "ready": 71,
+        "running": 93,
+        "paused": 93,
+        "ended": 87,
+        "log": 64
+      }
+    },
+    "parts": {
+      "gallery": {
+        "ready": {
+          "key": "(part)#0",
+          "x": 0,
+          "y": 0,
+          "width": 288,
+          "height": 413
+        },
+        "running": {
+          "key": "(part)#0",
+          "x": 0,
+          "y": 0,
+          "width": 288,
+          "height": 469
+        },
+        "paused": {
+          "key": "(part)#0",
+          "x": 0,
+          "y": 0,
+          "width": 288,
+          "height": 469
+        },
+        "ended": {
+          "key": "(part)#0",
+          "x": 0,
+          "y": 0,
+          "width": 288,
+          "height": 463
+        },
+        "log": {
+          "key": "(part)#0",
+          "x": 0,
+          "y": 0,
+          "width": 264,
+          "height": 450.5
+        }
+      },
+      "route": {
+        "ready": {
+          "key": "(part)#0",
+          "x": 0,
+          "y": 0,
+          "width": 288,
+          "height": 413
+        },
+        "running": {
+          "key": "(part)#0",
+          "x": 0,
+          "y": 0,
+          "width": 288,
+          "height": 469
+        },
+        "paused": {
+          "key": "(part)#0",
+          "x": 0,
+          "y": 0,
+          "width": 288,
+          "height": 469
+        },
+        "ended": {
+          "key": "(part)#0",
+          "x": 0,
+          "y": 0,
+          "width": 288,
+          "height": 463
+        },
+        "log": {
+          "key": "(part)#0",
+          "x": 0,
+          "y": 0,
+          "width": 264,
+          "height": 450.5
+        }
+      }
+    },
+    "differences": {
+      "ready": [],
+      "running": [],
+      "paused": [],
+      "ended": [],
+      "log": []
+    }
+  }
+}

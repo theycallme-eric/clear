@@ -1,4 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import type { Page } from '@playwright/test'
 
 import { namespaceId } from '../../scripts/e2e/namespace.mjs'
@@ -6,6 +8,7 @@ import { expect, test as base } from '../fixtures'
 import { backend } from '../support/backend'
 import { installDeterministicCapture } from './fixtures'
 import { CAPTURE_SKINS, VIEWPORT_OF_PROJECT, isProtectedPath, type CaptureSkin } from './state-inventory'
+import { routeEntrySettled } from '../support/route-entry'
 
 /**
  * REQ-004/006/008/010/011/012/013/029 / TASK-026 — integrated accessibility,
@@ -268,7 +271,9 @@ function layout(page: Page): Promise<Layout> {
     const foot = region?.querySelector<HTMLElement>(':scope > .clr-scroll-region__foot') ?? null
     const layers = [
       ...(foot ? [foot, ...foot.querySelectorAll<HTMLElement>('.clr-footer')] : []),
-      ...document.querySelectorAll<HTMLElement>('.clr-shell__content > header'),
+      // The header is the screen ScrollRegion's pinned head (src/app/Screen.tsx, B05 REQ-003, #576);
+      // the build read '.clr-shell__content > header', which no longer matches anything.
+      ...document.querySelectorAll<HTMLElement>('main.clr-screen > .clr-scroll-region > .clr-scroll-region__head > header'),
     ]
     const opaqueLayers = layers.filter((layer) => {
       const style = getComputedStyle(layer)
@@ -314,8 +319,11 @@ function layout(page: Page): Promise<Layout> {
     }).map(name)
 
     // Visible text that is cut off on its own line, rather than wrapped or ellipsised by design.
+    // Text for assistive technology only (`.a11y-hidden`, src/styles/a11y.css) is drawn in a 1px
+    // clip on purpose and never on screen: Round 7's workout navigator says its section and status
+    // that way (A3 TASK-108, src/ui/workout-chrome.tsx).
     const clippedText = [...document.querySelectorAll<HTMLElement>('h1, main :is(h2,h3,p,label,button,input,textarea)')]
-      .filter(visible).filter((element) => {
+      .filter(visible).filter((element) => !element.closest('.a11y-hidden')).filter((element) => {
         const style = getComputedStyle(element)
         if (style.textOverflow === 'ellipsis' || element.matches('input, textarea')) {
           return element.getBoundingClientRect().right > window.innerWidth + 1
@@ -330,7 +338,11 @@ function layout(page: Page): Promise<Layout> {
       // The public Card's heading slot is a span: a block heading must never sit inside one.
       headingsInSpans: [...document.querySelectorAll('main .clr-card__body span.label :is(h1,h2,h3,h4,h5,h6)')].map(name),
       cardsInCards: document.querySelectorAll('.clr-card .clr-card').length,
-      scrollers: document.querySelectorAll('.clr-scroll-region__scroller').length,
+      // One page scroller. /workout's pinned footer caps its rest entry in a FittedScrollRegion
+      // (src/app/Workout.tsx `clr-workout-footer__entry`, B05 REQ-003): a box that scrolls only past
+      // its allowance, inside the footer, allowed by name. Any other scroller still counts.
+      scrollers: [...document.querySelectorAll('.clr-scroll-region__scroller')].filter((element) =>
+        !element.matches('.clr-scroll-region__foot .clr-workout-footer__entry[data-fitted-scroll] .clr-scroll-region__scroller')).length,
       nestedOwners,
       documentOverflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       documentScrollTop: root.scrollTop,
@@ -431,7 +443,8 @@ async function expectShortReachable(page: Page, where: string) {
       }
     }
     // The content above the footer still reaches its last item in the one owner.
-    const reachedEnd = await page.locator('.clr-scroll-region__scroller').evaluate((element) => {
+    // The page's own scroller: /workout's footer also holds the fitted rest entry's region (B05 REQ-003).
+    const reachedEnd = await page.locator('main.clr-screen > .clr-scroll-region > .clr-scroll-region__scroller').evaluate((element) => {
       element.scrollTop = element.scrollHeight
       return Math.abs(element.scrollHeight - element.clientHeight - element.scrollTop) <= 1
     })
@@ -504,6 +517,7 @@ async function expectFourSkins(page: Page, checkA11y: () => Promise<void>, where
     for (const skin of CAPTURE_SKINS) {
       await useSkin(page, skin)
       await settled(page)
+      await routeEntrySettled(page)
       await checkA11y()
       const cues = await nonColourCues(page)
       expect(cues.failures, `${where} in ${skin}: a selection is carried by colour alone`).toEqual([])
@@ -703,7 +717,8 @@ const ENLARGED_TEXT = `.clr-screen {
 function actionGroupGeometry(page: Page, name: string) {
   return page.getByRole('button', { name, exact: true }).evaluate((button) => {
     const group = button.closest('.clr-action-group')!
-    const body = group.closest('.clr-card__body')!
+    // TASK-045: the rest-day editor's actions sit in the focused logging dialog's body.
+    const body = group.closest('.clr-card__body, .clr-accepted-log__body')!
     const style = getComputedStyle(body)
     const inner = body.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
     const box = group.getBoundingClientRect()
@@ -1052,7 +1067,8 @@ async function feelingRow(page: Page) {
   return page.getByRole('group', { name: 'How do you feel?' }).evaluate((group) => {
     const strip = group.querySelector('[role="radiogroup"]') as HTMLElement
     const radios = Array.from(group.querySelectorAll<HTMLElement>('[role="radio"]'))
-    const card = group.closest('.clr-card') as HTMLElement
+    // TASK-045: the feeling row is in the Workout feedback dialog's frame.
+    const card = group.closest('.clr-card, [data-logging-frame]') as HTMLElement
     const cardBox = card.getBoundingClientRect()
     return {
       boxes: radios.map((radio) => {
@@ -1096,6 +1112,8 @@ backendTest('JOURNEY-020: Summary feeling is one 1–5 row at 390x844, keyboard-
   await visit('/summary')
   await reached(page, '/summary', 'Nice work')
   await settled(page)
+  // TASK-045: the feeling is in the Workout feedback dialog the Debrief card opens.
+  await page.getByRole('button', { name: 'Log workout feedback', exact: true }).click()
 
   // Five options, each named with the scale's existing word for screen readers.
   const group = page.getByRole('group', { name: 'How do you feel?' })
@@ -1143,6 +1161,7 @@ backendTest('JOURNEY-020: Summary feeling is one 1–5 row at 390x844, keyboard-
   // And the debrief opens on it again.
   await visit('/summary')
   await reached(page, '/summary', 'Nice work')
+  await page.getByRole('button', { name: 'Log workout feedback', exact: true }).click()
   await expect(group.getByRole('radio', { name: '4, Ready', exact: true })).toBeChecked()
 
   // No answer is a valid saved state: clear it and save.
@@ -1155,6 +1174,7 @@ backendTest('JOURNEY-020: Summary feeling is one 1–5 row at 390x844, keyboard-
   await expect(moodCard(page)).toContainText('Not recorded', { timeout: 30_000 })
   await visit('/summary')
   await reached(page, '/summary', 'Nice work')
+  await page.getByRole('button', { name: 'Log workout feedback', exact: true }).click()
   await expect(group.getByRole('radio')).toHaveCount(5)
   expect((await feelingRow(page)).checked).toEqual(['false', 'false', 'false', 'false', 'false'])
 })
@@ -1235,6 +1255,20 @@ test.describe('reduced motion', () => {
   })
 })
 
+/**
+ * The CRT Glass field's two decorative Web Animation ids (scanline drift, grain refresh), read
+ * from their one owner, `CRT_FIELD_ANIMATIONS` in src/ui/crt-field/crt-field.tsx, rather than
+ * restated here. That module cannot be imported into a spec: it imports its stylesheet, which
+ * Playwright's loader cannot parse.
+ */
+function crtFieldAnimationIds(): string[] {
+  const source = readFileSync(resolve(process.cwd(), 'src/ui/crt-field/crt-field.tsx'), 'utf8')
+  const literal = /export const CRT_FIELD_ANIMATIONS = Object\.freeze\((\{[^}]*\})\)/.exec(source)?.[1]
+  const ids = literal === undefined ? [] : [...literal.matchAll(/:\s*'([^']+)'/g)].map((match) => match[1])
+  expect(ids, 'CRT_FIELD_ANIMATIONS names the field\'s two loops').toHaveLength(2)
+  return ids
+}
+
 backendTest('motion: one breathing atmosphere, interrupted entries cut, one informative loop', async ({
   page, visit, world,
 }) => {
@@ -1302,11 +1336,16 @@ backendTest('motion: one breathing atmosphere, interrupted entries cut, one info
   await reached(page, '/review', TITLE)
   await startWorkout(page)
   await settled(page)
-  const loops = await page.evaluate(() => document.getAnimations()
+  // The CRT Glass field's two decorative loops (scanline drift and grain refresh) are Web
+  // Animations that ced9357f moved above the interface, out of .clr-atmosphere; they are exempt
+  // by their own ids (CRT_FIELD_ANIMATIONS), so any other second interface loop still fails.
+  const loops = await page.evaluate((decorative) => document.getAnimations()
     .filter((animation) => animation.playState === 'running' &&
       animation.effect?.getComputedTiming().iterations === Infinity &&
-      !(animation.effect as KeyframeEffect | null)?.target?.closest('.clr-atmosphere'))
-    .map((animation) => (animation as CSSAnimation).animationName))
+      !(animation.effect as KeyframeEffect | null)?.target?.closest('.clr-atmosphere') &&
+      !decorative.includes(animation.id))
+    .map((animation) => (animation as CSSAnimation).animationName || animation.id),
+  crtFieldAnimationIds())
   expect(loops.length, `more than one interface loop: ${loops.join(', ')}`).toBeLessThanOrEqual(1)
   // The session clock is a labelled, static readout, not only something that moves.
   await expect(page.getByRole('timer', { name: 'Session time', exact: true })).toHaveText(/\d/)
@@ -1327,7 +1366,9 @@ backendTest('motion: one breathing atmosphere, interrupted entries cut, one info
     await tab.click()
     await expect(tab).toHaveAttribute('aria-current', 'step')
   }
-  // The Ladder's rungs are an OverflowRail: contained sideways, every rung reachable.
+  // Any contained sideways scroller with controls keeps every control reachable.
+  // TASK-013 (AC-R013-02; R77): the Ladder's rungs no longer use one — its
+  // rounds and its result tiles wrap — so on this screen none is expected.
   const rail = await page.evaluate(() => {
     const scroller = [...document.querySelectorAll<HTMLElement>('main *')]
       .find((element) => /(auto|scroll)/.test(getComputedStyle(element).overflowX) && element.querySelector('[role="radio"], button'))
@@ -1500,6 +1541,7 @@ backendTest('dialog: native safety, phosphor and four-step backdrop, one callbac
   // Safe initial DOM focus: showModal lands on the first action, which is the safe one.
   expect(arrival.focused).toBe('Keep going')
   expect(arrival.hit).toBe('dialog')
+  await routeEntrySettled(page)
   await checkA11y()
 
   // Actions: stacked full width with the main action on top on a phone; an equal row, main right, from 560px.

@@ -1,0 +1,262 @@
+{
+  "schema": "clear-task-103-parity/v2",
+  "task": "TASK-103",
+  "gallery": "bec44545eb982f6dc136a583400f7e314c306d1d",
+  "state": "for_time",
+  "width": 320,
+  "route": "/workout",
+  "captures": {
+    "galleryReady": {
+      "file": "store:clear-gallery-adoption-v2-20261116/task-103/captures/for_time-phone-320-gallery-ready.png",
+      "sha256": "494f7b1ea4b46e834339c86efeafb8fb1475a733e67a43961efb511cf2c16d4a"
+    },
+    "galleryLog": {
+      "file": "store:clear-gallery-adoption-v2-20261116/task-103/captures/for_time-phone-320-gallery-log.png",
+      "sha256": "78a2b4e251d861a18fc102efef3c787e56be545e13c6e927a7afa2b3634566ec"
+    },
+    "routeReady": {
+      "file": "store:clear-gallery-adoption-v2-20261116/task-103/captures/for_time-phone-320-route-ready.png",
+      "sha256": "1407073fb2ee89956836709e864dabe6b1a40f6b2b48ddb62df7513ab211ff85"
+    },
+    "routeLog": {
+      "file": "store:clear-gallery-adoption-v2-20261116/task-103/captures/for_time-phone-320-route-log.png",
+      "sha256": "e586adf680c8b2620509c5317a1b4fc87ebba6b6229973b03859ac89a8f9fbb3"
+    }
+  },
+  "lines": {
+    "gallery": {
+      "ready": [
+        "CONDITIONING",
+        "FOR TIME",
+        "15 MIN CAP",
+        "01 WALL BALLmedicine ball",
+        "40 reps",
+        "9 lb",
+        "02 BURPEEbodyweight",
+        "40 reps",
+        "START FOR TIME",
+        "COACHING AND NOTES",
+        "— FOR TIME: WALL BALL, BURPEE",
+        "WALL BALL",
+        "ADD NOTE — WALL BALL",
+        "BURPEE",
+        "ADD NOTE — BURPEE"
+      ],
+      "log": [
+        "WORK COMPLETED",
+        "COMPLETE",
+        "INCOMPLETE",
+        "WALL BALL",
+        "COMPLETED",
+        "REPS",
+        "WEIGHT USED",
+        "LB",
+        "BURPEE",
+        "COMPLETED",
+        "REPS",
+        "EFFORT · OPTIONAL",
+        "TOO HARD",
+        "ABOUT RIGHT",
+        "TOO EASY",
+        "NOTES · OPTIONAL",
+        "SAVE LOG"
+      ],
+      "ended": [
+        "CAP REACHED",
+        "1",
+        "5",
+        ":",
+        "0",
+        "0",
+        "Cap reached. 15 minutes 0 seconds",
+        "CONDITIONING",
+        "FOR TIME",
+        "15 MIN CAP",
+        "01 WALL BALLmedicine ball",
+        "40 reps",
+        "9 lb",
+        "02 BURPEEbodyweight",
+        "40 reps",
+        "LOG RESULTS",
+        "LOG RESULTS",
+        "WORK COMPLETED",
+        "COMPLETE",
+        "INCOMPLETE",
+        "WALL BALL",
+        "COMPLETED",
+        "REPS",
+        "WEIGHT USED",
+        "LB",
+        "BURPEE",
+        "COMPLETED",
+        "REPS",
+        "EFFORT · OPTIONAL",
+        "TOO HARD",
+        "ABOUT RIGHT",
+        "TOO EASY",
+        "NOTES · OPTIONAL",
+        "SAVE LOG",
+        "COACHING AND NOTES",
+        "— FOR TIME: WALL BALL, BURPEE",
+        "WALL BALL",
+        "ADD NOTE — WALL BALL",
+        "BURPEE",
+        "ADD NOTE — BURPEE"
+      ]
+    },
+    "route": {
+      "ready": [
+        "CONDITIONING",
+        "FOR TIME",
+        "15 MIN CAP",
+        "01 WALL BALLmedicine ball",
+        "40 reps",
+        "9 lb",
+        "02 BURPEEbodyweight",
+        "40 reps",
+        "START FOR TIME",
+        "COACHING AND NOTES",
+        "— FOR TIME: WALL BALL, BURPEE",
+        "WALL BALL",
+        "ADD NOTE — WALL BALL",
+        "BURPEE",
+        "ADD NOTE — BURPEE"
+      ],
+      "log": [
+        "WORK COMPLETED",
+        "COMPLETE",
+        "INCOMPLETE",
+        "WALL BALL",
+        "COMPLETED",
+        "REPS",
+        "WEIGHT USED",
+        "LB",
+        "BURPEE",
+        "COMPLETED",
+        "REPS",
+        "EFFORT · OPTIONAL",
+        "TOO HARD",
+        "ABOUT RIGHT",
+        "TOO EASY",
+        "NOTES · OPTIONAL",
+        "SAVE LOG"
+      ],
+      "ended": [
+        "CAP REACHED",
+        "1",
+        "5",
+        ":",
+        "0",
+        "0",
+        "Cap reached. 15 minutes 0 seconds",
+        "CONDITIONING",
+        "FOR TIME",
+        "15 MIN CAP",
+        "01 WALL BALLmedicine ball",
+        "40 reps",
+        "9 lb",
+        "02 BURPEEbodyweight",
+        "40 reps",
+        "LOG RESULTS",
+        "LOG RESULTS",
+        "WORK COMPLETED",
+        "COMPLETE",
+        "INCOMPLETE",
+        "WALL BALL",
+        "COMPLETED",
+        "REPS",
+        "WEIGHT USED",
+        "LB",
+        "BURPEE",
+        "COMPLETED",
+        "REPS",
+        "EFFORT · OPTIONAL",
+        "TOO HARD",
+        "ABOUT RIGHT",
+        "TOO EASY",
+        "NOTES · OPTIONAL",
+        "SAVE LOG",
+        "COACHING AND NOTES",
+        "— FOR TIME: WALL BALL, BURPEE",
+        "WALL BALL",
+        "ADD NOTE — WALL BALL",
+        "BURPEE",
+        "ADD NOTE — BURPEE"
+      ]
+    }
+  },
+  "differences": {
+    "ready": [],
+    "log": [],
+    "ended": []
+  },
+  "layout": {
+    "method": "element boxes",
+    "tolerancePx": 2,
+    "measured": {
+      "gallery": {
+        "ready": 71,
+        "log": 78,
+        "ended": 87
+      },
+      "route": {
+        "ready": 71,
+        "log": 78,
+        "ended": 87
+      }
+    },
+    "parts": {
+      "gallery": {
+        "ready": {
+          "key": "(part)#0",
+          "x": 0,
+          "y": 0,
+          "width": 288,
+          "height": 413
+        },
+        "log": {
+          "key": "(part)#0",
+          "x": 0,
+          "y": 0,
+          "width": 264,
+          "height": 666.5
+        },
+        "ended": {
+          "key": "(part)#0",
+          "x": 0,
+          "y": 0,
+          "width": 288,
+          "height": 463
+        }
+      },
+      "route": {
+        "ready": {
+          "key": "(part)#0",
+          "x": 0,
+          "y": 0,
+          "width": 288,
+          "height": 413
+        },
+        "log": {
+          "key": "(part)#0",
+          "x": 0,
+          "y": 0,
+          "width": 264,
+          "height": 666.5
+        },
+        "ended": {
+          "key": "(part)#0",
+          "x": 0,
+          "y": 0,
+          "width": 288,
+          "height": 463
+        }
+      }
+    },
+    "differences": {
+      "ready": [],
+      "log": [],
+      "ended": []
+    }
+  }
+}

@@ -5,6 +5,7 @@ import { namespaceId } from '../scripts/e2e/namespace.mjs'
 import { expect, test } from './fixtures'
 import { REQUIRED_SCREENS } from './required-routes'
 import { backend } from './support/backend'
+import { routeEntrySettled } from './support/route-entry'
 
 /**
  * REQ-016 / TASK-014 — the browser half of the focused authentication proof.
@@ -127,6 +128,7 @@ test.describe('sign-in and create-account screen (REQ-016)', () => {
     await expect(page.getByRole('heading', { level: 1 }), `${screen}'s heading`).toHaveAccessibleName(heading, {
       timeout: 30_000,
     })
+    await routeEntrySettled(page)
     await checkA11y()
   }
 

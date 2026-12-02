@@ -10,7 +10,7 @@
  * it composes the same shipped timer card and the same timer tokens rather than
  * borrowing a component whose meaning is the opposite. `SectionTimer` (EXE-03)
  * is the one that composes `TimerDisplay`, exactly as the IA says. The frame
- * itself is `TimerFrame` (EXC-03), shared with a movement's own countdown
+ * itself is `TimerFrame`, shared with a movement's own countdown
  * (`movement-countdown.tsx`, REQ-014) so both clocks speak one vocabulary.
  *
  * Containment, from 0.14.3: a timer is its own card — one accent bar, the timer
@@ -34,7 +34,7 @@
  *     which is why Abandon belongs to the header's menu (`WorkoutMenu`,
  *     REQ-019) and Next to the footer.
  */
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { use, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 
 import {
   Check,
@@ -55,6 +55,7 @@ import {
   Button,
   X,
 } from '../design-system/index'
+import { COUNTDOWN_COLOR_SECONDS, restDeadline, type CountdownDeadline } from '../state/countdown-urgency'
 import { REST_EXTENSION_SECONDS, spokenRest, useRestTimer } from '../state/rest'
 import { formatElapsed, spokenElapsed } from '../state/workout-clock'
 import type {
@@ -67,6 +68,8 @@ import type {
 import { ConfirmDialog } from './blocking-dialog'
 import { Card } from './card'
 import { useInsideCard } from './card-context'
+import { useCountdownUrgency } from './countdown-urgency'
+import { LoggingSurfaceContext } from './logging-surface-context'
 import { CollapsibleSection } from './collapsible-section'
 import { useInterfaceLoop, type InterfaceLoop } from './motion'
 import './rest-timer-bar.css'
@@ -99,6 +102,8 @@ export function GlobalTimer({ seconds }: GlobalTimerProps) {
 }
 
 export interface TimerFrameProps {
+  /** Fill the available timer width without a narrow nested readout. */
+  fullWidth?: boolean
   /** The timer's accessible name, said once — "Session time", "Countdown". */
   label: string
   /** The digits, `mm:ss`. Decorative. */
@@ -112,22 +117,38 @@ export interface TimerFrameProps {
   /** The shipped low state: bar, body, emission and digits take timer-low. */
   low?: boolean
   /**
-   * The low state's 80% pulse, as a claim on the view's one loop. Given, the
-   * frame pulses while that claim runs and is still otherwise.
+   * The countdown warning's breathe, as the shared warning loop
+   * (`useCountdownUrgency`). Given — only while its deadline is urgent — the
+   * frame breathes with the one screen-edge aura on the same smooth 1.5 s
+   * cycle and phase while that loop runs, and holds a steady .5 when it is
+   * still (A3 TASK-108; TASK-008: C22, C61). It replaces the shipped
+   * four-second stepped micro-pulse.
    */
   pulse?: InterfaceLoop
 }
 
 /**
- * EXC-03's adapter: the shipped timer frame, as `TimerDisplay` builds it, for
- * the timers `TimerDisplay` cannot be — a count-up clock, or any timer that has
- * to sit inside a card. One vocabulary, so the session clock and a movement's
- * countdown share border, surface, chamfer and accent bar.
+ * The urgent timer's breathe, carried by its `role="timer"` element: the
+ * shared warning class, its marker and the warning's loop.
+ */
+function breathe(pulse: InterfaceLoop | undefined, className?: string) {
+  const classes = [className, pulse === undefined ? undefined : 'clr-countdown-breathe'].filter(Boolean).join(' ')
+  return pulse === undefined
+    ? { className: classes === '' ? undefined : classes }
+    : { className: classes, 'data-urgent': 'true', ...pulse }
+}
+
+/**
+ * The timer frame for the timers `TimerDisplay` cannot be — a count-up clock,
+ * or any timer that has to sit inside a card. One vocabulary, so the session
+ * clock and a movement's countdown share border, surface and accent bar.
  *
- * Outside a card it is the timer card: the emission, the accent bar and the
- * body all take the timer role, and no frame goes around it. Inside a card it
- * is that card's element frame instead — the same role, without a bar of its
- * own, so there is never a second bar or a frame in a frame.
+ * Outside a card it is the app's `Card` in the timer role (no hand-assembled
+ * card markup; EXC-03 stays retired): the emission, the accent bar and the
+ * body come from the public component, and the corner follows the card's own
+ * automatic rule. Inside a card it is that card's element frame instead — the
+ * same role, without a bar of its own, so there is never a second bar or a
+ * frame in a frame.
  */
 export function TimerFrame({
   label,
@@ -137,57 +158,85 @@ export function TimerFrame({
   caption,
   low = false,
   pulse,
+  fullWidth: requestedWidth = false,
 }: TimerFrameProps) {
+  const fullWidth = requestedWidth || use(LoggingSurfaceContext)
   const insideCard = useInsideCard()
   const role = low ? 'clr-chamfer--timer-low' : 'clr-chamfer--timer'
 
-  const readout = (
-    <div
-      role="timer"
-      aria-label={label}
-      className={
-        insideCard
-          ? `clr-chamfer clr-chamfer--md ${role}`
-          : `clr-chamfer clr-chamfer--md clr-card__body ${role}`
-      }
-      style={{
-        display: 'inline-flex',
-        alignItems: 'baseline',
-        justifyContent: 'center',
-        gap: 'var(--spacing-200)',
-        padding: 'var(--spacing-100) var(--spacing-300)',
-      }}
+  const captionNode = caption === undefined ? null : (
+    <span
+      aria-hidden="true"
+      style={{ ...labelStyle, color: low ? 'var(--text-timer-low)' : 'var(--text-timer)' }}
     >
-      {caption === undefined ? null : (
-        <span
-          aria-hidden="true"
-          style={{ ...labelStyle, color: low ? 'var(--text-timer-low)' : 'var(--text-timer)' }}
-        >
-          {caption}
-        </span>
-      )}
-      <TimerDigits text={text} size={size} low={low} />
-      <span className="a11y-hidden">{spoken}</span>
-    </div>
+      {caption}
+    </span>
   )
 
+  if (insideCard) {
+    // Inside a card it is that card's element frame: the timer role, no bar.
+    return (
+      <span
+        className="clr-bleed"
+        style={{ ...(low ? TIMER_LOW_BLEED_STYLE : TIMER_BLEED_STYLE), display: fullWidth ? 'flex' : undefined, width: fullWidth ? '100%' : undefined }}
+      >
+        <div
+          role="timer"
+          aria-label={label}
+          {...breathe(pulse, `clr-chamfer clr-chamfer--md ${role} clr-timer-frame__readout`)}
+          style={{ ...READOUT_STYLE, flex: fullWidth ? '1 1 0' : undefined, minWidth: fullWidth ? 0 : undefined }}
+        >
+          {captionNode}
+          <TimerDigits text={text} size={size} low={low} />
+          <span className="a11y-hidden">{spoken}</span>
+        </div>
+      </span>
+    )
+  }
+
+  // Outside a card it is the timer card itself: the app's Card in the timer
+  // role, so the bar, body and emission come from the public component. The
+  // wrapper only decides width (content-sized, or the whole row); the timer
+  // itself carries the urgent state's breathe.
   return (
-    <span
-      className={pulse === undefined ? 'clr-bleed' : 'clr-bleed clr-pulse-micro'}
-      style={low ? TIMER_LOW_BLEED_STYLE : TIMER_BLEED_STYLE}
-      {...pulse}
-    >
-      {insideCard ? (
-        readout
-      ) : (
-        <span className="clr-card">
-          <span className="clr-card__bar" aria-hidden="true" />
-          {readout}
-        </span>
-      )}
+    <span className="clr-timer-frame" style={fullWidth ? FULL_FRAME_STYLE : INLINE_FRAME_STYLE}>
+      <Card role={low ? 'timer-low' : 'timer'} className="clr-timer-frame__readout" style={CARD_READOUT_STYLE}>
+        <div role="timer" aria-label={label} {...breathe(pulse)} style={TIMER_ROW_STYLE}>
+          {captionNode}
+          <TimerDigits text={text} size={size} low={low} />
+          <span className="a11y-hidden">{spoken}</span>
+        </div>
+      </Card>
     </span>
   )
 }
+
+const READOUT_STYLE: CSSProperties = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: 'var(--spacing-200)',
+  padding: 'var(--spacing-100) var(--spacing-300)',
+  minHeight: 'var(--control-height)',
+}
+
+/** The card body keeps the timer's own padding and height; the row inside is the timer. */
+const CARD_READOUT_STYLE: CSSProperties = {
+  ...READOUT_STYLE,
+  display: 'flex',
+  flexDirection: 'row',
+  paddingBottom: 'var(--spacing-100)',
+}
+
+const TIMER_ROW_STYLE: CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: 'var(--spacing-200)',
+}
+
+const INLINE_FRAME_STYLE: CSSProperties = { display: 'inline-flex', flexDirection: 'column' }
+const FULL_FRAME_STYLE: CSSProperties = { display: 'flex', flexDirection: 'column', width: '100%' }
 
 const TIMER_BLEED_STYLE = { '--bleed': 'var(--border-timer)' } as CSSProperties
 const TIMER_LOW_BLEED_STYLE = { '--bleed': 'var(--border-timer-low)' } as CSSProperties
@@ -214,6 +263,7 @@ function TimerDigits({
         display: 'inline-flex',
         fontFamily: 'var(--font-data)',
         fontSize: size,
+        lineHeight: 1,
         fontWeight: 'var(--font-weight-bold)',
         letterSpacing: 'var(--tracking-data)',
         color: low ? 'var(--text-timer-low)' : 'var(--text-timer)',
@@ -332,6 +382,8 @@ function SectionChip({
   onSelect,
 }: {
   section: SectionProgress
+  /** Compact design-library candidate; actual navigation state is unchanged. */
+  compact?: boolean
   current: boolean
   onSelect?: (index: number) => void
 }) {
@@ -371,6 +423,8 @@ function StatusGlyph({ status }: { status: SectionStatus }) {
 
 export interface SectionHeaderProps {
   section: SectionProgress
+  /** Compact design-library candidate; actual navigation state is unchanged. */
+  compact?: boolean
   /** Position in the session, one-based, for the terse `3 / 6` readout. */
   position: number
   total: number
@@ -405,6 +459,7 @@ export interface SectionHeaderProps {
  */
 export function SectionHeader({
   section,
+  compact = false,
   position,
   total,
   progress,
@@ -420,6 +475,24 @@ export function SectionHeader({
           setJumping(false)
           onSelect(index)
         }
+
+  // A3 TASK-108 (TASK-027: C54; R35, R98; decision 2): the compact bar
+  // repeats none of the active card's identity — no card, no visible title or
+  // status line, no structure badges. The section's name is already each
+  // block's own heading (`MovementGroupHeader`), so no second heading is drawn
+  // here; its position and status are read to assistive technology, visually
+  // hidden, and the trigger keeps its one name, `All sections`, with the
+  // visible `N / M` as decoration of it. Each chip in the jump list states its
+  // section's status in words and a glyph.
+  if (compact && progress !== undefined) return (
+    <div className="clr-workout-section-nav" data-section-navigation="">
+      <p className="a11y-hidden">{`Section ${position} / ${total} · ${STATUS_WORDS[section.status]}`}</p>
+      <CollapsibleSection label={<><span>All sections</span><span className="clr-workout-section-nav__meta" aria-hidden="true" data-section-position="">{position} / {total}</span></>} expanded={jumping} onExpandedChange={setJumping}>
+        <SectionJumpList progress={progress} currentIndex={section.index} onSelect={select} inert={!jumping} />
+      </CollapsibleSection>
+      {children}
+    </div>
+  )
 
   return (
     // `Screen` already establishes level two for its top-level content. This
@@ -446,9 +519,10 @@ export function SectionHeader({
           gap: 'var(--spacing-200)',
         }}
       >
+        {/* A3 TASK-110 (TASK-003: AC-C08-01; decision 6): each block named by its format alone, as its own card's badge names it; the card states the window, cap and rounds. */}
         {section.blocks.map((block) => (
           <li key={block.blockId}>
-            <StructureBadge identity={block.identity} />
+            <StructureBadge identity={block.identity} formatOnly />
           </li>
         ))}
       </ul>
@@ -469,6 +543,7 @@ export function SectionHeader({
 
 export interface StructureBadgeProps {
   identity: StructureIdentity
+  formatOnly?: boolean
 }
 
 /**
@@ -484,8 +559,9 @@ export interface StructureBadgeProps {
  * unused group width (B05-04). The wrapper is sized to its frame instead, in
  * every parent, and capped at the parent so a long label wraps inside it.
  */
-export function StructureBadge({ identity }: StructureBadgeProps) {
-  const detail = [identity.detail, identity.repScheme].filter(Boolean).join(' · ')
+export function StructureBadge({ identity, formatOnly = false }: StructureBadgeProps) {
+  const detail = formatOnly ? '' : [identity.detail, identity.repScheme].filter(Boolean).join(' · ')
+  const label = formatOnly && identity.glyph === 'Ladder' ? 'LADDER' : identity.label
 
   return (
     <span className="clr-bleed" style={STRUCTURE_BLEED_STYLE}>
@@ -500,7 +576,7 @@ export function StructureBadge({ identity }: StructureBadgeProps) {
         }}
       >
         <StructureGlyphIcon glyph={identity.glyph} />
-        {detail === '' ? identity.label : `${identity.label} · ${detail}`}
+        {detail === '' ? label : `${label} · ${detail}`}
       </span>
     </span>
   )
@@ -671,9 +747,6 @@ export function WorkoutMenu({ onAbandon, defaultOpen = false }: WorkoutMenuProps
 // Rest
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** The last stretch of a rest, where the card crosses into the timer's low state. */
-const REST_URGENT_SECONDS = 10
-
 /**
  * The session's one rest, between sets (EXE-05).
  *
@@ -686,35 +759,78 @@ const REST_URGENT_SECONDS = 10
  * carries no entrance: the bar appears in the same tap that logs a set, and
  * the IA is explicit that no list or route motion fires while a set is being
  * logged. The only moving parts are the digits, which tumble when they change,
- * the fill, which steps, and the low state.
+ * the fill, which steps, and the warning.
  *
- * The low state is the shipped one and nothing more. The card changes role, so
- * bar, body and digits step to the low colours over `--dur-alert`, and the
- * whole card takes `.clr-pulse-micro` — the dim to 80% — with no glow of its
- * own. The pulse is an `urgent` claim on the view's one loop: it outranks a
- * loading region waiting beside it, and under reduced motion it is still, with
- * the word, the digits and the colour all unchanged.
+ * Its warning is the shared one (A3 TASK-108; TASK-008: C22, C23, C24, C61;
+ * R126), read from this rest's own deadline (`restDeadline`). From ten seconds
+ * left the card changes role, so bar, body, fill and digits step to the low
+ * colours over `--dur-alert`, and "Final 10 seconds" is said once. In the final
+ * five the rest's readout breathes with the one soft screen-edge aura on the
+ * shared 1.5 s phase, as an `urgent` claim on the view's one loop — it outranks
+ * a loading region waiting beside it — in the footer and in the open log
+ * alike. The card itself takes no stepped micro-pulse. Under reduced motion
+ * the readout and the aura hold a steady .5, with the word, the digits and the
+ * colour unchanged.
  */
 export function RestTimerBar() {
   const { rest, remainingSeconds, extend, skip } = useRestTimer()
-
-  const running = rest !== null && remainingSeconds > 0
-  const urgent = running && remainingSeconds <= REST_URGENT_SECONDS
-  const loop = useInterfaceLoop('urgent', urgent)
-
-  if (!running) return null
-
-  const fraction = rest.totalSeconds > 0 ? remainingSeconds / rest.totalSeconds : 0
-
+  if (rest === null || remainingSeconds <= 0) return null
   return (
-    // The pulse runs on the wrapper so bar and body dim together.
+    <CountdownBar
+      regionLabel="Rest"
+      label={`Rest after ${rest.label}`}
+      remainingSeconds={remainingSeconds}
+      totalSeconds={rest.totalSeconds}
+      deadline={restDeadline(remainingSeconds)}
+      urgent={remainingSeconds <= COUNTDOWN_COLOR_SECONDS}
+      onExtend={() => extend()}
+      onSkip={skip}
+    />
+  )
+}
+
+export interface CountdownBarProps {
+  /** The region's accessible name: `Rest`, or `<label> timer`. */
+  regionLabel?: string
+  /** What the countdown is for, in the card's label face. */
+  label: string
+  remainingSeconds: number
+  totalSeconds: number
+  /**
+   * The clock's own deadline, from its adapter (`state/countdown-urgency.ts`):
+   * the colour at ten, the breathe and the edge at five while it runs. Without
+   * one, the reading and `running` stand in for it.
+   */
+  deadline?: CountdownDeadline
+  /** Says "Final 10 seconds" once, as the clock's spoken milestone. */
+  urgent?: boolean
+  /** Whether the clock is running, when no `deadline` is given. */
+  running?: boolean
+  actions?: ReactNode
+  onExtend?: () => void
+  onSkip?: () => void
+}
+
+/**
+ * Same presentation for real set rest and an independent preparation clock:
+ * one timer-role card holding its glyph-led label, the digits, the once-said
+ * milestone, the stepped fill and one row of actions. It holds no clock and
+ * writes nothing.
+ */
+export function CountdownBar({ regionLabel, label, remainingSeconds, totalSeconds, deadline, urgent = false, running = true, actions, onExtend, onSkip }: CountdownBarProps) {
+  const urgency = useCountdownUrgency(deadline ?? {
+    remaining: remainingSeconds > 0 ? remainingSeconds : null,
+    running: running && remainingSeconds > 0,
+  })
+  const fraction = totalSeconds > 0 ? Math.min(1, Math.max(0, remainingSeconds / totalSeconds)) : 0
+  return (
+    // `data-urgent` is the low stretch (from ten seconds), the fill's colour hook.
     <section
-      aria-label="Rest"
-      className={urgent ? 'clr-rest-bar clr-pulse-micro' : 'clr-rest-bar'}
-      data-urgent={urgent ? 'true' : 'false'}
-      {...loop}
+      aria-label={regionLabel ?? `${label} timer`}
+      className="clr-rest-bar"
+      data-urgent={urgency.low ? 'true' : 'false'}
     >
-      <Card role={urgent ? 'timer-low' : 'timer'}>
+      {urgency.edge}<Card role={urgency.low ? 'timer-low' : 'timer'}>
         <div className="clr-row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
           <p
             style={{
@@ -727,14 +843,20 @@ export function RestTimerBar() {
             <span aria-hidden="true" style={{ display: 'flex' }}>
               <Rest />
             </span>
-            Rest after {rest.label}
+            {label}
           </p>
-          {/* Labelled once and not live: the milestone below is what speaks. */}
-          <div role="timer" aria-label="Time remaining" style={{ display: 'inline-flex' }}>
+          {/* Labelled once and not live: the milestone below is what speaks.
+              In the final five it is what breathes, on the warning's loop. */}
+          <div
+            role="timer"
+            aria-label="Time remaining"
+            style={{ display: 'inline-flex' }}
+            {...breathe(urgency.urgent ? urgency.loop : undefined)}
+          >
             <TimerDigits
               text={formatElapsed(remainingSeconds)}
               size="var(--label-xl-size)"
-              low={urgent}
+              low={urgency.low}
             />
             <span className="a11y-hidden">{spokenRest(remainingSeconds)}</span>
           </div>
@@ -745,7 +867,7 @@ export function RestTimerBar() {
             aria-live="polite"
             style={{ ...labelStyle, color: 'var(--text-timer-low)' }}
           >
-            Final 10 seconds
+            Final {COUNTDOWN_COLOR_SECONDS} seconds
           </p>
         )}
 
@@ -757,12 +879,14 @@ export function RestTimerBar() {
         </div>
 
         <div className="clr-row" style={{ justifyContent: 'space-between' }}>
-          <Button variant="secondary" icon={<Plus />} onClick={() => extend()}>
+          {actions ?? <>
+          <Button variant="secondary" icon={<Plus />} onClick={onExtend}>
             Add {REST_EXTENSION_SECONDS}s
           </Button>
-          <Button variant="quiet" icon={<X />} onClick={skip}>
+          <Button variant="quiet" icon={<X />} onClick={onSkip}>
             Skip rest
           </Button>
+          </>}
         </div>
       </Card>
     </section>

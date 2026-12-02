@@ -5,9 +5,10 @@
  * Mounted through the real route tree on a synthetic session from the workout
  * double: no personal data, no backend. What it holds the screen to:
  *
- *   · compact numbered rows, each with its own accessible logging action and a
- *     concise coaching disclosure; opening logging opens the shared half-sheet,
- *     and none of it is needed to record a round (AC-061);
+ *   · compact numbered rows, each with its own accessible logging action, and
+ *     the circuit's one bottom coaching disclosure with a labelled section per
+ *     movement (TASK-005, AC-C16-01); opening logging opens the shared
+ *     half-sheet, and none of it is needed to record a round (AC-061);
  *   · an initial Start round 1, then Finish round, with the round's elapsed
  *     clock; the shared rest after a finished round, and the next round's clock
  *     starting when that rest ends — on its own, or from the tap that ends it
@@ -15,7 +16,7 @@
  *   · the round history shows each round's elapsed duration and no wall-clock
  *     start or end, while the stored start and end stay whole (AC-063).
  */
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { RouterProvider, createMemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -132,14 +133,16 @@ const roundTimer = (round: number) => screen.getByRole('timer', { name: `Round $
 const restTimer = () => screen.queryByRole('timer', { name: 'Time remaining' })
 
 describe('AC-061 — compact numbered rows, optional sheet-based logging', () => {
-  it('keeps one compact numbered row per movement, each with logging and a coaching disclosure', async () => {
+  it('keeps one compact numbered row per movement, each with logging, and one coaching disclosure for the circuit', async () => {
     await shell()
 
-    expect(rows().map((row) => within(row).getByRole('heading').textContent)).toEqual([
-      '1. kettlebell swing',
-      '2. push up',
-      '3. goblet squat',
-    ])
+    // Round 7 draws the equipment inline after the name as the heading's
+    // description, so each heading is named by its movement alone.
+    const headings = rows().map((row) => within(row).getByRole('heading'))
+    expect(headings).toHaveLength(3)
+    expect(headings[0]).toHaveAccessibleName('1. kettlebell swing')
+    expect(headings[1]).toHaveAccessibleName('2. push up')
+    expect(headings[2]).toHaveAccessibleName('3. goblet squat')
     rows().forEach((row, index) => {
       const name = NAMES[index]!
       const inside = within(row)
@@ -147,14 +150,30 @@ describe('AC-061 — compact numbered rows, optional sheet-based logging', () =>
         'aria-expanded',
         'false',
       )
-      expect(inside.getByRole('button', { name: `Coaching and notes — ${name}` })).toHaveAttribute(
-        'aria-expanded',
-        'false',
-      )
+      // AC-C16-01 (TASK-005, R29): no disclosure repeated in each row.
+      expect(inside.queryByRole('button', { name: /^Coaching and notes/ })).toBeNull()
       // Compact: no entry fields and no set form until logging is asked for.
       expect(inside.queryByRole('spinbutton')).toBeNull()
       expect(inside.queryByRole('form')).toBeNull()
     })
+    // AC-C16-01: one bottom Coaching and notes disclosure, closed until asked
+    // for, with a labelled section for every movement.
+    const coaching = screen.getByRole('button', { name: `Coaching and notes — CIRCUIT: ${NAMES.join(', ')}` })
+    expect(coaching).toHaveAttribute('aria-expanded', 'false')
+    const region = screen.getByRole('region', { name: `Coaching and notes — CIRCUIT: ${NAMES.join(', ')}` })
+    // A3 TASK-109 (round-07 S2; TASK-005, C16): inside the circuit's one
+    // disclosure each movement is its own role="group" named by the movement —
+    // the build's assertion, read by role and accessible name rather than the
+    // build's data-coaching-movement hook (rewritten, same asserted behaviour).
+    expect(NAMES.map((name) => within(region).getByRole('group', { name }))).toHaveLength(3)
+    // Round 7 (A3 task 1): the one disclosure sits outside the movement list.
+    expect(screen.getAllByRole('button', { name: /^Coaching and notes/ })).toHaveLength(1)
+    expect(screen.getByRole('list', { name: 'Movements in this circuit' }).contains(coaching)).toBe(false)
+    // Each movement's labelled section, read by its heading in Round 7's
+    // panel once opened.
+    await userEvent.setup().click(coaching)
+    expect(coaching).toHaveAttribute('aria-expanded', 'true')
+    for (const name of NAMES) expect(within(region).getByRole('heading', { name })).toBeInTheDocument()
   })
 
   it('opens the shared half-sheet in one tap where logging is opened, outside the row', async () => {
@@ -164,12 +183,15 @@ describe('AC-061 — compact numbered rows, optional sheet-based logging', () =>
     await user.click(button('Rest for push up'))
 
     const form = await screen.findByRole('form', { name: 'Log set 1 of push up' })
-    expect(form.closest('.clr-set-sheet')).not.toBeNull()
-    // The sheet is the shell's, in its pinned slot — not drawn inside the row.
+    // TASK-044: the entry is the shared focused logging dialog, a native
+    // modal — not drawn inside the row. Round 7: its LoggingOverlay, drawn in
+    // the shell's set-sheet slot rather than portalled to the document.
+    expect(form.closest('dialog.clr-logging-overlay')).not.toBeNull()
+    expect(form.closest('[data-set-sheet-slot]')).not.toBeNull()
     expect(rows()[1]!.contains(form)).toBe(false)
     expect(screen.getAllByRole('form', { name: /^Log set/ })).toHaveLength(1)
 
-    await user.click(within(form.closest('section')!).getByRole('button', { name: 'Minimize' }))
+    await user.click(within(form.closest('dialog')!).getByRole('button', { name: 'Close log' }))
     expect(screen.queryByRole('form', { name: /^Log set/ })).toBeNull()
     expect(double.loggedSets()).toEqual([])
   })
@@ -197,6 +219,10 @@ describe('AC-061 — compact numbered rows, optional sheet-based logging', () =>
     await user.click(button('Start round 1'))
     for (const round of [1, 2, 3]) {
       await user.click(button(`Finish round ${round}`))
+      // Round 7 (A3 task 1; A3 TASK-107): Finish round confirms the round in
+      // its logging dialog; the card's Start round, or the last round having
+      // no rest after it, closes it again.
+      expect(screen.getByRole('dialog', { name: `Round ${round} recorded` })).toBeInTheDocument()
       if (round < 3) await user.click(button(`Start round ${round + 1}`))
     }
 
@@ -233,6 +259,11 @@ describe('AC-062 — Start, Finish, elapsed round clock, shared rest and the nex
     await user.click(button('Start round 1'))
     advance(40)
     await user.click(button('Finish round 1'))
+
+    // Round 7 (A3 task 1; A3 TASK-107): Finish round confirms the round in a
+    // logging dialog that holds the shared rest, drawn once.
+    const recorded = screen.getByRole('dialog', { name: 'Round 1 recorded' })
+    expect(within(recorded).getByRole('timer', { name: 'Time remaining' })).toHaveTextContent('00:30')
 
     // The shared rest, and no round clock running through it.
     expect(restTimer()).toHaveTextContent('00:30')
@@ -418,7 +449,9 @@ describe('AC-063 — round history shows durations, never wall-clock times', () 
     ])
 
     // A refresh comes back to the same durations, and the stored times are untouched.
-    document.body.innerHTML = ''
+    // (Unmounted rather than wiped, so React removes everything it mounted,
+    // the circuit's recorded-round dialog included.)
+    cleanup()
     mount(double)
     const history = await screen.findByRole('list', { name: 'Round times' })
     expect(within(history).getAllByRole('listitem').map((item) => item.textContent)).toEqual([

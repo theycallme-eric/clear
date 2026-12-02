@@ -95,11 +95,12 @@ describe('the suite runs locally and in CI (ENV-07)', () => {
   it.each([
     'https://preview.example.invalid',
     'https://localhost.example.invalid',
-  ])('excludes only already-local synthetic modules before loading at %s', (baseURL) => {
+  ])('excludes local-only modules and the refinement proofs before loading at %s', (baseURL) => {
     expect(browserTestIgnoreForTarget(baseURL)).toEqual([
       '**/ui-polish-b05-*.spec.ts',
       '**/ui-polish-integrated.spec.ts',
       '**/library-error-role.spec.ts',
+      '**/refinement/**',
     ])
   })
 

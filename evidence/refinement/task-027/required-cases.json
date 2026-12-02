@@ -1,0 +1,80 @@
+{
+  "schema": "clear-refinement-required-cases/v1",
+  "task": "TASK-027",
+  "description": "Compact live navigator preserves section access (REQ-027; C54, G22; R35, R98; AC-C54-01, AC-R027-01; JOURNEY-027). A3 TASK-108 (round 07; decision 2) carries it onto Round 7's compact SectionHeader bar (src/ui/workout-chrome.tsx): All sections with the N / M position over the collapsible, status-bearing jump list, with no section card, visible title, status line or structure badges; the section's name is each block's own MovementGroupHeader heading, so the navigator draws no second heading, and its Section N / M · status reading is visually hidden for assistive technology; the trigger keeps the one name All sections. Previous, Next and a jump move focus to the opened section's first card with a temporary tabindex, falling back to its heading (src/app/Workout.tsx). A jump records, corrects, clears and completes nothing, moves no section status and does not reset the session clock or a logged set. check-01 proves the component, the real route over in-memory doubles and the accepted gallery's navigator specimen (GallerySectionHeader) in jsdom; check-02 proves the route in the browser at 320 and 390 with a contained synthetic started session, touch, keyboard, reduced motion, a failed read and its retry and a reload, and the gallery specimen. Every declared case must execute and pass.",
+  "checks": {
+    "check-01": {
+      "runner": "vitest",
+      "purpose": "delivery",
+      "command": "node scripts/refinement/run-required-check.mjs --task TASK-027 --check check-01 -- npx vitest run src/ui/workout-chrome.test.tsx --passWithNoTests=false",
+      "criteria": [
+        "AC-C54-01",
+        "AC-R027-01"
+      ],
+      "files": [
+        "src/ui/workout-chrome.test.tsx"
+      ],
+      "cases": [
+        {
+          "file": "src/ui/workout-chrome.test.tsx",
+          "name": "TASK-027 compact live navigator preserves section access > AC-C54-01 the compact navigator keeps the position and status and repeats none of the active card’s identity: no section card, title, status line or structure badges on screen",
+          "criterion": "AC-C54-01"
+        },
+        {
+          "file": "src/ui/workout-chrome.test.tsx",
+          "name": "TASK-027 compact live navigator preserves section access > AC-C54-01 the jump list opens by keyboard and touch, jumps and collapses, stays out of the tab order while collapsed, and is read-only while a move is saving",
+          "criterion": "AC-C54-01"
+        },
+        {
+          "file": "src/ui/workout-chrome.test.tsx",
+          "name": "TASK-027 compact live navigator preserves section access > AC-R027-01 on the real /workout route a multi-section session jumps away and back: focus lands on each opened section’s first card, the navigator repeats no card identity, and nothing is recorded or reset — the logged set, every status and the session clock stay as they were",
+          "criterion": "AC-R027-01"
+        },
+        {
+          "file": "src/ui/workout-chrome.test.tsx",
+          "name": "TASK-027 compact live navigator preserves section access > AC-C54-01 the accepted gallery’s compact navigator specimen draws the route’s own SectionHeader, jumping a memory-only position with nothing read or written",
+          "criterion": "AC-C54-01"
+        }
+      ]
+    },
+    "check-02": {
+      "runner": "playwright",
+      "purpose": "delivery",
+      "command": "node scripts/refinement/run-required-check.mjs --task TASK-027 --check check-02 -- npx playwright test e2e/refinement/task-027.spec.ts --project=mobile",
+      "criteria": [
+        "AC-C54-01",
+        "AC-R027-01",
+        "JOURNEY-027"
+      ],
+      "files": [
+        "e2e/refinement/task-027.spec.ts"
+      ],
+      "cases": [
+        {
+          "file": "e2e/refinement/task-027.spec.ts",
+          "project": "mobile",
+          "name": "TASK-027 compact live navigator preserves section access > JOURNEY-027 phone-320: a started multi-section workout — the compact navigator shows position and status without repeating the active card, jumps away and back by touch with focus on each opened section’s first card, and records or resets nothing",
+          "criterion": "JOURNEY-027"
+        },
+        {
+          "file": "e2e/refinement/task-027.spec.ts",
+          "project": "mobile",
+          "name": "TASK-027 compact live navigator preserves section access > JOURNEY-027 phone-390: a started multi-section workout — the compact navigator shows position and status without repeating the active card, jumps away and back by touch with focus on each opened section’s first card, and records or resets nothing",
+          "criterion": "JOURNEY-027"
+        },
+        {
+          "file": "e2e/refinement/task-027.spec.ts",
+          "project": "mobile",
+          "name": "TASK-027 compact live navigator preserves section access > AC-C54-01 keyboard, reduced motion, failed read and reopen phone-390: the jump list opens and jumps from the keyboard with a visible focus on the opened card; a failed read keeps its retry; a reload keeps the section and grabs no focus",
+          "criterion": "AC-C54-01"
+        },
+        {
+          "file": "e2e/refinement/task-027.spec.ts",
+          "project": "mobile",
+          "name": "TASK-027 compact live navigator preserves section access > gallery navigator specimen phone-320: the accepted gallery’s compact navigator specimen draws the route’s own SectionHeader and jumps a memory-only position, with nothing read or written",
+          "criterion": "AC-C54-01"
+        }
+      ]
+    }
+  }
+}

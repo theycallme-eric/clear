@@ -36,6 +36,15 @@ The evidence and runtime directories are exact copies of the supplied package. D
 copy by hand. A later design change arrives as another versioned import with a changelog entry and
 an explicit migration.
 
+**One approved CLEAR-side patch.** Both copies carry one owner-approved change to the supplied
+package (Eric, 2026-11-30): `ScrollRegion` renders its head before its scroller, so reading and Tab
+order reach a screen's header before its content. Nothing moves on screen. The patch is recorded at
+the top of `src/design-system/CHANGELOG.md`, and the two copies stay byte-identical. The version
+label stays 0.14.3 because test selection keys on it. A re-import must include this change; Claude
+Design is to carry it in its next export, and until then it is re-applied to both copies. The final
+audit (`src/test/design-0143-final-audit.test.ts`) keeps the 0.14.3 capture records bound to the
+unpatched package hash and checks the live tree against the patched one.
+
 ### 1.1 What governs
 
 The owner confirmed that the 0.14.3 components are accurate and that parts of the export's README

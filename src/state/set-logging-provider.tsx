@@ -426,14 +426,14 @@ export function SetLoggingProvider({
       weightUnit,
       logSet(exerciseId, performed) {
         const exercise = exercises.find((candidate) => candidate.exerciseId === exerciseId)
-        if (exercise === undefined) return
+        if (exercise === undefined) return false
 
         // `exercise_set_logs_set_number_unique` would refuse this, and a write
         // that is certain to fail is worse than no write: it would put an
         // error in front of a user whose set is already recorded. A set still
         // in the queue counts — it is recorded, just not yet stored.
         if (setsFor(exerciseId).some((set) => set.setNumber === performed.setNumber)) {
-          return
+          return true
         }
 
         if (weightUnit === null) {
@@ -442,7 +442,7 @@ export function SetLoggingProvider({
               details: { field: 'weight_unit', reason: 'profile-unread' },
             }),
           )
-          return
+          return false
         }
 
         // The UI choice is an override, not another measurement. Resolve it
@@ -452,7 +452,7 @@ export function SetLoggingProvider({
           onFailure(createError(ErrorCode.VALIDATION_OUT_OF_RANGE, {
             details: { field: 'weight_unit' },
           }))
-          return
+          return false
         }
 
         const entry: SetLogEntry = {
@@ -470,6 +470,7 @@ export function SetLoggingProvider({
           enqueued(current, queuedSetLog(entry, sessionId, new Date(now()).toISOString())),
         )
         void flush()
+        return true
       },
       loggedSets: setsFor,
       ...(corrections ? { correctSet, clearSet } : {}),
@@ -537,4 +538,49 @@ function storedSets(
       setNumber: row.set_number,
     })),
   )
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// The gallery's stand-in
+// ─────────────────────────────────────────────────────────────────────────────
+
+const PREVIEW_SYNC = { unsyncedCount: 0, sustainedFailure: false, syncing: false } as const
+
+function previewSet(performed: PerformedSet, id: string): LoggedSet {
+  return { id, setNumber: performed.setNumber, reps: performed.reps ?? null, durationSeconds: performed.durationSeconds ?? null,
+    distance: performed.distance ?? null, distanceUnit: performed.distance === undefined ? null : 'm',
+    weight: performed.weight ?? null, weightUnit: performed.weightUnit ?? 'lb', isWarmup: performed.isWarmup ?? false,
+    effort: performed.effort ?? null, status: 'logged' }
+}
+
+/**
+ * The gallery's set logging: sets live in this component's state and nothing is
+ * queued, persisted or sent. It lives here so this file stays the only place
+ * that provides the renderers' seam.
+ */
+export function PreviewSetLogging({ seed = {}, children }: {
+  seed?: Readonly<Record<string, readonly LoggedSet[]>>
+  children: ReactNode
+}) {
+  const [sets, setSets] = useState(() => new Map(Object.entries(seed)))
+  const api = useMemo<SetLoggingApi>(() => {
+    const edit = (exerciseId: string, change: (list: readonly LoggedSet[]) => readonly LoggedSet[]) =>
+      setSets(current => new Map(current).set(exerciseId, change(current.get(exerciseId) ?? [])))
+    return {
+      weightUnit: 'lb',
+      logSet: (exerciseId, performed) => {
+        edit(exerciseId, list =>
+          [...list, previewSet(performed, `${exerciseId}-logged-${list.length + 1}`)].sort((a, b) => a.setNumber - b.setNumber))
+        return true
+      },
+      loggedSets: exerciseId => sets.get(exerciseId) ?? [],
+      correctSet: (exerciseId, setId, next) => edit(exerciseId, list => list.map(set => set.id === setId
+        ? { ...previewSet(next, setId), setNumber: set.setNumber, isWarmup: set.isWarmup } : set)),
+      clearSet: (exerciseId, setId) => edit(exerciseId, list => list.filter(set => set.id !== setId)),
+      isSaving: () => false,
+      sync: PREVIEW_SYNC,
+      retrySync() {},
+    }
+  }, [sets])
+  return <SetLoggingContext value={api}>{children}</SetLoggingContext>
 }

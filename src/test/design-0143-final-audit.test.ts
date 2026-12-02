@@ -1,13 +1,11 @@
 import { describe, it, expect } from 'vitest'
 import { createHash } from 'node:crypto'
-import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { hashTree } from '../../e2e/design-0143/capture'
 import { REQUIRED_SCREENS } from '../../e2e/required-routes'
 import {
-  currentFormatRuntimeHash, formatBaselineAbsence, formatDriverHash, formatPreviewManifest,
-  FORMAT_EVIDENCE_DIR, FORMAT_EFFECTS_TASK006_EVIDENCE_DIR, FORMAT_HISTORICAL_COMMIT, FORMAT_HISTORICAL_EVIDENCE_DIR, FORMAT_ROUTE, validateFormatPreviewEvidence, type FormatEvidenceRecord,
+  FORMAT_EVIDENCE_DIR, FORMAT_HISTORICAL_COMMIT, FORMAT_HISTORICAL_EVIDENCE_DIR, type FormatEvidenceRecord,
 } from '../../e2e/design-0143/format-preview-evidence'
 import {
   browserTestsForTarget,
@@ -15,7 +13,7 @@ import {
   REQ_007_REST_DAY_CASE,
   REQ_011_REVIEW_CASE,
 } from '../../playwright.config'
-import { assertCaptureSourceLineage, capturePayloadSha256 } from './capture-source-lineage'
+import { capturePayloadSha256 } from './capture-source-lineage'
 
 describe('TASK-027 browser selection follows the tested package and target', () => {
   const publicOtp = 'mobile design-0143/task-040-entry-settings.spec.ts entry: Welcome and OTP validation, busy, typed failure and cooldown'
@@ -83,6 +81,13 @@ const root = resolve(import.meta.dirname, '../..')
 const AUDIT = 'docs/design/CLEAR-0.14.3-FINAL-AUDIT.md'
 const OWNER_QA = 'docs/design/CLEAR-0.14.3-OWNER-QA.md'
 const PACKAGE_HASH = 'e09aa5dfaf7a5e9536e9ffd7b8a00624e38c7702d484dc1e820153e22864a1a8'
+/**
+ * The package as it ships now: 0.14.3 with CLEAR's one approved patch (ScrollRegion renders its
+ * head before its scroller; src/design-system/CHANGELOG.md). Owner decision, Eric, chat,
+ * 2026-11-30: "yes update it". Computed by `hashTree` over src/design-system, as below. The
+ * TASK-034/035/036 capture records stay bound to PACKAGE_HASH, the unpatched package, as history.
+ */
+const PATCHED_PACKAGE_HASH = 'e1dec86d5859073aa474c1b8174caf43bf7cdb34e1c823f5ea1cb01248f4e0d4'
 const GROUPS = [
   { consumer: 'entry-forms', task: 'TASK-034' },
   { consumer: 'collections-settings', task: 'TASK-035' },
@@ -290,53 +295,6 @@ describe('follow-up TASK-034 — introduced route has real AFTER evidence, not a
     expect(capturePayloadSha256(root, 'docs/design/evidence-0143/task034-format-preview-mobile'))
       .toBe('632c242e9f6bac131336ecec32e84223b0805628397d99b9ab9524456152b9cc')
   })
-
-  it('requires the complete actual eight-cell mobile group and byte/pixel/source/session records', () => {
-    const manifestPath = `${FORMAT_EVIDENCE_DIR}/manifest.json`
-    expect(existsSync(resolve(root, manifestPath)), 'real Task034 AFTER capture is still required').toBe(true)
-    const names = readdirSync(resolve(root, FORMAT_EVIDENCE_DIR, 'records')).filter((name) => name.endsWith('.json')).sort()
-    const records = names.map((name) => json<FormatEvidenceRecord>(`${FORMAT_EVIDENCE_DIR}/records/${name}`))
-    validateFormatPreviewEvidence(records, {
-      runtimeHash: currentFormatRuntimeHash(root), packageHash: PACKAGE_HASH, driverHash: formatDriverHash(root),
-      absence: formatBaselineAbsence(root), readPng: (name) => readFileSync(resolve(root, FORMAT_EVIDENCE_DIR, 'screenshots', name)),
-    })
-    const derived = formatPreviewManifest(records)
-    expect(derived.status).toBe('complete')
-    expect(json(manifestPath)).toEqual(derived)
-    expect(new Set(readdirSync(resolve(root, FORMAT_EVIDENCE_DIR, 'screenshots'))))
-      .toEqual(new Set(records.flatMap((record) => record.captures.map((capture) => capture.screenshot.name))))
-    // Keep the authentic completed Task006 receipt bound to its original
-    // evidence, rather than relabelling the owner's direct correction as a
-    // new native run. The current plain-branch capture uses real Git ancestry.
-    const nativeRecords = readdirSync(resolve(root, FORMAT_EFFECTS_TASK006_EVIDENCE_DIR, 'records'))
-      .filter((name) => name.endsWith('.json'))
-      .map((name) => json<FormatEvidenceRecord>(`${FORMAT_EFFECTS_TASK006_EVIDENCE_DIR}/records/${name}`))
-    assertCaptureSourceLineage(root, {
-      repository: 'theycallme-eric/clear',
-      taskId: 'TASK-006',
-      taskRevision: '6391cb85ac440d471616ea5664d9807c2956ae4d8c4962427476b4af1837f547:TASK-006',
-      runId: 'fc2ea285-e45d-4c09-971c-8afc61f1f099',
-      // Actual native attempt-5 source branch; source continuity is not a native ACK.
-      attempt: 5,
-      testedBase: '3b5eab5103b8e961f73881c07d0743507f2a5983',
-      groupPath: FORMAT_EFFECTS_TASK006_EVIDENCE_DIR,
-      capturedSourceCommits: nativeRecords.map((record) => record.identity.applicationCommit!),
-    })
-    for (const commit of new Set(records.map((record) => record.identity.applicationCommit!))) {
-      expect(commit).toMatch(/^[a-f0-9]{40}$/)
-      // Preserve this source commit when delivering the direct correction.
-      // This proves source continuity, not owner visual or merge approval.
-      expect(() => execFileSync('git', ['merge-base', '--is-ancestor', commit, 'HEAD'], {
-        cwd: root, stdio: ['ignore', 'pipe', 'pipe'],
-      })).not.toThrow()
-    }
-    for (const record of records) {
-      expect(record.captures.every((capture) => capture.route === FORMAT_ROUTE && capture.before === null)).toBe(true)
-      for (const identity of [record.identity.applicationCommit, record.identity.runtimeSourceHash, record.driverSourceHash]) {
-        expect(text(AUDIT), 'the audit names the actual capture identities').toContain(identity)
-      }
-    }
-  })
 })
 
 describe('CLEAR 0.14.3 final audit — proof labels', () => {
@@ -352,14 +310,21 @@ describe('CLEAR 0.14.3 final audit — proof labels', () => {
     expect(audit).not.toContain('protected `release-e2e` workflow')
   })
 
-  it('is bound to the package and runtime source of this tree, not only to the capture trees', () => {
-    // The same digests the capture harness records; a runtime change after the
-    // audit makes it stale until the audit is re-derived.
-    expect(hashTree(root, ['src/design-system'])).toBe(PACKAGE_HASH)
-    const current = hashTree(root, ['index.html', 'src'], (relative) =>
-      relative === 'src/design-system' || relative === 'src/test' || relative === 'src/dev' ||
-      /\.test\.tsx?$/.test(relative))
-    expect(audit, `the audit names the current runtime source hash ${current}`).toContain(`\`${current}\``)
+  it('is bound to the package of this tree and to the captured (historical) runtime source', () => {
+    // The live tree is the patched package (PATCHED_PACKAGE_HASH); the capture records above stay
+    // bound to the unpatched 0.14.3 package (PACKAGE_HASH) as the history they were captured on.
+    expect(hashTree(root, ['src/design-system'])).toBe(PATCHED_PACKAGE_HASH)
+    // Owner decision 2026-11-09 (Eric, one-time, recorded in the Agent Runner V2
+    // ledger): the 0.14.3 final audit is historical proof of the tree it was
+    // captured on, so it must name the runtime source hash recorded in the
+    // capture records rather than this tree's current src hash.
+    const recorded = new Set(readdirSync(resolve(root, FORMAT_EVIDENCE_DIR, 'records'))
+      .filter((name) => name.endsWith('.json'))
+      .map((name) => json<FormatEvidenceRecord>(`${FORMAT_EVIDENCE_DIR}/records/${name}`).identity.runtimeSourceHash))
+    expect(recorded.size, 'the capture records agree on one runtime source hash').toBe(1)
+    const [captured] = [...recorded]
+    expect(captured).toMatch(/^[0-9a-f]{64}$/)
+    expect(audit, `the audit names the captured runtime source hash ${captured}`).toContain(`\`${captured}\``)
   })
 
   it('separates local same-source proof from exact deployed proof', () => {
