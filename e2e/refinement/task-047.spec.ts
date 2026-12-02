@@ -20,7 +20,6 @@ import { fixtureLocation, onboardedProfile } from '../../src/test/user-data-doub
 import { installDeterministicCapture } from '../design-0143/fixtures'
 import { expect, test as scanned } from '../fixtures'
 import { backend } from '../support/backend'
-import { isTrustedBrowserEligible } from '../design-0143/trusted-browser-lane'
 
 /**
  * TASK-047 (REQ-031; AC-R031-01, AC-R031-02, AC-R031-03; JOURNEY-031, completion
@@ -407,10 +406,6 @@ function must<T>(answer: Answer, operation: string): T {
  * reads or writes a row that is not this user's.
  */
 async function backendWorld(page: Page, testInfo: TestInfo, options: { skin: 'clear' | 'signal'; reducedMotion: boolean }): Promise<{ world: World; cleanup: () => Promise<void> }> {
-  // The public preview job never receives the service-role key (e2e.yml), so the backend lane does not run
-  // there; the suite's existing rule (design-0143/trusted-browser-lane.ts). Everywhere else a missing
-  // credential still fails below.
-  test.skip(!isTrustedBrowserEligible(backend.available, process.env), 'Public preview has no privileged test key; not acceptance evidence.')
   // The explicit precondition. A missing integration credential is a
   // failure, never a skipped proof: the controller's required run must not
   // pass a backend case it could not execute.
