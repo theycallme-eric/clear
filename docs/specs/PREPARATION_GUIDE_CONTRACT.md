@@ -50,6 +50,21 @@ Rules:
 - **Not Overview's Duration.** The Overview fact stays the effective target (REV-01). The guide's
   time is the section's approximate cost and is never compared with the target.
 
+### 2.1 Saved guides (workout v4 TASK-002)
+
+A Warm-up or Cooldown section may carry a saved guide (`preparation_guide`, version 1,
+`docs/specs/V4_ADDITIVE_CONTRACTS.md` §2). When it does, the reading comes from the guide and not
+from blocks — a guide section carries none:
+
+| Field | Owner (module, export) | Reads | Never reads |
+| --- | --- | --- | --- |
+| Movements | `src/state/v4-contracts.ts`, `guideMovements` | `preparation_guide.movements` in saved order, then `preparation_guide.anchor_rehearsal` | `sets`, `target_value`, `target_min`, `target_max`, `target_sequence`, `per_side`, `rest_seconds`, `tempo`, `load_type`, `load_value` |
+| Approximate time | `src/state/schemas.ts`, `preparationGuideSchema` | `preparation_guide.approx_duration_mins`, whole minutes, read `~N minutes` | `estimated_duration_mins`, `computed_duration_mins` |
+
+The title stays `sectionTypeLabel`'s and the names stay `exerciseName`'s. A section with no saved
+guide — every section written before V4 — is read exactly as above. A saved guide of a version this
+build cannot read is an `error` reading, never a guess.
+
 ## 3. Reading states
 
 `preparationGuideReading(source, type)` takes the `QueryState` the consumer already holds — the

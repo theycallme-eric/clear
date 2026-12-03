@@ -44,6 +44,13 @@
  * is a change to GEN-06's model or to this one reading, never a constant in a
  * consumer. The contract is `docs/specs/PREPARATION_GUIDE_CONTRACT.md`.
  *
+ * V4 (TASK-002, REQ-002): a section may instead carry its saved guide
+ * (`preparationGuideSchema`), and then the guide is read from it — the same
+ * title, the saved approximate minutes and the movements it references, the
+ * linked anchor rehearsal last (`guideMovements`). A structured Warm-up with no
+ * saved guide, which is every section written before V4, is read exactly as
+ * above.
+ *
  * A reading is one of four states (CORE-04's vocabulary): `loading` and
  * `error` follow the source the consumer already reads; `missing` says why
  * there is no guide (no workout, no such section, no active movement), never
@@ -58,11 +65,13 @@ import type { QueryState } from './query'
 import type {
   GenerationOutput,
   Prescription,
+  SavedPreparationGuide,
   SessionSnapshot,
   WorkoutBlock,
   WorkoutSection,
 } from './schemas'
 import { prescriptionFor } from './swap'
+import { guideMovements, sectionPreparation } from './v4-contracts'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The guide
@@ -162,13 +171,48 @@ function guideOf(
 }
 
 /**
+ * A saved guide (V4) as the reading: its movements by name in saved order, the
+ * linked anchor rehearsal last, and its own approximate minutes. Nothing per
+ * movement is carried, as for a structured section.
+ */
+function guideFromSaved(
+  type: PreparationSectionType,
+  origin: PreparationOrigin,
+  saved: SavedPreparationGuide,
+): PreparationGuide {
+  const movements = guideMovements(saved).map(
+    (reference, index): PreparationMovement => ({
+      key: `guide-movement-${index}`,
+      exerciseId: reference.exercise_id,
+      name: exerciseName(reference.exercise_id),
+    }),
+  )
+  const approximateMinutes = saved.approx_duration_mins
+
+  return {
+    type,
+    origin,
+    title: sectionTypeLabel(type),
+    movements,
+    movementCount: movements.length,
+    approximateSeconds: approximateMinutes * 60,
+    approximateMinutes,
+    durationText: approximateDurationText(approximateMinutes),
+  }
+}
+
+/**
  * The guide for one composed section (Review), or null for a section that is
  * not a Warm-up or Cooldown. The composed schema requires at least one block
- * and one movement, so a composed preparation section always has a guide.
+ * and one movement, or a saved guide with at least one movement, so a composed
+ * preparation section always has a guide.
  */
 export function composedPreparationGuide(section: WorkoutSection): PreparationGuide | null {
   const type = section.section_type
   if (!isPreparationSection(type)) return null
+  if (section.preparation_guide !== null && section.preparation_guide !== undefined) {
+    return guideFromSaved(type, 'composed', section.preparation_guide)
+  }
 
   const keys = section.blocks.flatMap((block, blockIndex) =>
     block.exercises.map((_, index) => `block-${blockIndex}-movement-${index}`),
@@ -246,6 +290,18 @@ function composedShapeOf(
 export function persistedPreparationGuide(entry: SnapshotSection): Result<PreparationGuide | null> {
   const type = entry.section.section_type
   if (!isPreparationSection(type)) return ok(null)
+
+  // V4: a saved guide is the section's guide; one this build cannot read is an
+  // error rather than a guess, and no guide reads as the structured section.
+  const preparation = sectionPreparation(entry.section)
+  if (preparation.kind === 'unreadable') {
+    return err(
+      createError(ErrorCode.PERSISTENCE_READ_FAILED, {
+        details: { workout_section_id: entry.section.id, reason: 'preparation_guide' },
+      }),
+    )
+  }
+  if (preparation.kind === 'guide') return ok(guideFromSaved(type, 'persisted', preparation.guide))
 
   const shape = composedShapeOf(entry)
   if (isErr(shape)) return shape
@@ -410,6 +466,23 @@ export const PREPARATION_GUIDE_SOURCES: readonly PreparationGuideSource[] = [
     exportName: 'composedPreparationGuide',
     reads: ['movements'],
     neverReads: [],
+  },
+  // V4 (TASK-002): a section carrying a saved guide is read from the guide.
+  {
+    field: 'movements',
+    origin: 'both',
+    module: 'src/state/v4-contracts.ts',
+    exportName: 'guideMovements',
+    reads: ['preparation_guide.movements', 'preparation_guide.anchor_rehearsal'],
+    neverReads: [...PRESCRIPTION_DETAIL],
+  },
+  {
+    field: 'approximateTime',
+    origin: 'both',
+    module: 'src/state/schemas.ts',
+    exportName: 'preparationGuideSchema',
+    reads: ['preparation_guide.approx_duration_mins'],
+    neverReads: ['estimated_duration_mins', 'computed_duration_mins'],
   },
   {
     field: 'approximateTime',

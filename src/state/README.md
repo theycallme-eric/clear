@@ -135,3 +135,13 @@ is `LOAD_GUIDANCE_SOURCES`.
 
 `liveMovementReadings` (`src/ui/refinements/movement-readings.ts`) reads its load through
 `prescribedLoad`. Review keeps `loadText`, so both contexts read the same words.
+
+## V4 additive contracts (workout v4 TASK-002)
+
+`schemas.ts` declares four optional, versioned documents — the saved preparation guide, the
+optional conditioning load range, accepted-recommendation provenance and the request meaning —
+plus the setup commit, the prepared training-context row and payloads, and the client capability
+(`GENERATION_V4_ACCEPT`, `generationAccept`, `shapesUnreadableBy`). `v4-contracts.ts` is how
+anything reads them: absent is the legacy shape, a known version is read, anything else is
+`unreadable` and never guessed. No producer emits them yet. Contract:
+`docs/specs/V4_ADDITIVE_CONTRACTS.md`.

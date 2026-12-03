@@ -205,6 +205,8 @@ export function rowSelector(table, slot, userId) {
       return { workout_exercise_id: `eq.${FIXTURE_IDS.workoutExercise[slot]}` }
     case 'load_anchors':
       return { user_id: `eq.${userId}` }
+    case 'training_contexts':
+      return { user_id: `eq.${userId}` }
     case 'saved_workouts':
       return { user_id: `eq.${userId}` }
     case 'saved_workout_completions':
@@ -319,6 +321,12 @@ export function forgedRow(table, slot, userId) {
       confidence: 'high',
       session_count: 1,
       last_session_date: '2026-01-01',
+    },
+    training_contexts: {
+      user_id: userId,
+      kind: 'session_summary',
+      context_key: 'forged-by-the-other-user',
+      policy_version: 'forged',
     },
     saved_workouts: {
       id: FIXTURE_IDS.forgedSavedWorkout[slot],
