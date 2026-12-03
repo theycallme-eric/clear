@@ -305,7 +305,8 @@ describe('REQ-016 — the six Goal/Focus journeys', () => {
     expect(accepted[0]).toMatchObject({ goal_preset: 'strength', session_focus: 'upper_body' })
     expectNoProfileWrite(journey, 'strength')
 
-    // And Settings still shows the Goal it showed before.
+    // And Settings leaves the stored Goal as it was. V4 (REQ-004, TASK-004)
+    // no longer shows a Goal chooser there; opening it writes nothing.
     await goTo(journey, '/settings')
     // A running Workout correctly holds in-app navigation until it is ended.
     // Honor that existing guard instead of racing its mount after acceptance.
@@ -313,18 +314,23 @@ describe('REQ-016 — the six Goal/Focus journeys', () => {
     expect(journey.router.state.location.pathname).toBe(WORKOUT_ROUTE)
     await user.click(within(abandon).getByRole('button', { name: 'Abandon' }))
     await waitFor(() => expect(journey.router.state.location.pathname).toBe('/settings'))
-    expect(await screen.findByRole('radio', { name: 'Strength' })).toBeChecked()
+    expect(await screen.findByRole('heading', { level: 2, name: 'Limitations' })).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Goal' })).not.toBeInTheDocument()
     expectNoProfileWrite(journey, 'strength')
   })
 
-  it('journey 3: a Goal changed in Settings is the Goal Generate uses, with no Goal question', async () => {
-    const journey = visit({ goal: 'strength', entry: '/settings' })
+  // V4 (REQ-004, TASK-004) removed Settings' Goal chooser, so the Goal can no
+  // longer be changed there. What remains of this journey: Settings shows no
+  // Goal control and writes nothing, and Generate uses the stored Goal.
+  it('journey 3: Settings leaves the stored Goal alone, and it is the Goal Generate uses, with no Goal question', async () => {
+    const journey = visit({ goal: 'conditioning', entry: '/settings' })
     const { user, generation, accepted, userData, store } = journey
 
-    await user.click(await screen.findByRole('radio', { name: 'Conditioning' }))
-    await waitFor(() => expect(userData.preferenceWrites).toHaveLength(1))
-    expect(userData.preferenceWrites[0]?.goal_preset).toBe('conditioning')
-    await waitFor(() => expect(store.profile.goal_preset).toBe('conditioning'))
+    expect(await screen.findByRole('heading', { level: 2, name: 'Limitations' })).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Goal' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: 'Strength' })).not.toBeInTheDocument()
+    expectNoProfileWrite(journey, 'conditioning')
+    expect(store.profile.goal_preset).toBe('conditioning')
 
     await goTo(journey, '/generate')
 
@@ -348,8 +354,8 @@ describe('REQ-016 — the six Goal/Focus journeys', () => {
     await startWorkout(journey, 1)
 
     expect(accepted[0]).toMatchObject({ goal_preset: 'conditioning', session_focus: 'lower_body' })
-    // The one write was Settings'; generating wrote nothing more.
-    expect(userData.preferenceWrites).toHaveLength(1)
+    // Neither Settings nor generating wrote the profile.
+    expect(userData.preferenceWrites).toHaveLength(0)
   })
 
   it('journey 4: a first workout takes a manual Focus with no invented reason, and the next visit is recommended', async () => {

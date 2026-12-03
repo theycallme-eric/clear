@@ -468,7 +468,9 @@ describe('REQ-004 goal-derived sections, previewed', () => {
     expect(barbell).toBeChecked()
   })
 
-  it('leaves Settings’ section toggles editable', async () => {
+  // V4 REQ-004 (TASK-004) removed Settings' section toggles; the sections
+  // onboarding stored stay as they were and Settings writes none of them.
+  it('leaves the stored sections alone in Settings, which no longer shows section toggles', async () => {
     const user = userEvent.setup()
     const userData = createFakeUserDataClient()
     const cache = new QueryClient()
@@ -484,14 +486,17 @@ describe('REQ-004 goal-derived sections, previewed', () => {
       }),
     )
 
-    const sections = await screen.findByRole('group', { name: 'Sections' })
-    const core = within(sections).getByRole('checkbox', { name: 'Core' })
-    expect(core).toBeEnabled()
-    await user.click(core)
+    const squatting = await screen.findByRole('checkbox', { name: 'Squatting' })
+    expect(screen.queryByRole('group', { name: 'Sections' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: 'Core' })).not.toBeInTheDocument()
+    await user.click(squatting)
 
-    await waitFor(() => {
-      expect(userData.preferenceWrites[0]?.enabled_sections).toContain('core')
-    })
+    expect(await screen.findByText('Saved')).toBeInTheDocument()
+    expect(userData.preferenceWrites).toEqual([])
+    const state = cache.getState<Profile>(profileQueryKey(FIXTURE_USER_ID))
+    expect(state.status === 'ready' && state.data.enabled_sections).toEqual(
+      onboardedProfile().enabled_sections,
+    )
   })
 })
 

@@ -1005,7 +1005,8 @@ test.describe('REQ-001 phone shell — signed-in screens', () => {
           await expect(page.getByText('REQ-001 shell fixture 1', { exact: true }).first()).toBeVisible()
         } else {
           await expect(page.getByRole('heading', {
-            name: ready === 'settings' ? 'Training' : 'REQ-001 shell gym', exact: true,
+            // V4 TASK-004: Settings' first card is Limitations.
+            name: ready === 'settings' ? 'Limitations' : 'REQ-001 shell gym', exact: true,
           })).toBeVisible()
         }
         const measured = await ruleMismatches(page, where)

@@ -1604,10 +1604,12 @@ backendTest('toast: assertive failure overlays without obstruction, dismisses by
 }) => {
   test.setTimeout(180_000)
   void world
-  await page.route('**/rest/v1/profiles*', async (route) => {
+  // V4 TASK-004: Settings no longer shows Experience; the controlled failure
+  // is a limitation save, through the same inline save and toast.
+  await page.route('**/rest/v1/user_constraints*', async (route) => {
     const request = route.request()
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS })
-    if (request.method() !== 'PATCH') return route.fallback()
+    if (request.method() !== 'POST') return route.fallback()
     return route.fulfill({ status: 503, headers: CORS,
       json: { code: 'PGRST000', message: 'Controlled TASK-026 save failure.' } })
   })
@@ -1618,13 +1620,13 @@ backendTest('toast: assertive failure overlays without obstruction, dismisses by
   // With no toast the host renders nothing at all: no permanent obstruction.
   await expect(page.locator('[data-clear-toast-host]')).toHaveCount(0)
 
-  const choice = page.getByRole('radio', { name: /^Confident/ })
+  const choice = page.getByRole('checkbox', { name: 'Hard conditioning', exact: true })
   await choice.click()
   const toast = page.getByRole('alert').filter({ has: page.getByRole('button', { name: 'Dismiss', exact: true }) })
   await expect(toast).toBeVisible()
   await expect(toast).toHaveAttribute('aria-live', 'assertive')
   // Recovery context: the rollback is real and said in words, with a glyph beside it.
-  await expect(page.getByRole('radio', { name: /^Some experience/ })).toHaveAttribute('aria-checked', 'true')
+  await expect(choice).not.toBeChecked()
   await expect(toast.locator('svg[aria-hidden="true"]').first()).toBeAttached()
   expect(await toast.innerText()).not.toBe('')
 
@@ -1654,12 +1656,12 @@ backendTest('toast: assertive failure overlays without obstruction, dismisses by
     document.querySelector('main')?.contains(document.activeElement) === true)).toBe(true)
 
   // A positive outcome waits for a gap in speech: the real save says so politely, in place.
-  await page.unroute('**/rest/v1/profiles*')
+  await page.unroute('**/rest/v1/user_constraints*')
   await choice.click()
-  const training = page.getByRole('region', { name: 'Training', exact: true })
-  const saved = training.getByRole('status')
+  const limitations = page.getByRole('region', { name: 'Limitations', exact: true })
+  const saved = limitations.getByRole('status')
   await expect(saved).toHaveText('Saved')
   expect(await saved.getAttribute('aria-live')).not.toBe('assertive')
   await expect(page.getByRole('alert')).toHaveCount(0)
-  await expect(choice).toHaveAttribute('aria-checked', 'true')
+  await expect(choice).toBeChecked()
 })

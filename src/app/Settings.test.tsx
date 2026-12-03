@@ -1,11 +1,14 @@
 /**
- * SET-01's acceptance, on the real route tree.
+ * SET-01's acceptance, on the real route tree, as Workout V4 narrows it.
  *
- * The four criteria, in order: every preference persists and is what the next
- * generation reads; section toggles respect the goal's constraints; sign out
- * empties the cache and lands on Welcome; and every choice onboarding collected
- * — except the locations and equipment SET-02 owns — is editable here without
- * the wizard being re-entered.
+ * V4 REQ-004 / UI-D02 (TASK-004): the Goal chooser, the section toggles and
+ * the Experience selector no longer act on generation, so Settings no longer
+ * shows them. What is still asserted: the screen shows only the controls that
+ * act (limitations, appearance, places, formats, sign out); opening and
+ * editing it never writes the stored goal, sections or experience; a
+ * limitation edit persists and survives a reload; focus order and names hold;
+ * a failed save keeps the edit with the existing error; sign out empties the
+ * cache and lands on Welcome; and the wizard is never re-entered.
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -123,28 +126,49 @@ function patternConstraint(overrides: Partial<UserConstraint> = {}): UserConstra
   }
 }
 
-describe('the hub answers every question onboarding asked', () => {
-  it('offers the goal, experience, section and pattern vocabularies, not a second list', async () => {
+/**
+ * V4 (AC-V4-004-01): none of the three hidden training controls is on the
+ * screen — no group, no radio and no checkbox carrying their vocabulary, and
+ * no sentence pointing at them.
+ */
+function expectNoTrainingControls() {
+  for (const name of ['Goal', 'Experience', 'Sections']) {
+    expect(screen.queryByRole('group', { name })).toBeNull()
+  }
+  expect(screen.queryByRole('heading', { name: 'Training' })).toBeNull()
+  for (const goal of GOALS) {
+    expect(screen.queryByRole('radio', { name: goal.label })).toBeNull()
+  }
+  for (const level of EXPERIENCE_LEVELS) {
+    expect(screen.queryByRole('radio', { name: level.label })).toBeNull()
+  }
+  for (const section of SECTIONS) {
+    expect(screen.queryByRole('checkbox', { name: section.label })).toBeNull()
+  }
+  for (const sentence of [
+    LEGACY_GOAL_REASON,
+    MISSING_GOAL_REASON,
+    LOCKED_SECTIONS_REASON,
+    LAST_SECTION_REASON,
+  ]) {
+    expect(screen.queryByText(sentence)).toBeNull()
+  }
+}
+
+describe('the hub keeps only the controls that still act (V4 UI-D02)', () => {
+  it('offers the limitation vocabulary and no Goal, Experience or section control', async () => {
     renderSettings()
 
     expect(await screen.findByRole('heading', { name: 'Settings' })).toBeVisible()
 
-    for (const goal of GOALS) {
-      expect(screen.getByRole('radio', { name: goal.label })).toBeVisible()
-    }
-    for (const level of EXPERIENCE_LEVELS) {
-      expect(screen.getByRole('radio', { name: level.label })).toBeVisible()
-    }
-    for (const section of SECTIONS) {
-      expect(screen.getByRole('checkbox', { name: section.label })).toBeVisible()
-    }
     for (const pattern of MOVEMENT_PATTERNS) {
       expect(screen.getByRole('checkbox', { name: pattern.label })).toBeVisible()
     }
     expect(screen.getByLabelText(/note/i)).toBeVisible()
+    expectNoTrainingControls()
   })
 
-  it('shows what is stored rather than an empty form', async () => {
+  it('shows the stored limitations, and keeps stored training preferences off the screen', async () => {
     renderSettings({
       profile: onboardedProfile({
         goal_preset: 'strength',
@@ -154,12 +178,10 @@ describe('the hub answers every question onboarding asked', () => {
       constraints: [patternConstraint({ note: 'Left shoulder' })],
     })
 
-    expect(await screen.findByRole('radio', { name: 'Strength' })).toBeChecked()
-    expect(screen.getByRole('radio', { name: 'Confident' })).toBeChecked()
-    expect(screen.getByRole('checkbox', { name: 'Warm-up' })).toBeChecked()
-    expect(screen.getByRole('checkbox', { name: 'Accessory' })).not.toBeChecked()
-    expect(screen.getByRole('checkbox', { name: 'Pressing' })).toBeChecked()
+    expect(await screen.findByRole('checkbox', { name: 'Pressing' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Squatting' })).not.toBeChecked()
     expect(screen.getByLabelText(/note/i)).toHaveValue('Left shoulder')
+    expectNoTrainingControls()
   })
 
   it('says where locations and equipment are edited instead of pretending to', async () => {
@@ -185,7 +207,6 @@ async function sectionCard(name: string) {
 
 describe('each section is one card with its heading inside', () => {
   const SECTION_HEADINGS = [
-    'Training',
     'Limitations',
     'Appearance',
     'Places and equipment',
@@ -193,7 +214,7 @@ describe('each section is one card with its heading inside', () => {
     'Session',
   ]
 
-  it('is six headed cards, with only the title on the atmosphere', async () => {
+  it('is five headed cards, with only the title on the atmosphere', async () => {
     renderSettings()
 
     const cards: HTMLElement[] = []
@@ -215,20 +236,10 @@ describe('each section is one card with its heading inside', () => {
     expect(main.querySelector('.clr-footer')).toBeNull()
   })
 
-  it('keeps each group, its refusal and its save line in the card that owns it', async () => {
-    const user = userEvent.setup()
+  it('keeps each group and its save line in the card that owns it', async () => {
     renderSettings({
       profile: onboardedProfile({ goal_preset: 'strength', enabled_sections: ['core'] }),
     })
-
-    const training = within(await sectionCard('Training'))
-    expect(training.getByRole('group', { name: 'Goal' })).toBeVisible()
-    expect(training.getByRole('group', { name: 'Experience' })).toBeVisible()
-    expect(training.getByRole('group', { name: 'Sections' })).toBeVisible()
-    expect(training.getByRole('status')).toBeInTheDocument()
-
-    await user.click(training.getByRole('checkbox', { name: 'Core' }))
-    expect(training.getByRole('alert')).toHaveTextContent(LAST_SECTION_REASON)
 
     const limitations = within(await sectionCard('Limitations'))
     expect(limitations.getByRole('group', { name: 'Work around' })).toBeVisible()
@@ -242,21 +253,22 @@ describe('each section is one card with its heading inside', () => {
     expect(
       within(appearance.getByRole('group', { name: 'Skin' })).getAllByRole('radio'),
     ).toHaveLength(SKINS.length)
+    expectNoTrainingControls()
   })
 
   it('says a save happened in the card that made it, and nowhere else', async () => {
     const user = userEvent.setup()
     renderSettings()
 
-    const training = within(await sectionCard('Training'))
-    await user.click(training.getByRole('radio', { name: 'Confident' }))
+    const card = await sectionCard('Limitations')
+    await user.click(within(card).getByRole('checkbox', { name: /Squatting/ }))
 
     await waitFor(() => {
-      expect(training.getByRole('status')).toHaveTextContent('Saved')
+      expect(within(card).getByRole('status')).toHaveTextContent('Saved')
     })
-    expect(within(await sectionCard('Limitations')).getByRole('status')).not.toHaveTextContent(
-      'Saved',
-    )
+    for (const status of screen.getAllByRole('status')) {
+      if (!card.contains(status)) expect(status).not.toHaveTextContent('Saved')
+    }
   })
 
   it('offers the way to places as a quiet action, and sign out as a framed one', async () => {
@@ -330,91 +342,155 @@ describe('each section is one card with its heading inside', () => {
     const alert = await within(card).findByRole('alert')
     expect(alert).toHaveTextContent(/limitations didn’t load/i)
     expect(card.querySelector('.clr-card')).toBeNull()
-    // The other cards are still the screen; the failure cost one of six.
-    expect(screen.getByRole('main').querySelectorAll('.clr-card')).toHaveLength(6)
+    // The other cards are still the screen; the failure cost one of five.
+    expect(screen.getByRole('main').querySelectorAll('.clr-card')).toHaveLength(5)
 
     await user.click(within(card).getByRole('button', { name: /retry|try again/i }))
     expect(await within(card).findByRole('group', { name: 'Work around' })).toBeVisible()
   })
 })
 
-describe('a preference persists and is what the next generation reads', () => {
-  it('writes the goal and the sections it presets', async () => {
+describe('stored training preferences survive opening and saving Settings (AC-V4-004-02)', () => {
+  /** A legacy row: none of its values is a preset or a default. */
+  const LEGACY = onboardedProfile({
+    goal_preset: 'hypertrophy',
+    experience_level: 'confident',
+    enabled_sections: ['warmup', 'primary_lift', 'accessory', 'cooldown'],
+  })
+
+  function storedProfile(cache: QueryClient) {
+    const state = cache.getState<Profile>(profileQueryKey(FIXTURE_USER_ID))
+    return state.status === 'ready' ? state.data : null
+  }
+
+  it('opening Settings writes nothing and leaves the stored row as it was', async () => {
+    const { userData, cache } = renderSettings({
+      profile: LEGACY,
+      constraints: [patternConstraint({ note: 'Left shoulder' })],
+    })
+
+    expect(await screen.findByRole('checkbox', { name: 'Pressing' })).toBeChecked()
+    expectNoTrainingControls()
+    expect(userData.preferenceWrites).toEqual([])
+    expect(userData.onboardingCalls).toEqual([])
+    expect(storedProfile(cache)).toEqual(LEGACY)
+  })
+
+  it('a limitation edit writes only the limitation, and a reload still holds every stored value', async () => {
     const user = userEvent.setup()
-    const { userData, cache } = renderSettings()
-
-    await user.click(await screen.findByRole('radio', { name: 'Conditioning' }))
-
-    await waitFor(() => {
-      expect(userData.preferenceWrites).toHaveLength(1)
-    })
-    expect(userData.preferenceWrites[0]).toEqual({
-      experience_level: 'some',
-      goal_preset: 'conditioning',
-      enabled_sections: ['warmup', 'conditioning', 'core', 'cooldown'],
+    const { userData, cache, constraintsClient, unmount } = renderSettings({
+      profile: LEGACY,
+      constraints: [patternConstraint({ note: 'Left shoulder' })],
     })
 
-    // The cache is the row the rest of the app reads — `generation_candidates`
-    // composes from exactly these two columns.
+    await user.click(await screen.findByRole('checkbox', { name: /Squatting/ }))
     await waitFor(() => {
-      const state = cache.getState<Profile>(profileQueryKey(FIXTURE_USER_ID))
-      expect(state.status === 'ready' && state.data.goal_preset).toBe('conditioning')
+      expect(constraintsClient.rows()).toHaveLength(2)
+    })
+    const note = screen.getByLabelText(/note/i)
+    await user.clear(note)
+    await user.type(note, 'Left shoulder, both knees')
+    await user.tab()
+    await waitFor(() => {
+      expect(constraintsClient.rows().map((row) => row.note)).toEqual([
+        'Left shoulder, both knees',
+        'Left shoulder, both knees',
+      ])
+    })
+
+    // The athlete's explicit edit is the only write: no preference, no reset.
+    expect(userData.preferenceWrites).toEqual([])
+    expect(userData.onboardingCalls).toEqual([])
+    expect(storedProfile(cache)).toEqual(LEGACY)
+    expect(
+      constraintsClient
+        .rows()
+        .map((row) => (row.target.scope === 'movement_pattern' ? row.target.pattern : null)),
+    ).toEqual(['press', 'squat'])
+
+    unmount()
+    const reloaded = new QueryClient()
+    reloaded.setData(profileQueryKey(FIXTURE_USER_ID), LEGACY)
+    reloaded.setData(locationsQueryKey(FIXTURE_USER_ID), [fixtureLocation()])
+    renderApp(
+      ['/settings'],
+      signedIn({ queryClient: reloaded, userData, constraints: constraintsClient }),
+    )
+
+    expect(await screen.findByRole('checkbox', { name: /Squatting/ })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: /Pressing/ })).toBeChecked()
+    expect(screen.getByLabelText(/note/i)).toHaveValue('Left shoulder, both knees')
+    expectNoTrainingControls()
+    expect(userData.preferenceWrites).toEqual([])
+    expect(storedProfile(reloaded)).toEqual(LEGACY)
+  })
+
+  it.each([
+    [
+      'a legacy active recovery goal',
+      onboardedProfile({
+        goal_preset: 'active_recovery',
+        enabled_sections: ['warmup', 'mobility', 'cooldown'],
+      }),
+    ],
+    ['no goal', onboardedProfile({ goal_preset: null, enabled_sections: ['core'] })],
+    ['no experience', onboardedProfile({ experience_level: null })],
+  ])('with %s, nothing hidden is required and the limitations still save', async (_, profile) => {
+    const user = userEvent.setup()
+    const { userData, cache, constraintsClient } = renderSettings({ profile })
+
+    await user.click(await screen.findByRole('checkbox', { name: /Pulling/ }))
+    await waitFor(() => {
+      expect(constraintsClient.rows()).toHaveLength(1)
     })
     expect(await screen.findByText('Saved')).toBeVisible()
+    // No correction sentence points at a control that is not there, and
+    // nothing is written on the athlete's behalf to fill a hidden answer.
+    expectNoTrainingControls()
+    expect(userData.preferenceWrites).toEqual([])
+    expect(storedProfile(cache)).toEqual(profile)
   })
+})
 
-  it('writes the experience level on its own', async () => {
+describe('focus order and names stay intact (AC-V4-004-03)', () => {
+  it('tabs Back, the limitations, appearance, places, formats and sign out in reading order, each named', async () => {
     const user = userEvent.setup()
-    const { userData } = renderSettings()
+    renderSettings({ constraints: [patternConstraint()] })
+    await screen.findByRole('checkbox', { name: /Squatting/ })
 
-    await user.click(await screen.findByRole('radio', { name: 'New to this' }))
+    const signOut = screen.getByRole('button', { name: 'Sign out' })
+    const stops: Element[] = []
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    for (let press = 0; press < 60 && document.activeElement !== signOut; press += 1) {
+      await user.tab()
+      if (document.activeElement !== null) stops.push(document.activeElement)
+    }
+    expect(stops.at(-1), 'Tab never reached Sign out').toBe(signOut)
 
-    await waitFor(() => {
-      expect(userData.preferenceWrites).toEqual([
-        {
-          experience_level: 'new',
-          goal_preset: 'balanced',
-          enabled_sections: ['warmup', 'primary_lift', 'cooldown'],
-        },
-      ])
-    })
-  })
+    // Reading order: every stop follows the one before it in the document,
+    // and every stop carries a name.
+    for (let index = 1; index < stops.length; index += 1) {
+      const following = stops[index - 1].compareDocumentPosition(stops[index])
+      expect(following & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
+    for (const stop of stops) expect(stop).toHaveAccessibleName()
 
-  it('writes a section toggle', async () => {
-    const user = userEvent.setup()
-    const { userData } = renderSettings()
-
-    await user.click(await screen.findByRole('checkbox', { name: 'Core' }))
-
-    await waitFor(() => {
-      expect(userData.preferenceWrites[0]?.enabled_sections).toEqual([
-        'warmup',
-        'primary_lift',
-        'core',
-        'cooldown',
-      ])
-    })
-  })
-
-  it('rolls the optimistic change back when the write fails', async () => {
-    const user = userEvent.setup()
-    const userData = createFakeUserDataClient({
-      updatePreferences: () =>
-        Promise.resolve(err(createError(ErrorCode.PERSISTENCE_WRITE_FAILED))),
-    })
-    const { cache } = renderSettings({ userData })
-
-    await user.click(await screen.findByRole('radio', { name: 'Strength' }))
-
-    await waitFor(() => {
-      expect(screen.getByRole('radio', { name: 'Balanced' })).toBeChecked()
-    })
-    const state = cache.getState<Profile>(profileQueryKey(FIXTURE_USER_ID))
-    expect(state.status === 'ready' && state.data.goal_preset).toBe('balanced')
-    // The screen still stands, so the failure interrupts rather than replaces
-    // it: a toast on the root host, not an ErrorView over a working card.
-    expect(await screen.findByText('Could not save. Try again.')).toBeVisible()
-    expect(screen.getByRole('radio', { name: 'Strength' })).toBeVisible()
+    const skin = within(screen.getByRole('group', { name: 'Skin' }))
+    const expected = [
+      screen.getByRole('button', { name: SETTINGS_BACK_LABEL }),
+      ...MOVEMENT_PATTERNS.map((pattern) => screen.getByRole('checkbox', { name: pattern.label })),
+      screen.getByRole('textbox', { name: /note/i }),
+      skin.getByRole('radio', { checked: true }),
+      screen.getByRole('checkbox', { name: 'Visual effects' }),
+      screen.getByRole('checkbox', { name: 'Reduce motion' }),
+      screen.getByRole('button', { name: 'Manage places' }),
+      screen.getByRole('button', { name: /^Preview formats/ }),
+      signOut,
+    ]
+    const positions = expected.map((element) => stops.indexOf(element))
+    for (const position of positions) expect(position).toBeGreaterThanOrEqual(0)
+    expect(positions).toEqual([...positions].sort((a, b) => a - b))
+    expectNoTrainingControls()
   })
 })
 
@@ -636,13 +712,13 @@ describe('a limitation persists', () => {
     expect(note).toHaveValue('Right knee, both sides now')
   })
 
-  it('reads its own four states — a failed constraints read costs no preference', async () => {
+  it('reads its own four states — a failed constraints read costs no other card', async () => {
     const constraints = createFakeConstraintsClient({
       listInForce: () =>
         Promise.resolve(err(createError(ErrorCode.PERSISTENCE_READ_FAILED))),
     })
     // A cache with the profile in it and the constraints not: that read has to
-    // run, and fail, while the preferences card is already populated.
+    // run, and fail, while the rest of the screen is already populated.
     const cache = new QueryClient()
     cache.setData(profileQueryKey(FIXTURE_USER_ID), onboardedProfile())
     cache.setData(locationsQueryKey(FIXTURE_USER_ID), [fixtureLocation()])
@@ -650,122 +726,9 @@ describe('a limitation persists', () => {
     renderApp(['/settings'], signedIn({ queryClient: cache, constraints }))
 
     expect(await screen.findByText(/limitations didn’t load/i)).toBeVisible()
-    // The preferences card is untouched by that failure.
-    expect(await screen.findByRole('radio', { name: 'Balanced' })).toBeVisible()
-  })
-})
-
-describe('section toggles respect goal constraints', () => {
-  it('refuses to untick the last section, and says why', async () => {
-    const user = userEvent.setup()
-    const { userData } = renderSettings({
-      profile: onboardedProfile({ enabled_sections: ['core'] }),
-    })
-
-    await user.click(await screen.findByRole('checkbox', { name: 'Core' }))
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(LAST_SECTION_REASON)
-    expect(userData.preferenceWrites).toEqual([])
-    expect(screen.getByRole('checkbox', { name: 'Core' })).toBeChecked()
-  })
-
-  it('fixes the sections active recovery composes from', async () => {
-    renderSettings({
-      profile: onboardedProfile({
-        goal_preset: 'active_recovery',
-        enabled_sections: ['warmup', 'mobility', 'cooldown'],
-      }),
-    })
-
-    expect(await screen.findByText(LOCKED_SECTIONS_REASON)).toBeVisible()
-    for (const section of SECTIONS) {
-      expect(screen.getByRole('checkbox', { name: section.label })).toBeDisabled()
-    }
-    // The goal it holds is not a choice: it is named as needing correction.
-    expect(screen.getByText(LEGACY_GOAL_REASON)).toBeVisible()
-    expect(screen.queryByRole('radio', { name: /recovery/i })).toBeNull()
-  })
-})
-
-describe('the standing goal is one of onboarding’s four', () => {
-  const FOUR = ['Strength', 'Hypertrophy', 'Conditioning', 'Balanced']
-  const LEGACY_SECTIONS = ['warmup', 'mobility', 'cooldown'] as const
-
-  /** The Goal group's own radios, so Experience's are not counted. */
-  async function goalRadios() {
-    const group = await screen.findByRole('group', { name: 'Goal' })
-    return within(group).getAllByRole('radio')
-  }
-
-  it('lists exactly the four goals for a strength profile', async () => {
-    renderSettings({ profile: onboardedProfile({ goal_preset: 'strength' }) })
-
-    const radios = await goalRadios()
-    expect(radios).toHaveLength(FOUR.length)
-    FOUR.forEach((label, index) => {
-      expect(radios[index]).toHaveAccessibleName(label)
-    })
-    expect(screen.getByRole('radio', { name: 'Strength' })).toBeChecked()
-    expect(screen.queryByText(LEGACY_GOAL_REASON)).toBeNull()
-    expect(screen.queryByText(MISSING_GOAL_REASON)).toBeNull()
-  })
-
-  it.each([
-    ['active_recovery', LEGACY_GOAL_REASON],
-    [null, MISSING_GOAL_REASON],
-  ] as const)('corrects a %s goal by choosing one of the four', async (stored, reason) => {
-    const user = userEvent.setup()
-    const { userData, cache } = renderSettings({
-      profile: onboardedProfile({
-        goal_preset: stored,
-        enabled_sections: [...LEGACY_SECTIONS],
-      }),
-    })
-
-    expect(await screen.findByText(reason)).toBeVisible()
-    const radios = await goalRadios()
-    expect(radios).toHaveLength(FOUR.length)
-    for (const radio of radios) expect(radio).not.toBeChecked()
-
-    await user.click(screen.getByRole('radio', { name: 'Strength' }))
-
-    await waitFor(() => {
-      expect(userData.preferenceWrites).toHaveLength(1)
-    })
-    expect(userData.preferenceWrites[0]?.goal_preset).toBe('strength')
-    await waitFor(() => {
-      const state = cache.getState<Profile>(profileQueryKey(FIXTURE_USER_ID))
-      expect(state.status === 'ready' && state.data.goal_preset).toBe('strength')
-    })
-    expect(screen.queryByText(reason)).toBeNull()
-    expect(screen.queryByText(LOCKED_SECTIONS_REASON)).toBeNull()
-    expect(screen.getByRole('radio', { name: 'Strength' })).toBeChecked()
-  })
-
-  it('puts the correction back when the write fails', async () => {
-    const user = userEvent.setup()
-    const userData = createFakeUserDataClient({
-      updatePreferences: () =>
-        Promise.resolve(err(createError(ErrorCode.PERSISTENCE_WRITE_FAILED))),
-    })
-    const { cache } = renderSettings({
-      userData,
-      profile: onboardedProfile({
-        goal_preset: 'active_recovery',
-        enabled_sections: [...LEGACY_SECTIONS],
-      }),
-    })
-
-    await user.click(await screen.findByRole('radio', { name: 'Strength' }))
-
-    expect(await screen.findByText('Could not save. Try again.')).toBeVisible()
-    await waitFor(() => {
-      expect(screen.getByText(LEGACY_GOAL_REASON)).toBeVisible()
-    })
-    expect(screen.getByRole('radio', { name: 'Strength' })).not.toBeChecked()
-    expect(screen.getByText(LOCKED_SECTIONS_REASON)).toBeVisible()
-    const state = cache.getState<Profile>(profileQueryKey(FIXTURE_USER_ID))
-    expect(state.status === 'ready' && state.data.goal_preset).toBe('active_recovery')
+    // The other cards are untouched by that failure.
+    expect(await screen.findByRole('group', { name: 'Skin' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Manage places' })).toBeVisible()
   })
 })
 
@@ -812,15 +775,16 @@ describe('the hub is reachable, and onboarding is not re-entered', () => {
 
   it('never writes onboarding’s own commit', async () => {
     const user = userEvent.setup()
-    const { userData } = renderSettings()
+    const { userData, constraintsClient } = renderSettings()
 
-    await user.click(await screen.findByRole('radio', { name: 'Strength' }))
+    await user.click(await screen.findByRole('checkbox', { name: /Squatting/ }))
     await waitFor(() => {
-      expect(userData.preferenceWrites).toHaveLength(1)
+      expect(constraintsClient.rows()).toHaveLength(1)
     })
 
     // Re-answering a question is an edit, never a first run (IA.md §6).
     expect(userData.onboardingCalls).toEqual([])
+    expect(userData.preferenceWrites).toEqual([])
   })
 })
 
@@ -959,7 +923,7 @@ describe('the screen implements all four states', () => {
     const alert = await screen.findByRole('alert')
     await user.click(within(alert).getByRole('button', { name: /try again/i }))
 
-    expect(await screen.findByRole('radio', { name: 'Balanced' })).toBeVisible()
+    expect(await screen.findByRole('checkbox', { name: /Squatting/ })).toBeVisible()
     expect(attempts).toBeGreaterThan(1)
   })
 })

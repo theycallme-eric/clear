@@ -369,10 +369,11 @@ for (const skin of SKINS) {
       expect(stops.some((stop) => stop.kind === 'brackets' &&
         stop.focused.includes('Preview formats'))).toBe(true)
       for (const stop of stops) expectNormalFocus(stop)
+      // V4 TASK-004: Settings has no Training card.
       const cards = page.locator('main .clr-card')
-      await expect(cards).toHaveCount(6)
+      await expect(cards).toHaveCount(5)
       await expect(page.locator('main .clr-list')).toHaveCount(0)
-      for (const name of ['Training', 'Limitations', 'Appearance', 'Places and equipment', 'Workout formats', 'Session']) {
+      for (const name of ['Limitations', 'Appearance', 'Places and equipment', 'Workout formats', 'Session']) {
         const heading = page.getByRole('heading', { level: 2, name, exact: true })
         await expect(cards.filter({ has: heading })).toHaveCount(1)
         await expect(heading).toBeVisible()
