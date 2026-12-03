@@ -361,8 +361,11 @@ describe('a non-selectable section is not offered', () => {
     )
 
     expect(await screen.findByRole('heading', { name: 'Settings' })).toBeVisible()
+    expect(await screen.findByRole('heading', { level: 2, name: 'Limitations' })).toBeVisible()
+    // V4 REQ-004 (TASK-004): Settings offers no section toggle at all now, so
+    // the non-selectable section is not offered either.
     for (const section of onboarding.SECTIONS) {
-      expect(screen.getByRole('checkbox', { name: section.label })).toBeVisible()
+      expect(screen.queryByRole('checkbox', { name: section.label })).toBeNull()
     }
     expect(screen.queryByRole('checkbox', { name: hiddenLabel })).toBeNull()
   })

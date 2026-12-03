@@ -32,9 +32,10 @@ import { routeEntrySettled } from './support/route-entry'
  *   * **Persistence.** The reload leg proves an explicit choice survives a
  *     fresh document, and enhanced contrast is still one explicit choice away.
  *
- * REQ-026 adds the composition and the profile's half of persistence: every
- * section is one 0.14.3 card with its heading inside, and a preference saved
- * under a chosen skin comes back with that skin after the same reload.
+ * REQ-026 adds the composition and the account's half of persistence: every
+ * section is one 0.14.3 card with its heading inside, and a limitation saved
+ * under a chosen skin comes back with that skin after the same reload. (V4
+ * TASK-004 removed the Training card, so the saved choice is a limitation.)
  *
  * The session is minted by the harness rather than typed: the OTP screen has
  * its own spec, and this journey starts at Home.
@@ -64,7 +65,6 @@ const storedSkin = (page: Page) =>
 
 /** The Settings sections, in order — each one card with this heading inside. */
 const SECTION_HEADINGS = [
-  'Training',
   'Limitations',
   'Appearance',
   'Places and equipment',
@@ -258,26 +258,28 @@ test.describe('Settings to appearance', () => {
     await picker.getByRole('radio', { name: skinLabel(chosen) }).click()
     await expect(page.locator('html')).toHaveAttribute('data-skin', chosen)
 
-    // A saved preference, changed under that skin: the card that made the
+    // A saved limitation, changed under that skin: the card that made the
     // save says so, and the same reload has to bring both back.
-    const training = sectionCard(page, 'Training')
-    const levels = training.getByRole('group', { name: 'Experience' }).getByRole('radio')
-    const unchosen = levels.and(page.locator('[aria-checked="false"]')).first()
-    const level = (await unchosen.textContent())?.trim() ?? ''
-    expect(level, 'no experience level left to choose').not.toBe('')
-    await unchosen.click()
-    await expect(training.getByRole('status')).toHaveText('Saved')
-    await expect(training.getByRole('radio', { name: level, exact: true })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    )
+    const limitations = sectionCard(page, 'Limitations')
+    const unticked = limitations
+      .getByRole('group', { name: 'Work around' })
+      .getByRole('checkbox', { checked: false })
+      .first()
+    const ticked = (
+      await unticked.evaluate((input) => (input as HTMLInputElement).labels?.[0]?.textContent ?? '')
+    ).trim()
+    expect(ticked, 'no limitation left to tick').not.toBe('')
+    const box = limitations.getByRole('checkbox', { name: ticked, exact: true })
+    await box.click()
+    await expect(limitations.getByRole('status')).toHaveText('Saved')
+    await expect(box).toBeChecked()
 
     await page.reload()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(/settings/i)
     await expect(
-      sectionCard(page, 'Training').getByRole('radio', { name: level, exact: true }),
-      'the saved preference did not survive the reload',
-    ).toHaveAttribute('aria-checked', 'true')
+      sectionCard(page, 'Limitations').getByRole('checkbox', { name: ticked, exact: true }),
+      'the saved limitation did not survive the reload',
+    ).toBeChecked()
     expect(await appliedSkin(page), 'the choice did not survive the reload').toBe(chosen)
     expect(await storedSkin(page)).toBe(chosen)
     await expect(

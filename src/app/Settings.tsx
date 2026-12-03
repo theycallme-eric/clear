@@ -3,33 +3,30 @@
  *
  * IA.md §4: atmosphere `full`, protected, in from Home, out to Home and the
  * sub-views. Composition is 0.14.3's contained form: the screen `<h1>` is the
- * only text on the atmosphere, and each section — training, limitations,
- * appearance, places, formats, session — is one `Card` holding its own heading, its
+ * only text on the atmosphere, and each section — limitations, appearance,
+ * places, formats, session — is one `Card` holding its own heading, its
  * controls and its save line. Nothing is pinned while the screen is usable,
  * because every change saves itself; the footer carries Retry alone.
  *
- * What this screen is for is one resolved decision (IA.md §6): **onboarding is
- * strictly first-run**. Every question the wizard asks is answered again here
- * instead, which is why the goal presets, the experience levels, the sections
- * and the movement patterns are all imported from `state/onboarding.ts` rather
- * than restated — one vocabulary, asked in two places.
+ * Workout V4 (REQ-004, gallery clear-workout-v4 UI-D02, TASK-004): the Goal
+ * chooser, the individual section toggles and the athlete Experience selector
+ * no longer act on generation, so this screen no longer shows them. Their
+ * stored values (`profiles.goal_preset`, `enabled_sections`,
+ * `experience_level`) are left exactly as they are: this screen never writes
+ * the profile, so opening it or editing a limitation cannot reset, blank or
+ * re-derive them, and no sentence asks for a choice that is not on screen.
+ * Goal information elsewhere in the app is not removed by this.
  *
- * Three properties are the requirement rather than decoration:
+ * Two properties are the requirement rather than decoration:
  *
  *   1. **Every change saves itself.** There is no Save button to forget: a
  *      choice is written the moment it is made, the cache is updated
  *      optimistically so the control answers immediately, and a failed write
  *      puts the previous value back and says so (IA.md §4 — "save failed —
- *      optimistic update rolls back"). What is stored is what the next
- *      generation composes from: `generation_candidates` reads
- *      `profiles.goal_preset` and `enabled_sections`, and the eligibility query
- *      reads the same `user_constraints` rows this screen writes.
- *   2. **A refused toggle says why.** While the goal is `active_recovery` the
- *      generator composes from a fixed section set whatever the profile holds,
- *      and the last enabled section cannot be removed at all
- *      (`profiles_enabled_sections_not_empty`). Both refusals are sentences
- *      next to the control, never a silently ignored tap.
- *   3. **Locations and equipment are not edited here.** SET-02 owns that
+ *      optimistic update rolls back"). A limitation note keeps the athlete's
+ *      draft when its save fails. The eligibility query reads the same
+ *      `user_constraints` rows this screen writes.
+ *   2. **Locations and equipment are not edited here.** SET-02 owns that
  *      screen; a control now would be an affordance that lies, so this card
  *      states where the answer lives and offers only the way there.
  */
@@ -40,7 +37,6 @@ import {
   ArrowLeft,
   Button,
   Checkbox,
-  ChoiceGroup,
   EmptyState,
   IconButton,
   Input,
@@ -52,36 +48,24 @@ import { constraintsQueryKey, useConstraintsQuery, useUserConstraints } from '..
 import type { UserConstraint } from '../data/constraints'
 import type { Enums } from '../data/database.types'
 import {
-  EXPERIENCE_LEVELS,
   LIMITATIONS_INTRO,
   LIMITATIONS_NOTE_HELP,
   LIMITATIONS_NOTE_NEEDS_PATTERN,
   LIMITATIONS_NOTE_PLACEHOLDER,
   MOVEMENT_PATTERNS,
-  SECTIONS,
 } from '../state/onboarding'
 import { useQueryClient } from '../state/query'
-import type { Profile, ProfilePreferences } from '../state/schemas'
+import type { Profile } from '../state/schemas'
 import {
-  goalCorrection,
   FROM_SETTINGS_STATE,
-  goalOptions,
   hasInAppHistory,
   limitationFor,
-  LOCKED_SECTIONS_REASON,
   limitationsFrom,
   noteValue,
-  preferencesOf,
-  sectionRefusal,
-  sectionsLocked,
   SETTINGS_BACK_LABEL,
-  withExperience,
-  withGoal,
-  withPreferences,
-  withSection,
 } from '../state/settings'
 import { useAppearance } from '../state/appearance'
-import { profileQueryKey, useProfileQuery, useUserData } from '../state/user-queries'
+import { useProfileQuery } from '../state/user-queries'
 import { setReduceMotion, setVisualEffects, useReducedMotionPreference, useVisualEffects } from '../state/visual-effects'
 import { CheckboxGroup } from '../ui/checkbox-group'
 import {
@@ -169,8 +153,9 @@ export function Settings() {
         ) : state.status === 'empty' ? (
           <EmptyState title={SETTINGS_EMPTY_TITLE} />
         ) : (
+          // V4 UI-D02: no Training card. The stored goal, sections and
+          // experience stay on the profile row; nothing here writes them.
           <div className="clr-stack">
-            <PreferencesSection profile={state.data} />
             <LimitationsSection />
             <AppearanceSection />
             <TrainingPlacesSection />
@@ -209,113 +194,6 @@ function SettingsCard({
 // Saving is shared, not copied: `src/ui/inline-save.tsx` owns the busy state,
 // the settled state and the failure toast for both settings screens, and each
 // caller owns the cache entry it writes optimistically and rolls back.
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Preferences
-// ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * Goal, experience and sections — the three columns of `profiles` a person
- * answered during onboarding, editable one tap at a time.
- */
-function PreferencesSection({ profile }: { profile: Profile }) {
-  const { user } = useAuth()
-  const userData = useUserData()
-  const cache = useQueryClient()
-  const { status, save } = useInlineSave()
-  const [refusal, setRefusal] = useState<string | null>(null)
-
-  const preferences = preferencesOf(profile)
-  const locked = sectionsLocked(preferences.goal_preset)
-  const correction = goalCorrection(preferences.goal_preset)
-
-  async function store(next: ProfilePreferences) {
-    if (user === null || next === preferences) return
-
-    const key = profileQueryKey(user.id)
-    setRefusal(null)
-    // Optimistic: the control answers now, because a preference that waits for
-    // a round trip before it moves reads as a control that did not work.
-    cache.setData(key, withPreferences(profile, next))
-
-    await save(
-      () => userData.updatePreferences(user.id, next),
-      () => {
-        cache.setData(key, profile)
-      },
-    )
-  }
-
-  return (
-    <SettingsCard id="settings-training" heading="Training">
-      <>
-      <ChoiceGroup
-        legend="Goal"
-        options={goalOptions().map((goal) => ({
-          value: goal.value,
-          label: goal.label,
-        }))}
-        // A goal that needs correcting is not one of the options, so nothing
-        // is shown as chosen and the sentence below says what to do.
-        value={correction === null ? (preferences.goal_preset ?? undefined) : undefined}
-        onChange={(next) => {
-          const goal = single(next) as Enums<'goal_preset'>
-          void store(withGoal(preferences, goal))
-        }}
-      />
-      {correction !== null && <p style={{ margin: 0 }}>{correction}</p>}
-
-      <ChoiceGroup
-        legend="Experience"
-        options={EXPERIENCE_LEVELS.map((level) => ({
-          value: level.value,
-          label: level.label,
-        }))}
-        value={preferences.experience_level ?? undefined}
-        onChange={(next) => {
-          void store(
-            withExperience(preferences, single(next) as Enums<'experience_level'>),
-          )
-        }}
-      />
-
-      </>
-      <CheckboxGroup legend="Sections">
-        {locked && <p style={{ margin: 0 }}>{LOCKED_SECTIONS_REASON}</p>}
-        {SECTIONS.map((section) => (
-          <Checkbox
-            key={section.value}
-            label={section.label}
-            checked={preferences.enabled_sections.includes(section.value)}
-            // Disabled rather than silently ineffective: while the goal fixes
-            // the set, the control says so above and cannot be moved.
-            disabled={locked}
-            onChange={() => {
-              const reason = sectionRefusal(preferences, section.value)
-              if (reason !== null) {
-                setRefusal(reason)
-                return
-              }
-              void store(withSection(preferences, section.value))
-            }}
-          />
-        ))}
-        {refusal !== null && (
-          <p role="alert" style={{ margin: 0 }}>
-            {refusal}
-          </p>
-        )}
-      </CheckboxGroup>
-
-      <SaveStatusLine status={status} />
-    </SettingsCard>
-  )
-}
-
-/** ChoiceGroup answers a single choice as a string; `multiple` is not used here. */
-function single(value: string | string[]): string {
-  return Array.isArray(value) ? (value[0] ?? '') : value
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Limitations

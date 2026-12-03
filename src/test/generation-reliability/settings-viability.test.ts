@@ -587,28 +587,23 @@ function renderSettings() {
 }
 
 describe('Settings shows the previous values after a refusal', () => {
-  it('unticks the refused section, says why, and leaves the cache as it was', async () => {
-    const user = userEvent.setup()
+  // V4 REQ-004 (TASK-004): Settings no longer shows section toggles, so no
+  // section change can be refused there. The profile guard itself is held by
+  // the cases above; this holds that opening Settings stores nothing.
+  it('offers no section toggle to refuse, and leaves the stored profile as it was', async () => {
     const { db, cache, stored } = renderSettings()
 
-    const toggle = await screen.findByRole('checkbox', { name: label(UNEQUIPPED) })
-    expect(toggle).not.toBeChecked()
-    await user.click(toggle)
-
-    expect(await screen.findByText(/nothing can be done with the equipment at Hotel\./)).toBeVisible()
-    await waitFor(() => {
-      expect(screen.getByRole('checkbox', { name: label(UNEQUIPPED) })).not.toBeChecked()
-    })
+    expect(await screen.findByRole('checkbox', { name: MOVEMENT_PATTERNS[0].label })).toBeVisible()
+    expect(screen.queryByRole('group', { name: 'Sections' })).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: label(UNEQUIPPED) })).toBeNull()
     for (const section of VIABLE_SECTIONS) {
-      expect(screen.getByRole('checkbox', { name: label(section) })).toBeChecked()
+      expect(screen.queryByRole('checkbox', { name: label(section) })).toBeNull()
     }
-    expect(screen.getByRole('radio', { name: 'Strength' })).toBeChecked()
+    expect(screen.queryByRole('radio', { name: 'Strength' })).toBeNull()
 
-    // No optimistic state left behind, and nothing stored.
     const state = cache.getState<Profile>(profileQueryKey(FIXTURE_USER_ID))
     expect(state.status === 'ready' && state.data.enabled_sections).toEqual(stored.enabled_sections)
     expect(db.profile()).toEqual(stored)
-    expect(screen.queryByText('Saved')).not.toBeInTheDocument()
   })
 
   it('unticks the refused limitation and says which place it fails at', async () => {
@@ -629,14 +624,24 @@ describe('Settings shows the previous values after a refusal', () => {
 
   it('keeps a viable change, shown and stored', async () => {
     const user = userEvent.setup()
-    const { db } = renderSettings()
+    const { db, stored } = renderSettings()
+    // A limitation every saved place can still generate under, found in the
+    // seed rather than named.
+    const viable = MOVEMENT_PATTERNS.find(
+      (option) =>
+        evaluate(VIABLE_SECTIONS, HOTEL.equipment, [option.value]).length === 0 &&
+        evaluate(VIABLE_SECTIONS, GARAGE.equipment, [option.value]).length === 0,
+    )
+    if (viable === undefined) throw new Error('the seed has no limitation both places survive')
 
-    await user.click(await screen.findByRole('checkbox', { name: label('accessory') }))
+    await user.click(await screen.findByRole('checkbox', { name: viable.label }))
 
     await waitFor(() => {
-      expect(db.profile().enabled_sections).not.toContain('accessory')
+      expect(db.constraints().map((row) => row.target_pattern)).toEqual([viable.value])
     })
-    expect(screen.getByRole('checkbox', { name: label('accessory') })).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: viable.label })).toBeChecked()
+    expect(await screen.findByText('Saved')).toBeVisible()
+    expect(db.profile()).toEqual(stored)
   })
 })
 

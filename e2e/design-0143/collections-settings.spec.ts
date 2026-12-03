@@ -884,10 +884,11 @@ backendTest('responsive: representative route families in the missing skins and 
     await visit('/settings')
     const signOut = page.getByRole('button', { name: 'Sign out', exact: true })
     await evidence.shot('Settings', '/settings', 'preferences-populated', '/settings', 'Settings', async () => {
-      for (const name of ['Training', 'Limitations', 'Appearance', 'Places and equipment', 'Session']) {
+      // V4 TASK-004: Settings has no Training card.
+      for (const name of ['Limitations', 'Appearance', 'Places and equipment', 'Session']) {
         await expect(page.getByRole('region', { name, exact: true })).toBeVisible()
       }
-      await expectCurrentCards(page, 'Responsive Settings', ['Training', 'Limitations', 'Appearance', 'Places and equipment', 'Session'])
+      await expectCurrentCards(page, 'Responsive Settings', ['Limitations', 'Appearance', 'Places and equipment', 'Session'])
     }, { ...responsive, short: signOut })
     const appearance = page.getByRole('region', { name: 'Appearance', exact: true })
     await evidence.shot('Settings', '/settings', 'appearance-system-or-skin', '/settings', 'Settings', async () => {
@@ -1200,18 +1201,20 @@ backendTest('settings: sections, held save, refusal, reload, skins and focus', a
   const cleanup: string[] = []
   try {
     const actor = await makeActor(testInfo, 'settings', cleanup, page)
-    evidence.note('fixture', 'A disposable namespaced user; the first experience PATCH is held then answered with the typed settings_not_viable refusal, every later write is the real endpoint.')
+    // V4 TASK-004: Settings has no Training card, so the held, refused save is
+    // a limitation (the same inline save and settings_not_viable refusal).
+    evidence.note('fixture', 'A disposable namespaced user; the first limitation POST is held then answered with the typed settings_not_viable refusal, every later write is the real endpoint.')
     const hold = deferred()
     let refuse = true
     await page.route(REST, async (route) => {
       const url = new URL(route.request().url())
-      if (route.request().method() !== 'PATCH' || !url.pathname.endsWith('/profiles') ||
-        url.searchParams.get('id') !== `eq.${actor.id}` || !refuse) return route.fallback()
+      if (route.request().method() !== 'POST' || !url.pathname.endsWith('/user_constraints') ||
+        !refuse) return route.fallback()
       await hold.wait
       await answer(route, 400, { code: 'P0001', message: 'settings_not_viable', details: '[]' })
     })
     const signOut = page.getByRole('button', { name: 'Sign out', exact: true })
-    const sections = ['Training', 'Limitations', 'Appearance', 'Places and equipment', 'Session']
+    const sections = ['Limitations', 'Appearance', 'Places and equipment', 'Session']
     try {
       await visit('/settings')
       await evidence.shot('Settings', '/settings', 'preferences-populated', '/settings', 'Settings', async () => {
@@ -1219,53 +1222,50 @@ backendTest('settings: sections, held save, refusal, reload, skins and focus', a
           await expect(page.getByRole('region', { name, exact: true })).toBeVisible()
         }
         await expectCurrentCards(page, 'Settings', sections)
-        await expect(page.getByRole('radio', { name: /^Some experience/ })).toHaveAttribute('aria-checked', 'true')
+        await expect(page.getByRole('group', { name: 'Experience', exact: true })).toHaveCount(0)
         await expect(page.getByRole('button', { name: /^Manage places/ })).toBeVisible()
         // A ready screen has no pinned footer; Retry is the only footer, for a failed read.
         await expect(page.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0)
-        evidence.note('contract', 'Settings is five landmark sections, each a current card with a 12px bar and its heading inside: Training, Limitations, Appearance, Places and equipment, Session.',
+        evidence.note('contract', 'Settings is landmark sections, each a current card with a 12px bar and its heading inside: Limitations, Appearance, Places and equipment, Session (V4 TASK-004 removed Training).',
           await expectCoherentOutline(page, 'Settings'))
       }, { skins: true, short: signOut })
       await evidence.shot('Settings', '/settings', 'constraints-loading-empty-error-populated', '/settings', 'Settings', () =>
         visibleText(page, 'Nothing recorded. Tick anything a workout should work around.'), { variant: 'empty' })
 
-      await page.getByRole('radio', { name: /^Confident/ }).click()
+      const refused = page.getByRole('checkbox', { name: 'Hard conditioning', exact: true })
+      await refused.click()
       await evidence.shot('Settings', '/settings', 'inline-save-pending-saved', '/settings', 'Settings', () =>
         visibleText(page, 'Saving…'), { variant: 'pending' })
       hold.release()
       await evidence.shot('Settings', '/settings', 'save-refusal-rollback', '/settings', 'Settings', async () => {
-        await expect(page.getByRole('radio', { name: /^Some experience/ })).toHaveAttribute('aria-checked', 'true')
-        await expect(page.getByRole('radio', { name: /^Confident/ })).toHaveAttribute('aria-checked', 'false')
+        await expect(refused).not.toBeChecked()
         await expect(page.getByRole('alert').filter({ hasText: 'Not saved. Your previous settings are kept.' })).toBeVisible()
       }, { skins: true })
-      const kept = must<Array<{ experience_level: string }>>(await actor.client.selectAsService('profiles', {
-        select: 'experience_level', id: `eq.${actor.id}` }), 'Profile read after refusal')
-      expect(kept).toEqual([{ experience_level: 'some' }])
-      evidence.note('contract', 'A typed settings_not_viable refusal rolls the control back to the stored value and says so; the stored profile still reads experience_level=some.')
+      const kept = must<Array<{ target_pattern: string }>>(await actor.client.selectAsService('user_constraints', {
+        select: 'target_pattern', user_id: `eq.${actor.id}` }), 'Limitations read after refusal')
+      expect(kept).toEqual([])
+      evidence.note('contract', 'A typed settings_not_viable refusal rolls the limitation back to the stored state and says so; nothing is stored.')
       await dismissToast(page)
     } finally { hold.release() }
     refuse = false
 
-    await page.getByRole('radio', { name: /^Confident/ }).click()
-    const training = page.getByRole('region', { name: 'Training', exact: true })
-    await expect(training.getByRole('status')).toHaveText('Saved')
-    await evidence.shot('Settings', '/settings', 'inline-save-pending-saved', '/settings', 'Settings', () =>
-      expect(training.getByRole('status')).toHaveText('Saved'), { variant: 'actual-saved' })
     const hard = page.getByRole('checkbox', { name: 'Hard conditioning', exact: true })
     await hard.click()
     await expect(hard).toBeChecked()
-    await expect(page.getByRole('region', { name: 'Limitations', exact: true }).getByRole('status')).toHaveText('Saved')
+    const limitations = page.getByRole('region', { name: 'Limitations', exact: true })
+    await expect(limitations.getByRole('status')).toHaveText('Saved')
+    await evidence.shot('Settings', '/settings', 'inline-save-pending-saved', '/settings', 'Settings', () =>
+      expect(limitations.getByRole('status')).toHaveText('Saved'), { variant: 'actual-saved' })
     await page.reload()
     await heading(page, 'Settings')
     await evidence.shot('Settings', '/settings', 'constraints-loading-empty-error-populated', '/settings', 'Settings', async () => {
-      await expect(page.getByRole('radio', { name: /^Confident/ })).toHaveAttribute('aria-checked', 'true')
       await expect(hard).toBeChecked()
       await expect(page.getByText('Nothing recorded. Tick anything a workout should work around.')).toHaveCount(0)
     }, { variant: 'actual-populated-after-reload' })
     const stored = must<Array<{ experience_level: string }>>(await actor.client.selectAsService('profiles', {
       select: 'experience_level', id: `eq.${actor.id}` }), 'Profile read after save')
-    expect(stored).toEqual([{ experience_level: 'confident' }])
-    evidence.note('contract', 'After a full reload the saved Confident experience and the Hard conditioning limitation are still selected, and the stored profile reads experience_level=confident.')
+    expect(stored).toEqual([{ experience_level: 'some' }])
+    evidence.note('contract', 'After a full reload the Hard conditioning limitation is still selected, and the stored profile still reads experience_level=some (Settings no longer writes it).')
 
     // Appearance: the app chooses the skin; selection carries a tick, not only a tint.
     for (const skin of evidence.phone ? CAPTURE_SKINS : (['clear', 'mono'] as const)) {
