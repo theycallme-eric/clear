@@ -1,0 +1,1221 @@
+{
+  "schemaVersion": 1,
+  "title": "CLEAR Workout V4 baseline and route contract",
+  "task": "TASK-001",
+  "issue": "#765",
+  "requirement": "REQ-001",
+  "body": "clear-workout-v4-20261203",
+  "acceptanceCriteria": [
+    "AC-V4-001-03",
+    "AC-V4-001-05",
+    "AC-V4-001-07"
+  ],
+  "base": {
+    "repository": "theycallme-eric/clear",
+    "integrationBranch": "build/workout-v4-2026-12-03",
+    "commit": "59defda54c707757dee345f6e47aaed582e13f7c",
+    "description": "main after Round 7 (#740–#764); merge of #764"
+  },
+  "derivation": "Every fact here was read offline from the repository at base.commit (git show, git ls-tree, git grep), from the same migration chain npm run gen:types reads. No backend connection was opened, no SQL ran against any service and no environment file was read. node scripts/v4/verify-v4-baseline.mjs --check re-derives the RPC signatures, generated types, router paths and contract fields and re-reads every anchor at base, so this record cannot drift silently. Gallery examples are not evidence of persistence or route adoption.",
+  "rpcSignatures": {
+    "source": {
+      "migrations": "supabase/migrations/",
+      "generatedTypes": "src/data/database.types.ts",
+      "statementReader": "scripts/gen-types/schema.mjs (statements)"
+    },
+    "applicationStatus": "Applied here means the state the base migration chain leaves when applied in order (the last create wins; grants and revokes folded in order). The repository records the owner applying migrations 29 and 30 to the hosted project under LIVE-PRE-1 on 2026-11-10 (applicationEvidence). Hosted state is not re-verified by this worker, which has no backend connection; credentialed verification belongs to the Agent Runner v2 controller.",
+    "applicationEvidence": [
+      {
+        "path": "docs/journal/clear-refinement-20261103/TASK-015.md",
+        "contains": "LIVE-PRE-1 is done: MIG-A and MIG-B are applied to the hosted project"
+      }
+    ],
+    "migrationChain": {
+      "count": 31,
+      "first": "supabase/migrations/20260921000000_catalog_domain.sql",
+      "last": "supabase/migrations/20261110000030_block_movement_results.sql"
+    },
+    "typesReconciliation": "The accepted V4 gallery snapshot (sources/source-04-accepted-gallery-snapshot/src/data/database.types.ts, sha256 477514c540f1bf41b31eac34b7cdaaf6c0cccb4ce626b82d48f71df17410503b) predates migrations 29 and 30: it has no block_movement_results table and no block_results.effort column. It is presentation evidence only; the base generated types below are authoritative, and npm run gen:types -- --check holds them to the migrations.",
+    "functions": [
+      {
+        "name": "anchor_evidence",
+        "signature": "public.anchor_evidence(p_user_id uuid)",
+        "returns": "table (session_id uuid, session_date date, logged_at timestamptz, exercise_id text, equipment_used text, set_number integer, actual_reps integer, prescribed_reps integer, weight numeric, weight_unit public.weight_unit, rpe numeric)",
+        "language": "sql",
+        "security": "invoker",
+        "volatility": "stable",
+        "definedIn": "supabase/migrations/20260921000014_swap_anchor_exclusion.sql",
+        "definitionHistory": [
+          "supabase/migrations/20260921000011_load_anchors.sql",
+          "supabase/migrations/20260921000014_swap_anchor_exclusion.sql"
+        ],
+        "privileges": {
+          "executeGrantedTo": [
+            "authenticated",
+            "service_role"
+          ],
+          "revokedFrom": [
+            "anon",
+            "public"
+          ]
+        },
+        "generatedTypes": {
+          "args": [
+            "p_user_id: string"
+          ],
+          "returns": "{ session_id: string; session_date: string; logged_at: string; exercise_id: string; equipment_used: string; set_number: number; actual_reps: number; prescribed_reps: number; weight: number; weight_unit: Database['public']['Enums']['weight_unit']; rpe: number }[]"
+        },
+        "callers": [
+          {
+            "path": "src/data/anchors.ts",
+            "contains": "rpc('anchor_evidence'"
+          }
+        ]
+      },
+      {
+        "name": "set_load_anchors",
+        "signature": "public.set_load_anchors(p_user_id uuid, p_anchors jsonb)",
+        "returns": "setof public.load_anchors",
+        "language": "sql",
+        "security": "invoker",
+        "volatility": "volatile",
+        "definedIn": "supabase/migrations/20260921000011_load_anchors.sql",
+        "definitionHistory": [
+          "supabase/migrations/20260921000011_load_anchors.sql"
+        ],
+        "privileges": {
+          "executeGrantedTo": [
+            "authenticated",
+            "service_role"
+          ],
+          "revokedFrom": [
+            "anon",
+            "public"
+          ]
+        },
+        "generatedTypes": {
+          "args": [
+            "p_user_id: string",
+            "p_anchors: Json"
+          ],
+          "returns": "Database['public']['Tables']['load_anchors']['Row'][]"
+        },
+        "callers": [
+          {
+            "path": "src/data/anchors.ts",
+            "contains": "rpc('set_load_anchors'"
+          }
+        ]
+      },
+      {
+        "name": "mutate_set_observation",
+        "signature": "public.mutate_set_observation(p_observation_id uuid, p_mutation_id uuid, p_revision bigint, p_expected_revision bigint, p_operation text, p_exercise_id uuid, p_set_number integer, p_values jsonb)",
+        "returns": "jsonb",
+        "language": "plpgsql",
+        "security": "definer",
+        "volatility": "volatile",
+        "definedIn": "supabase/migrations/20261027000028_set_observation_mutations.sql",
+        "definitionHistory": [
+          "supabase/migrations/20261027000028_set_observation_mutations.sql"
+        ],
+        "privileges": {
+          "executeGrantedTo": [
+            "authenticated"
+          ],
+          "revokedFrom": [
+            "anon",
+            "public"
+          ]
+        },
+        "generatedTypes": {
+          "args": [
+            "p_observation_id: string",
+            "p_mutation_id: string",
+            "p_revision: number",
+            "p_expected_revision: number",
+            "p_operation: string",
+            "p_exercise_id: string",
+            "p_set_number: number",
+            "p_values: Json"
+          ],
+          "returns": "Json"
+        },
+        "callers": [
+          {
+            "path": "src/data/workout.ts",
+            "contains": "rpc('mutate_set_observation'"
+          }
+        ]
+      },
+      {
+        "name": "complete_session",
+        "signature": "public.complete_session(p_session_id uuid, p_actual_duration_mins integer default null)",
+        "returns": "jsonb",
+        "language": "plpgsql",
+        "security": "invoker",
+        "volatility": "volatile",
+        "definedIn": "supabase/migrations/20260921000006_session_lifecycle.sql",
+        "definitionHistory": [
+          "supabase/migrations/20260921000006_session_lifecycle.sql"
+        ],
+        "privileges": {
+          "executeGrantedTo": [
+            "authenticated",
+            "service_role"
+          ],
+          "revokedFrom": [
+            "anon",
+            "public"
+          ]
+        },
+        "generatedTypes": {
+          "args": [
+            "p_session_id: string",
+            "p_actual_duration_mins?: number | null"
+          ],
+          "returns": "Json"
+        },
+        "callers": [
+          {
+            "path": "src/data/sessions.ts",
+            "contains": "rpc('complete_session'"
+          }
+        ]
+      },
+      {
+        "name": "complete_onboarding",
+        "signature": "public.complete_onboarding(p_location_name text, p_location_tier public.equipment_tier, p_equipment text[], p_experience_level public.experience_level, p_goal_preset public.goal_preset, p_sections public.section_type[], p_avoid_patterns public.movement_pattern[] default '{}', p_note text default null)",
+        "returns": "json",
+        "language": "plpgsql",
+        "security": "invoker",
+        "volatility": "volatile",
+        "definedIn": "supabase/migrations/20261002000023_onboarding_viability.sql",
+        "definitionHistory": [
+          "supabase/migrations/20260921000008_complete_onboarding.sql",
+          "supabase/migrations/20261002000023_onboarding_viability.sql"
+        ],
+        "privileges": {
+          "executeGrantedTo": [
+            "authenticated",
+            "service_role"
+          ],
+          "revokedFrom": [
+            "anon",
+            "public"
+          ]
+        },
+        "generatedTypes": {
+          "args": [
+            "p_location_name: string",
+            "p_location_tier: Database['public']['Enums']['equipment_tier']",
+            "p_equipment: string[]",
+            "p_experience_level: Database['public']['Enums']['experience_level']",
+            "p_goal_preset: Database['public']['Enums']['goal_preset']",
+            "p_sections: Database['public']['Enums']['section_type'][]",
+            "p_avoid_patterns?: Database['public']['Enums']['movement_pattern'][] | null",
+            "p_note?: string | null"
+          ],
+          "returns": "Json"
+        },
+        "callers": [
+          {
+            "path": "src/data/user-data.ts",
+            "contains": "rpc('complete_onboarding'"
+          }
+        ]
+      },
+      {
+        "name": "persist_session",
+        "signature": "public.persist_session(p_user_id uuid, p_session jsonb)",
+        "returns": "jsonb",
+        "language": "plpgsql",
+        "security": "invoker",
+        "volatility": "volatile",
+        "definedIn": "supabase/migrations/20261021000025_ladder_timing_persistence.sql",
+        "definitionHistory": [
+          "supabase/migrations/20260921000006_session_lifecycle.sql",
+          "supabase/migrations/20260921000017_deload_session_tag.sql",
+          "supabase/migrations/20261021000025_ladder_timing_persistence.sql"
+        ],
+        "privileges": {
+          "executeGrantedTo": [
+            "authenticated",
+            "service_role"
+          ],
+          "revokedFrom": [
+            "anon",
+            "public"
+          ]
+        },
+        "generatedTypes": {
+          "args": [
+            "p_user_id: string",
+            "p_session: Json"
+          ],
+          "returns": "Json"
+        },
+        "callers": [
+          {
+            "path": "src/data/sessions.ts",
+            "contains": "rpc('persist_session'"
+          },
+          {
+            "path": "supabase/functions/_shared/persist.ts",
+            "contains": "export const PERSIST_FUNCTION = 'persist_session'"
+          }
+        ],
+        "note": "The client persists an accepted workout on Start (src/data/sessions.ts). The edge module _shared/persist.ts also holds a persist_session writer, but generate-workout mounts only its acceptanceFor builder and does not write a session."
+      },
+      {
+        "name": "swap_session_exercise",
+        "signature": "public.swap_session_exercise(p_workout_exercise_id uuid, p_prescription jsonb)",
+        "returns": "jsonb",
+        "language": "plpgsql",
+        "security": "invoker",
+        "volatility": "volatile",
+        "definedIn": "supabase/migrations/20260921000006_session_lifecycle.sql",
+        "definitionHistory": [
+          "supabase/migrations/20260921000006_session_lifecycle.sql"
+        ],
+        "privileges": {
+          "executeGrantedTo": [
+            "authenticated",
+            "service_role"
+          ],
+          "revokedFrom": [
+            "anon",
+            "public"
+          ]
+        },
+        "generatedTypes": {
+          "args": [
+            "p_workout_exercise_id: string",
+            "p_prescription: Json"
+          ],
+          "returns": "Json"
+        },
+        "callers": [
+          {
+            "path": "src/data/sessions.ts",
+            "contains": "rpc('swap_session_exercise'"
+          },
+          {
+            "path": "supabase/functions/_shared/swap.ts",
+            "contains": "'swap_session_exercise',"
+          }
+        ]
+      },
+      {
+        "name": "swap_session_block",
+        "signature": "public.swap_session_block(p_block_id uuid, p_revisions jsonb)",
+        "returns": "jsonb",
+        "language": "plpgsql",
+        "security": "invoker",
+        "volatility": "volatile",
+        "definedIn": "supabase/migrations/20260921000013_swap_session_block.sql",
+        "definitionHistory": [
+          "supabase/migrations/20260921000013_swap_session_block.sql"
+        ],
+        "privileges": {
+          "executeGrantedTo": [
+            "authenticated",
+            "service_role"
+          ],
+          "revokedFrom": [
+            "anon",
+            "public"
+          ]
+        },
+        "generatedTypes": {
+          "args": [
+            "p_block_id: string",
+            "p_revisions: Json"
+          ],
+          "returns": "Json"
+        },
+        "callers": [
+          {
+            "path": "src/data/sessions.ts",
+            "contains": "rpc('swap_session_block'"
+          },
+          {
+            "path": "supabase/functions/_shared/swap.ts",
+            "contains": "'swap_session_block',"
+          }
+        ]
+      },
+      {
+        "name": "session_reconstruction",
+        "signature": "public.session_reconstruction(p_session_id uuid, p_kind public.reconstruction_kind)",
+        "returns": "jsonb",
+        "language": "sql",
+        "security": "invoker",
+        "volatility": "stable",
+        "definedIn": "supabase/migrations/20261110000030_block_movement_results.sql",
+        "definitionHistory": [
+          "supabase/migrations/20260921000010_session_reconstruction.sql",
+          "supabase/migrations/20261110000030_block_movement_results.sql"
+        ],
+        "privileges": {
+          "executeGrantedTo": [
+            "authenticated",
+            "service_role"
+          ],
+          "revokedFrom": [
+            "anon",
+            "public"
+          ]
+        },
+        "generatedTypes": {
+          "args": [
+            "p_session_id: string",
+            "p_kind: Database['public']['Enums']['reconstruction_kind']"
+          ],
+          "returns": "Json"
+        },
+        "callers": [
+          {
+            "path": "supabase/migrations/20260921000010_session_reconstruction.sql",
+            "contains": "select public.session_reconstruction(p_session_id, 'generated')"
+          },
+          {
+            "path": "supabase/migrations/20260921000010_session_reconstruction.sql",
+            "contains": "select public.session_reconstruction(p_session_id, 'performed')"
+          },
+          {
+            "path": "src/data/sessions.ts",
+            "contains": "rpc('session_as_generated'"
+          }
+        ],
+        "note": "Not called by name from the client: session_as_generated, session_as_intended_at_start and session_as_performed wrap it, and src/data/sessions.ts calls those wrappers."
+      },
+      {
+        "name": "save_favorite",
+        "signature": "public.save_favorite(p_user_id uuid, p_favorite jsonb)",
+        "returns": "jsonb",
+        "language": "plpgsql",
+        "security": "invoker",
+        "volatility": "volatile",
+        "definedIn": "supabase/migrations/20260921000016_saved_workouts.sql",
+        "definitionHistory": [
+          "supabase/migrations/20260921000016_saved_workouts.sql"
+        ],
+        "privileges": {
+          "executeGrantedTo": [
+            "authenticated",
+            "service_role"
+          ],
+          "revokedFrom": []
+        },
+        "generatedTypes": {
+          "args": [
+            "p_user_id: string",
+            "p_favorite: Json"
+          ],
+          "returns": "Json"
+        },
+        "callers": [
+          {
+            "path": "src/data/favorites.ts",
+            "contains": "rpc('save_favorite'"
+          }
+        ],
+        "note": "The base migrations declare no revoke for save_favorite (every other recorded RPC revokes from public and anon); its effective anon privilege depends on platform default privileges and is not re-verified offline."
+      },
+      {
+        "name": "generation_candidates",
+        "signature": "public.generation_candidates(p_user_id uuid, p_focus public.session_focus, p_section public.section_type, p_available_equipment text[], p_session_id uuid default null, p_relax_patterns boolean default false)",
+        "returns": "table (exercise_id text, name text, movement_patterns public.movement_pattern[], primary_patterns public.movement_pattern[], exercise_role public.exercise_role, component_movements text[], muscles jsonb, can_be_primary boolean, usable_equipment text[])",
+        "language": "sql",
+        "security": "invoker",
+        "volatility": "stable",
+        "definedIn": "supabase/migrations/20260921000005_generation_candidates.sql",
+        "definitionHistory": [
+          "supabase/migrations/20260921000005_generation_candidates.sql"
+        ],
+        "privileges": {
+          "executeGrantedTo": [
+            "authenticated",
+            "service_role"
+          ],
+          "revokedFrom": [
+            "anon",
+            "public"
+          ]
+        },
+        "generatedTypes": {
+          "args": [
+            "p_user_id: string",
+            "p_focus: Database['public']['Enums']['session_focus']",
+            "p_section: Database['public']['Enums']['section_type']",
+            "p_available_equipment: string[]",
+            "p_session_id?: string | null",
+            "p_relax_patterns?: boolean | null"
+          ],
+          "returns": "{ exercise_id: string; name: string; movement_patterns: Database['public']['Enums']['movement_pattern'][]; primary_patterns: Database['public']['Enums']['movement_pattern'][]; exercise_role: Database['public']['Enums']['exercise_role']; component_movements: string[]; muscles: Json; can_be_primary: boolean; usable_equipment: string[] }[]"
+        },
+        "callers": [
+          {
+            "path": "supabase/migrations/20260921000005_generation_candidates.sql",
+            "contains": "from public.generation_candidates("
+          },
+          {
+            "path": "supabase/migrations/20260927000018_generation_goal_scope.sql",
+            "contains": "from public.generation_candidates("
+          },
+          {
+            "path": "src/data/candidates.ts",
+            "contains": "rpc('generation_candidate_sets_for_goal'"
+          },
+          {
+            "path": "supabase/functions/_shared/generate.ts",
+            "contains": "const source = 'generation_candidate_sets_for_goal'"
+          }
+        ],
+        "note": "Not called by name from the client or edge function: generation_candidate_sets and generation_candidate_sets_for_goal wrap it per section, and the client (src/data/candidates.ts) and generate-workout (_shared/generate.ts) call generation_candidate_sets_for_goal."
+      }
+    ]
+  },
+  "generateWorkoutContract": {
+    "function": "generate-workout",
+    "entry": {
+      "path": "supabase/functions/generate-workout/index.ts",
+      "contains": "schema: generationRequestSchema"
+    },
+    "transport": "POST to the Supabase edge function generate-workout through GEN-01’s envelope (supabase/functions/_shared/envelope.ts). Gateway JWT verification is off in supabase/config.toml so the envelope verifies the bearer token itself and answers a typed 401; every response echoes X-Request-ID. The function reads with the caller’s own token and the platform-injected anon key and holds no service-role credential. The request and response schemas are the client’s own (src/state/schemas.ts), imported by the function; no second schema exists.",
+    "request": {
+      "schema": "generationRequestSchema",
+      "path": "src/state/schemas.ts",
+      "strict": true,
+      "fields": [
+        "request_id",
+        "goal",
+        "date",
+        "focus",
+        "requested_intensity",
+        "requested_duration_mins",
+        "location_id",
+        "notes",
+        "deload"
+      ],
+      "notes": "request_id must match req_<a>_<b>; goal is the purpose chosen for this workout, not the profile default; date is the caller’s local training day; requested_intensity 1–10; requested_duration_mins positive; location_id a UUID; notes at most 2000 characters or null; deload defaults to false."
+    },
+    "response": {
+      "union": "generationResponseSchema = union(generationSuccessSchema, errorResponseSchema)",
+      "success": {
+        "schema": "generationSuccessSchema",
+        "path": "src/state/schemas.ts",
+        "fields": [
+          "requestId",
+          "acceptance"
+        ]
+      },
+      "error": {
+        "schema": "errorResponseSchema",
+        "path": "src/state/schemas.ts",
+        "fields": [
+          "code",
+          "message",
+          "requestId",
+          "issues",
+          "failure",
+          "retryable"
+        ],
+        "notes": "generationErrorResponseSchema is an alias. failure carries a closed generation subtype and retryable may only narrow retry advice; both appear only for a client that sends the generation-errors=2 Accept capability."
+      },
+      "acceptance": {
+        "schema": "sessionAcceptanceSchema",
+        "path": "src/state/schemas.ts",
+        "fields": [
+          "date",
+          "location_id",
+          "session_focus",
+          "goal_preset",
+          "requested_duration_mins",
+          "effective_duration_target_mins",
+          "computed_duration_mins",
+          "requested_intensity",
+          "effective_intensity",
+          "adjustment_reason",
+          "generation_notes",
+          "prompt_version",
+          "contract_version",
+          "is_deload",
+          "workout"
+        ]
+      },
+      "output": {
+        "schema": "generationOutputSchema",
+        "path": "src/state/schemas.ts",
+        "fields": [
+          "title",
+          "overview",
+          "sections",
+          "estimated_duration_mins"
+        ]
+      }
+    },
+    "failures": [
+      "generation.no_candidates",
+      "generation.invalid_reference",
+      "generation.malformed_prescription",
+      "generation.duration_implausible",
+      "generation.upstream",
+      "generation.exhausted"
+    ],
+    "acceptCapabilities": [
+      "application/json; generation-errors=2",
+      "application/json; generation-errors=2; generation-attempts=1"
+    ],
+    "versions": {
+      "promptVersion": "5.4.0",
+      "contractVersion": "4.2.0",
+      "legacyContractVersion": "4.1.0"
+    },
+    "readsDuringGeneration": {
+      "detail": "performGeneration reads candidates, constraints, recent history, load anchors, conditioning history and the profile experience in parallel before composing; there is no other model call.",
+      "anchors": [
+        {
+          "path": "supabase/functions/_shared/generate.ts",
+          "contains": "const source = 'constraints_in_force'"
+        },
+        {
+          "path": "supabase/functions/_shared/generate.ts",
+          "contains": "const source = 'workout_sessions'"
+        },
+        {
+          "path": "supabase/functions/_shared/generate.ts",
+          "contains": "const source = 'load_anchors'"
+        },
+        {
+          "path": "supabase/functions/_shared/generate.ts",
+          "contains": "const source = 'conditioning_history'"
+        },
+        {
+          "path": "supabase/functions/_shared/generate.ts",
+          "contains": "const source = 'profiles'"
+        },
+        {
+          "path": "supabase/functions/_shared/generate.ts",
+          "contains": "deps.db.experience?.(userId)"
+        }
+      ]
+    },
+    "persistence": "generate-workout writes no session. It answers with the acceptance payload built by acceptanceFor (supabase/functions/_shared/persist.ts); Review’s Start persists that payload with persist_session from src/data/sessions.ts.",
+    "sectionAndSwap": "generate-section mounts the same envelope with swapRequestSchema (mode single or unit) and its result is stored through swap_session_exercise or swap_session_block.",
+    "anchors": [
+      {
+        "path": "supabase/functions/generate-workout/index.ts",
+        "contains": "Deno.serve(handleRequest)"
+      },
+      {
+        "path": "supabase/functions/generate-workout/index.ts",
+        "contains": "route: 'generate-workout'"
+      },
+      {
+        "path": "supabase/config.toml",
+        "contains": "[functions.generate-workout]"
+      },
+      {
+        "path": "src/state/schemas.ts",
+        "contains": "export const generationRequestSchema = z.strictObject({"
+      },
+      {
+        "path": "src/state/schemas.ts",
+        "contains": "export const generationResponseSchema = z.union([generationSuccessSchema, errorResponseSchema])"
+      },
+      {
+        "path": "src/state/schemas.ts",
+        "contains": "export const generationErrorResponseSchema = errorResponseSchema"
+      },
+      {
+        "path": "src/state/schemas.ts",
+        "contains": "export const CONTRACT_VERSION = '4.2.0'"
+      },
+      {
+        "path": "src/state/schemas.ts",
+        "contains": "export const LEGACY_CONTRACT_VERSION = '4.1.0'"
+      },
+      {
+        "path": "src/state/schemas.ts",
+        "contains": "export const GENERATION_ERROR_ACCEPT = 'application/json; generation-errors=2'"
+      },
+      {
+        "path": "src/state/schemas.ts",
+        "contains": "export const GENERATION_SINGLE_ATTEMPT_ACCEPT = `${GENERATION_ERROR_ACCEPT}; generation-attempts=1`"
+      },
+      {
+        "path": "src/state/schemas.ts",
+        "contains": "'generation.duration_implausible',"
+      },
+      {
+        "path": "supabase/functions/_shared/prompt.ts",
+        "contains": "export const PROMPT_VERSION = '5.4.0'"
+      },
+      {
+        "path": "supabase/functions/_shared/generate.ts",
+        "contains": "import { acceptanceFor } from './persist.ts'"
+      },
+      {
+        "path": "supabase/functions/generate-section/index.ts",
+        "contains": "schema: swapRequestSchema"
+      }
+    ]
+  },
+  "promptSizeCheck": {
+    "location": {
+      "path": "src/test/generation-prompt.test.ts",
+      "describe": "describe('reviewed V3 budget and request isolation'",
+      "test": "does not materially grow the fixture prompt with experience %s"
+    },
+    "bound": "assemblePrompt(promptInput({ experience })).measurement.totalBytes <= REVIEWED_V3_TOTAL_BYTES (14_661) + PROMPT_GROWTH_TOLERANCE_BYTES (256) + LADDER_TIMING_PROMPT_BYTES (the LADDER TIMING section plus its output-contract line, measured, and itself held under 800 bytes), for experience undefined and confident.",
+    "measurement": {
+      "path": "supabase/functions/_shared/prompt.ts",
+      "symbol": "measurePrompt",
+      "measures": "The full assembled prompt: systemBytes (SYSTEM_PROMPT) + userBytes (the built user message) = totalBytes, with section, candidate and anchored-exercise counts. assemblePrompt and the swap prompt (assembleSwapPrompt) both measure through it."
+    },
+    "companions": "The same file’s describe(\"prompt 5.1.1 measured against the captured v4.0.0 baseline\") records the exact measurement and holds ratios against the previous app’s prompt.",
+    "runsIn": "npm test (Vitest, src/**/*.test.{ts,tsx}); CI runs it on every pull request.",
+    "runtimeRecord": "generate.ts and claude.ts log promptBytes (measurement.totalBytes) for each generation; that is a log field, not a limit.",
+    "limits": "The bound is a unit-test gate over the fixture request, not a runtime ceiling: no code refuses an oversized live prompt, and section/swap prompts are measured but not bounded. V4 context added to the assembled prompt must stay inside this full-prompt check rather than be measured as a fragment.",
+    "anchors": [
+      {
+        "path": "src/test/generation-prompt.test.ts",
+        "contains": "const REVIEWED_V3_TOTAL_BYTES = 14_661"
+      },
+      {
+        "path": "src/test/generation-prompt.test.ts",
+        "contains": "const PROMPT_GROWTH_TOLERANCE_BYTES = 256"
+      },
+      {
+        "path": "src/test/generation-prompt.test.ts",
+        "contains": "REVIEWED_V3_TOTAL_BYTES + PROMPT_GROWTH_TOLERANCE_BYTES + LADDER_TIMING_PROMPT_BYTES"
+      },
+      {
+        "path": "src/test/generation-prompt.test.ts",
+        "contains": "expect(LADDER_TIMING_PROMPT_BYTES).toBeLessThan(800)"
+      },
+      {
+        "path": "src/test/generation-prompt.test.ts",
+        "contains": "describe('prompt 5.1.1 measured against the captured v4.0.0 baseline'"
+      },
+      {
+        "path": "supabase/functions/_shared/prompt.ts",
+        "contains": "export function measurePrompt("
+      },
+      {
+        "path": "supabase/functions/_shared/prompt.ts",
+        "contains": "totalBytes: systemBytes + userBytes"
+      },
+      {
+        "path": "supabase/functions/_shared/prompt.ts",
+        "contains": "export function assemblePrompt(input: PromptInput): AssembledPrompt {"
+      },
+      {
+        "path": "supabase/functions/_shared/swap.ts",
+        "contains": "measurement: measurePrompt(user, input)"
+      },
+      {
+        "path": "supabase/functions/_shared/generate.ts",
+        "contains": "promptBytes: composed.value.measurement.totalBytes"
+      },
+      {
+        "path": "vite.config.ts",
+        "contains": "include: ['src/**/*.test.{ts,tsx}']"
+      }
+    ]
+  },
+  "backgroundProcessing": {
+    "available": [
+      {
+        "capability": "Transactional RPCs (one PostgREST request is one transaction)",
+        "detail": "complete_session, persist_session, mutate_set_observation and the other recorded RPCs commit atomically inside one request. Work done in that transaction survives a closed tab once the request commits; nothing runs after the request returns.",
+        "anchors": [
+          {
+            "path": "supabase/functions/README.md",
+            "contains": "PostgREST runs one request in one transaction"
+          },
+          {
+            "path": "supabase/migrations/20260921000006_session_lifecycle.sql",
+            "contains": "create or replace function public.complete_session("
+          }
+        ]
+      },
+      {
+        "capability": "Row triggers in PL/pgSQL",
+        "detail": "Triggers run synchronously inside the writing transaction: fence_set_observation_write on set logs, on_auth_user_created on auth.users, the settings viability guards and the updated_at triggers.",
+        "anchors": [
+          {
+            "path": "supabase/migrations/20261027000028_set_observation_mutations.sql",
+            "contains": "create trigger fence_set_observation_write before insert or update or delete"
+          },
+          {
+            "path": "supabase/migrations/20260921000001_user_baseline.sql",
+            "contains": "create trigger on_auth_user_created"
+          },
+          {
+            "path": "supabase/migrations/20261002000022_settings_viability_guard.sql",
+            "contains": "create trigger profiles_refuse_non_viable_settings"
+          }
+        ]
+      },
+      {
+        "capability": "Idempotent mutation identity and revision ledger",
+        "detail": "set_observation_mutations records each observation mutation by id and revision; mutate_set_observation (security definer, fixed empty search_path) replays a retried mutation by identity and refuses a stale expected revision. It is an existing pattern for idempotent retries of observation writes, not a job runner.",
+        "anchors": [
+          {
+            "path": "supabase/migrations/20261027000028_set_observation_mutations.sql",
+            "contains": "create table if not exists public.set_observation_mutations ("
+          },
+          {
+            "path": "supabase/migrations/20261027000028_set_observation_mutations.sql",
+            "contains": "language plpgsql volatile security definer set search_path"
+          }
+        ]
+      },
+      {
+        "capability": "Edge functions invoked per authenticated request",
+        "detail": "generate-workout and generate-section run only when an authenticated client calls them, with the caller’s token and the platform anon key. They hold no service-role credential and have no schedule or database trigger.",
+        "anchors": [
+          {
+            "path": "supabase/config.toml",
+            "contains": "[functions.generate-section]"
+          },
+          {
+            "path": "supabase/functions/generate-workout/index.ts",
+            "contains": "neither is a secret, and no other credential is"
+          }
+        ]
+      },
+      {
+        "capability": "Client-local durable set-log queue (browser-bound)",
+        "detail": "EXE-07 writes each set to localStorage before dispatch and replays it with the same mutation identity. It runs only while the app is open, so it is not backend background processing; BRIEF §5.1 rules out relying on an open browser.",
+        "anchors": [
+          {
+            "path": "src/state/set-log-queue.ts",
+            "contains": "EXE-07 — the durable queue a set is written to before it is written anywhere"
+          }
+        ]
+      },
+      {
+        "capability": "Scheduled GitHub Actions workflow (keep-alive)",
+        "detail": "A repository cron pings the hosted project twice a week to keep it awake. It is repository automation that reads repository secrets, not a product job runner, and it processes no user data.",
+        "anchors": [
+          {
+            "path": ".github/workflows/keep-alive.yml",
+            "contains": "cron: '23 6 * * 1,4'"
+          }
+        ]
+      }
+    ],
+    "absent": [
+      {
+        "capability": "Scheduling, HTTP or queue extensions (pg_cron, pg_net, pgmq or Supabase Queues)",
+        "detail": "No base migration creates an extension or calls a scheduler, an HTTP client or a queue.",
+        "absentFrom": [
+          {
+            "under": "supabase/migrations/",
+            "pattern": "create extension|pg_cron|pg_net|pgmq|cron\\.schedule|net\\.http"
+          }
+        ]
+      },
+      {
+        "capability": "Asynchronous notification (LISTEN/NOTIFY)",
+        "detail": "No base migration notifies or listens.",
+        "absentFrom": [
+          {
+            "under": "supabase/migrations/",
+            "pattern": "notify|listen"
+          }
+        ]
+      },
+      {
+        "capability": "Job, queue or outbox table",
+        "detail": "No base migration creates a public table for queued, outboxed or scheduled work.",
+        "absentFrom": [
+          {
+            "under": "supabase/migrations/",
+            "pattern": "create table (if not exists )?public\\.[a-z_]*(queue|outbox|job)"
+          }
+        ]
+      },
+      {
+        "capability": "Database webhooks or scheduled edge functions",
+        "detail": "supabase/config.toml declares no schedule or webhook, and no migration installs a function hook or HTTP request trigger.",
+        "absentFrom": [
+          {
+            "under": "supabase/config.toml",
+            "pattern": "schedule|cron|webhook"
+          },
+          {
+            "under": "supabase/migrations/",
+            "pattern": "supabase_functions|http_request"
+          }
+        ]
+      },
+      {
+        "capability": "Stored user-scoped prepared training context",
+        "detail": "No base migration declares prepared or derived training-context storage; V4 adds it (TASK-002 owns the schema).",
+        "absentFrom": [
+          {
+            "under": "supabase/migrations/",
+            "pattern": "training_context|prepared_context"
+          }
+        ]
+      }
+    ],
+    "unverified": [
+      {
+        "capability": "Extension availability on the hosted project",
+        "detail": "Whether pg_cron, pg_net or Supabase Queues are enabled or can be enabled on the hosted project is unknown. The only repository capture (docs/backend/capture/inventory-2026-09-18T162244Z.txt, taken before the cutover) listed pg_stat_statements, pgcrypto, plpgsql, supabase_vault and uuid-ossp; it is stale.",
+        "verificationOwner": "Agent Runner v2 controller (credentialed capability probe) or the owner; never a worker",
+        "anchors": [
+          {
+            "path": "docs/backend/capture/inventory-2026-09-18T162244Z.txt",
+            "contains": "=== installed extensions ==="
+          }
+        ]
+      },
+      {
+        "capability": "Hosted schema parity with the base migration chain",
+        "detail": "Repository evidence covers migrations 29 and 30 (LIVE-PRE-1); current hosted parity with all 31 files is not re-verified offline.",
+        "verificationOwner": "Agent Runner v2 controller (disposable backend) or the owner; never a worker"
+      },
+      {
+        "capability": "Platform-scheduled or database-triggered function invocation",
+        "detail": "Whether the hosted plan permits scheduled or database-triggered edge-function calls is not recorded in the repository.",
+        "verificationOwner": "Agent Runner v2 controller or the owner; never a worker"
+      }
+    ],
+    "conclusion": "At base every server-side durable mechanism is synchronous with a client request: an RPC transaction, a trigger inside it, or the idempotent mutation ledger. No asynchronous backend runner (cron, queue, outbox worker, notification listener, webhook or scheduled function) is declared, and no prepared training-context storage exists. The client set-log queue is browser-bound. A V4 durable refresh therefore needs a newly specified mechanism, an engineering choice for the later tasks that own it, and its availability must be proven by controller-run verification on a disposable backend rather than assumed from this record."
+  },
+  "routes": {
+    "source": "src/app/router.tsx (createBrowserRouter; guards in src/app/guards.tsx)",
+    "screens": [
+      {
+        "screen": "Setup",
+        "path": "/onboarding",
+        "productScreen": "Onboarding, titled \"Set up CLEAR\"",
+        "guard": "OnboardingOnly: authenticated and not onboarded. An onboarded user is sent Home, and every Protected route sends a not-onboarded user here.",
+        "steps": [
+          "location",
+          "experience",
+          "goals",
+          "limitations",
+          "confirm"
+        ],
+        "stepNote": "All five steps are one route; no step has its own URL.",
+        "anchors": [
+          {
+            "path": "src/app/router.tsx",
+            "contains": "path: ONBOARDING_ROUTE"
+          },
+          {
+            "path": "src/app/guards.tsx",
+            "contains": "export const ONBOARDING_ROUTE = '/onboarding'"
+          },
+          {
+            "path": "src/app/Onboarding.tsx",
+            "contains": "export const ONBOARDING_TITLE = 'Set up CLEAR'"
+          },
+          {
+            "path": "src/state/onboarding.ts",
+            "contains": "export const ONBOARDING_STEPS = ["
+          }
+        ]
+      },
+      {
+        "screen": "Settings",
+        "path": "/settings",
+        "subPaths": [
+          "/settings/locations",
+          "/settings/formats"
+        ],
+        "productScreen": "Settings hub; Places and equipment at /settings/locations; Formats preview at /settings/formats",
+        "guard": "Protected",
+        "anchors": [
+          {
+            "path": "src/app/router.tsx",
+            "contains": "path: '/settings',"
+          },
+          {
+            "path": "src/app/router.tsx",
+            "contains": "path: '/settings/locations',"
+          },
+          {
+            "path": "src/app/FormatPreview.tsx",
+            "contains": "export const FORMAT_PREVIEW_ROUTE = '/settings/formats'"
+          },
+          {
+            "path": "src/app/Settings.tsx",
+            "contains": "id=\"settings-places\" heading=\"Places and equipment\""
+          }
+        ]
+      },
+      {
+        "screen": "Home",
+        "path": "/",
+        "productScreen": "Home, route title \"CLEAR\"",
+        "guard": "Protected",
+        "anchors": [
+          {
+            "path": "src/app/router.tsx",
+            "contains": "path: '/',"
+          },
+          {
+            "path": "src/app/router.tsx",
+            "contains": "<Protected title=\"CLEAR\">"
+          },
+          {
+            "path": "src/app/guards.tsx",
+            "contains": "export const AUTHENTICATED_HOME = '/'"
+          }
+        ]
+      },
+      {
+        "screen": "Generate",
+        "path": "/generate",
+        "productScreen": "Generate",
+        "guard": "Protected; the screen itself asks for a place to train",
+        "anchors": [
+          {
+            "path": "src/app/router.tsx",
+            "contains": "path: '/generate',"
+          }
+        ]
+      },
+      {
+        "screen": "Review",
+        "path": "/review",
+        "productScreen": "ReviewRoute",
+        "guard": "Protected. The workout arrives in navigation state (reviewHandoff); an entry carrying none gets the screen’s own no-workout state rather than a redirect.",
+        "anchors": [
+          {
+            "path": "src/app/router.tsx",
+            "contains": "path: '/review',"
+          },
+          {
+            "path": "src/app/router.tsx",
+            "contains": "<ReviewRoute />"
+          }
+        ]
+      },
+      {
+        "screen": "Workout",
+        "path": "/workout",
+        "productScreen": "Workout (focus mode)",
+        "guard": "Protected; Workout redirects Home when there is no active session",
+        "anchors": [
+          {
+            "path": "src/app/router.tsx",
+            "contains": "path: '/workout',"
+          },
+          {
+            "path": "src/app/Workout.tsx",
+            "contains": "void navigate(AUTHENTICATED_HOME, { replace: true })"
+          }
+        ]
+      },
+      {
+        "screen": "Summary",
+        "path": "/summary",
+        "productScreen": "Summary",
+        "guard": "Protected; Summary redirects Home when there is no completed session",
+        "anchors": [
+          {
+            "path": "src/app/router.tsx",
+            "contains": "path: '/summary',"
+          },
+          {
+            "path": "src/app/Summary.tsx",
+            "contains": "<Navigate to={AUTHENTICATED_HOME} replace />"
+          }
+        ]
+      },
+      {
+        "screen": "History",
+        "path": "/history",
+        "subPaths": [
+          "/history/:id"
+        ],
+        "productScreen": "History list; SessionDetail at /history/:id with route title \"Workout\"",
+        "guard": "Protected; whether an id is the user’s own session is answered by RLS and the screen’s error state",
+        "anchors": [
+          {
+            "path": "src/app/router.tsx",
+            "contains": "path: '/history',"
+          },
+          {
+            "path": "src/app/router.tsx",
+            "contains": "path: '/history/:id',"
+          },
+          {
+            "path": "src/app/router.tsx",
+            "contains": "<SessionDetail />"
+          }
+        ]
+      }
+    ],
+    "reconciliation": [
+      {
+        "screen": "Setup",
+        "kind": "route",
+        "requirementName": "Setup (V4 journeys; the V4 gallery titles the screen \"Setup\")",
+        "actual": "/onboarding, the Onboarding screen titled \"Set up CLEAR\"",
+        "resolution": "V4 Setup is the existing /onboarding route with its OnboardingOnly guard. There is no /setup route and none is to be added. The gallery’s \"Review your setup\" step corresponds to the existing confirm step (heading \"Here’s your setup\"); the Experience and Goal steps still exist at base, and hiding them is UI-D01 work inside this route, not a route change."
+      },
+      {
+        "screen": "Home",
+        "kind": "route",
+        "requirementName": "Home",
+        "actual": "/",
+        "resolution": "Home is the index route / (AUTHENTICATED_HOME); there is no /home. Onboarding completion and the Workout and Summary redirects all land on /."
+      },
+      {
+        "screen": "Settings",
+        "kind": "label",
+        "requirementName": "\"Training places\" (JOURNEY-002 and gallery state UI-D02)",
+        "actual": "The \"Places and equipment\" card on /settings, linking to /settings/locations (screen \"Places and equipment\")",
+        "resolution": "Training places is the existing Places and equipment card and its /settings/locations sub-route; there is no /settings/places route. Any heading change is UI-D02 presentation work for its owning task, not a route change."
+      },
+      {
+        "screen": "History",
+        "kind": "sub-route",
+        "requirementName": "/history/:id (JOURNEY-007, JOURNEY-009, JOURNEY-011)",
+        "actual": "/history/:id, SessionDetail with route title \"Workout\"",
+        "resolution": "Matches the journeys. Session detail is a child path of History, not a separate screen route."
+      },
+      {
+        "screen": "Review",
+        "kind": "state guard",
+        "requirementName": "/review and reload journeys (ENTRY-013, JOURNEY-008, JOURNEY-010)",
+        "actual": "/review reads its workout from navigation state; /workout and /summary redirect Home without an active or completed session",
+        "resolution": "The workout reloads in the journeys happen on /workout (JOURNEY-001 reloads Home). This record does not assert that /review survives a reload; a task that needs that must prove it on the real route."
+      }
+    ]
+  },
+  "scopeBoundary": {
+    "incomingTaskSet": {
+      "name": "CLEAR visual refinement, round-03-gallery-aligned revision 1 / approval 1",
+      "requirementsSet": "93cf163b6b79ab3644b653e81ffaba549ea3d0c1550039ff78a4353c0fbe0e9b",
+      "taskCount": 47,
+      "issues": "#628–#674",
+      "replacedBy": "Round 7 (#740–#764), whose code is on this base. V4 consumes the interfaces present at base and has no delivery prerequisite on an incoming task.",
+      "recommissionedByV4": []
+    },
+    "retiredV1RunnerBody": {
+      "body": "launch/gallery-aligned-20261105 (CLEAR V1 Runner body)",
+      "status": "Retired by owner decision on 2026-11-09; history only",
+      "resumed": false,
+      "stateCopied": false,
+      "touched": false
+    },
+    "galleryFixtureControllers": {
+      "inProductRoutes": [],
+      "detail": "The only product import from src/dev is the developer gallery route, gated by import.meta.env.DEV and folded out of production builds. The V4 gallery fixture (clear-workout-v4 at dbaacf3, gallery-workout-v4.tsx) is not in this repository at base.",
+      "anchors": [
+        {
+          "path": "src/app/router.tsx",
+          "contains": "const DevGallery = import.meta.env.DEV"
+        }
+      ],
+      "absentFrom": [
+        {
+          "under": "src/",
+          "pattern": "workout-v4"
+        },
+        {
+          "under": "src/app/router.tsx",
+          "pattern": "from '\\.\\./dev/|gallery-refinement|gallery-workout"
+        }
+      ]
+    },
+    "excludedScope": [
+      {
+        "item": "report/progress page or Home redesign",
+        "status": "not implemented"
+      },
+      {
+        "item": "Last/date row",
+        "status": "not implemented"
+      },
+      {
+        "item": "progress badge",
+        "status": "not implemented"
+      },
+      {
+        "item": "intensity helper copy",
+        "status": "not implemented"
+      },
+      {
+        "item": "conditioning-only or activity-done mode",
+        "status": "not implemented"
+      },
+      {
+        "item": "new lifting-only button",
+        "status": "not implemented"
+      },
+      {
+        "item": "second complexity control",
+        "status": "not implemented"
+      },
+      {
+        "item": "weekly quota balancing",
+        "status": "not implemented"
+      },
+      {
+        "item": "automatic cross-piece conditioning progression",
+        "status": "not implemented"
+      },
+      {
+        "item": "whole-catalog retagging",
+        "status": "not implemented"
+      },
+      {
+        "item": "new data platform",
+        "status": "not implemented"
+      },
+      {
+        "item": "mandatory reason logging",
+        "status": "not implemented"
+      },
+      {
+        "item": "taiko-specific programming",
+        "status": "not implemented"
+      },
+      {
+        "item": "extra fixed-rest/Power 3×3/Recovery 3→2 templates",
+        "status": "not implemented"
+      }
+    ],
+    "excludedScopeNote": "BRIEF §8 deferred scope. TASK-001 implements no product behaviour; each item is recorded here as excluded from the V4 graph.",
+    "productBehaviourChanged": false,
+    "editingSurface": [
+      "scripts/v4/verify-v4-baseline.mjs",
+      "scripts/v4/verify-v4-baseline.test.mjs",
+      "scripts/v4/v4-baseline.json",
+      "docs/journal/workout-v4-20261203/TASK-001.md"
+    ]
+  },
+  "verificationBoundary": {
+    "credentialedVerificationOwner": "Agent Runner v2 controller",
+    "controllerEnvironmentFile": ".env.runner.local",
+    "controllerEnvironmentIgnored": {
+      "path": ".gitignore",
+      "contains": ".env.*"
+    },
+    "controllerEnvironmentRemovedAfterVerification": true,
+    "workerCredentials": "none",
+    "workerProductionConnection": false,
+    "workerLocalSkipIsPersistenceEvidence": false,
+    "credentialNamePresenceIsPersistenceEvidence": false,
+    "thisCheckerConnectsToBackend": false,
+    "statement": "Disposable-backend prerequisites and credentialed task verification run only in the Agent Runner v2 controller with its git-ignored transient environment, which is removed afterward. Implementer and reviewer workers receive no production or service-role credential. A worker-local skipped spec or the mere presence of a credential name is never accepted as real-persistence completion evidence."
+  },
+  "privacy": {
+    "rows": "none",
+    "userIdentifiers": "none",
+    "credentials": "none",
+    "note": "Source-derived facts only. --check fails on UUIDs, email addresses, tokens, keys, hosted project hosts or connection strings."
+  }
+}
