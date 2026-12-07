@@ -424,7 +424,7 @@ describe('AC-V4-012-01 the untried increase needs three complete comparable uppe
   it('counts separate dates, not attempts: two attempts on one day are one date', () => {
     const outcome = evaluate([fives(2), fives(9), fives(9)])
     expect(outcome.kind).toBe('hold')
-    expect(outcome.reason).toBe('hold_working_load')
+    expect(outcome.reason).toBe('hold_reference')
   })
 
   it('needs every one of the three within eight weeks (56 days counts, 57 does not)', () => {
@@ -474,12 +474,23 @@ describe('AC-V4-012-01 the untried increase needs three complete comparable uppe
     expect(evaluate([fives(2), partial, unmeasured, fives(16)]).kind).toBe('hold')
   })
 
-  it('increases from the current working load only', () => {
-    // Three upper-target dates at 100, but the newest complete attempt was a self-chosen 110.
+  it('is stopped by a failed self-chosen heavier attempt, which never becomes the reference', () => {
+    // Three upper-target dates at 100, then a self-chosen 110 that missed a rep.
     const heavier = attempt({ daysAgo: 1, reps: [5, 5, 4], load: 110, prescribed: 100 })
     const outcome = evaluate([heavier, fives(2), fives(9), fives(16)])
     expect(outcome.kind).toBe('hold')
-    expect(outcome.reference?.load.value).toBe(110)
+    expect(outcome.suggested?.value).toBe(100)
+    expect(outcome.reference?.load.value).toBe(100)
+    expect(outcome.lastActual?.load?.value).toBe(110)
+  })
+
+  it('cannot be got round by choosing a heavier load and missing (review probe S2)', () => {
+    // Prescribed 100, the athlete chose 105 and missed: the next suggestion is not 105.
+    const chose = attempt({ daysAgo: 1, reps: [5, 4, 4], load: 105, prescribed: 100 })
+    const outcome = evaluate([chose, fives(5), fives(12)])
+    expect(outcome.kind).toBe('hold')
+    expect(outcome.suggested?.value).toBe(100)
+    expect(outcome.reference?.load.value).toBe(100)
   })
 })
 
@@ -534,12 +545,49 @@ describe('AC-V4-012-02 a fully measured successful higher actual is recognized a
     expect(outcome.suggested?.value).toBe(25)
   })
 
-  it('does not recognize a higher load whose reps fell below the band', () => {
+  it('does not recognize a higher load whose reps fell below the band, nor suggest it', () => {
     const outcome = evaluate([curlAt(1, 30, 25, { reps: [9, 8, 7] }), curlAt(8, 25)])
     expect(outcome.kind).toBe('hold')
-    // Ordinary difficulty at the chosen load: held there, not lowered.
-    expect(outcome.suggested?.value).toBe(30)
+    // The unsuccessful 30 is the last actual only; the demonstrated 25 is held.
+    expect(outcome.suggested?.value).toBe(25)
+    expect(outcome.reference?.load.value).toBe(25)
     expect(outcome.priorSuccessful?.load.value).toBe(25)
+    expect(outcome.lastActual?.load?.value).toBe(30)
+  })
+
+  it('never suggests a heavier load failed with every set too hard (review probe S2b)', () => {
+    const failed = attempt({ daysAgo: 1, reps: [3, 3, 3], load: 120, prescribed: 100, effort: 'too_hard' })
+    const outcome = evaluate([failed, fives(8)])
+    expect(outcome.kind).toBe('hold')
+    expect(outcome.suggested?.value).toBe(100)
+    expect(outcome.reference?.load.value).toBe(100)
+    expect(outcome.priorSuccessful?.load.value).toBe(100)
+  })
+
+  it('never suggests it again after the athlete accepts it and fails it a second time (review probe M2)', () => {
+    const first = attempt({ daysAgo: 5, reps: [3, 3, 3], load: 120, prescribed: 100, effort: 'too_hard' })
+    const again = attempt({ daysAgo: 1, reps: [3, 3, 3], load: 120, prescribed: 120, effort: 'too_hard' })
+    const outcome = evaluate([again, first, fives(10)])
+    expect(outcome.suggested?.value).not.toBe(120)
+    expect(outcome.suggested?.value).toBe(100)
+    expect(outcome.reference?.load.value).toBe(100)
+  })
+
+  it('keeps a recognized load as the reference, and labels a later attempt at it a hold', () => {
+    const missed = curlAt(1, 30, 30, { reps: [9, 8, 7] })
+    const outcome = evaluate([missed, curlAt(4, 30, 25), curlAt(8, 25)])
+    expect(outcome.kind).toBe('hold')
+    expect(outcome.suggested?.value).toBe(30)
+    expect(outcome.reference).toMatchObject({ load: { value: 30 }, date: daysBefore(4) })
+  })
+
+  it('suggests no number when no attempt was ever successful (never an unsuccessful load)', () => {
+    const ordinary = (daysAgo: number) => attempt({ daysAgo, reps: [5, 4, 4], load: 100, prescribed: 100, effort: 'about_right' })
+    const outcome = evaluate([ordinary(1), ordinary(5)])
+    expect(outcome.kind).toBe('none')
+    expect(outcome.suggested).toBeNull()
+    expect(outcome.reference).toBeNull()
+    expect(outcome.reason).toBe('no_successful_load')
   })
 
   it('never turns an unperformed suggestion into a demonstrated baseline', () => {
@@ -622,14 +670,14 @@ describe('AC-V4-012-03 the contextual decrease', () => {
 
   it('does not qualify misses without a too-hard Effort on those sets', () => {
     const ordinary = (daysAgo: number) => attempt({ daysAgo, reps: [4, 3, 5], load: 100, prescribed: 100, effort: [null, 'about_right', 'too_hard'] })
-    const outcome = evaluate([ordinary(1), ordinary(5), ordinary(9)])
+    const outcome = evaluate([ordinary(1), ordinary(5), ordinary(9), fives(20)])
     expect(outcome.kind).toBe('hold')
     expect(outcome.suggested?.value).toBe(100)
   })
 
   it('does not qualify a minority of failing sets', () => {
     const one = (daysAgo: number) => attempt({ daysAgo, reps: [4, 5, 5], load: 100, prescribed: 100, effort: ['too_hard', null, null] })
-    expect(evaluate([one(1), one(5), one(9)]).kind).toBe('hold')
+    expect(evaluate([one(1), one(5), one(9), fives(20)]).kind).toBe('hold')
   })
 
   it('does not qualify incomplete evidence', () => {
@@ -656,6 +704,41 @@ describe('AC-V4-012-03 the contextual decrease', () => {
     const above = (daysAgo: number) =>
       attempt({ daysAgo, reps: [4, 3, 5], load: 110, prescribed: 100, effort: ['too_hard', 'too_hard', null] })
     expect(evaluate([above(1), above(5)]).kind).not.toBe('decrease')
+  })
+
+  it('decreases below a load the athlete dropped to and still failed (review probe M1)', () => {
+    // Prescribed 100; sets at 100, 95, 95 with 4, 3, 3 reps, all too hard — twice.
+    const dropped = (daysAgo: number) =>
+      attempt({ daysAgo, reps: [4, 3, 3], load: [100, 95, 95], prescribed: 100, effort: 'too_hard' })
+    const outcome = evaluate([dropped(1), dropped(5), fives(20)])
+    expect(outcome.kind).toBe('decrease')
+    expect(outcome.suggested?.value).toBe(90)
+    expect(outcome.reason).toBe('decrease_to_lower_step')
+    // A supported lower success below the failed loads is preferred.
+    const supported = evaluate([dropped(1), dropped(5), fives(20, 85), fives(30, 95)])
+    expect(supported.suggested?.value).toBe(85)
+    expect(supported.reason).toBe('decrease_to_lower_successful_actual')
+  })
+
+  it('decreases below the load actually performed when it was under the prescribed load (review probe S4)', () => {
+    const under = (daysAgo: number) =>
+      attempt({ daysAgo, reps: [4, 3, 3], load: 95, prescribed: 100, effort: 'too_hard' })
+    const outcome = evaluate([under(1), under(5)])
+    expect(outcome.kind).toBe('decrease')
+    expect(outcome.suggested?.value).toBe(90)
+  })
+
+  it('holds the lower load once it is demonstrated after a decrease, rather than returning to the failed one', () => {
+    const outcome = evaluate([fives(2, 95), failing(6), failing(10), fives(20)])
+    expect(outcome.kind).toBe('hold')
+    expect(outcome.suggested?.value).toBe(95)
+    expect(outcome.reference?.load.value).toBe(95)
+    // The heaviest success keeps its own date and meaning.
+    expect(outcome.priorSuccessful).toMatchObject({ load: { value: 100 }, date: daysBefore(20) })
+    // Choosing and making the old load again is recognized at once.
+    const back = evaluate([fives(1, 100, { prescribed: 95 }), fives(2, 95), failing(6), failing(10), fives(20)])
+    expect(back.kind).toBe('recognized_higher_actual')
+    expect(back.suggested?.value).toBe(100)
   })
 
   it('invents no lower load when availability is unknown and no lower success exists', () => {
@@ -803,6 +886,16 @@ describe('AC-V4-012-05 dated prior performance is kept without age-only decay', 
     expect(outcome.priorSuccessful).toMatchObject({ load: { value: 100 }, date: daysBefore(80) })
     expect(outcome.lastActual).toMatchObject({ load: { value: 90 }, date: daysBefore(2) })
     expect(outcome.gap).toBe(false)
+  })
+
+  it('does not lower the held reference for one lighter session without a gap (review reading S1)', () => {
+    const lighter = fives(1, 90, { prescribed: 100 })
+    const outcome = evaluate([lighter, fives(4), fives(8)])
+    expect(outcome.kind).toBe('hold')
+    expect(outcome.suggested?.value).toBe(100)
+    expect(outcome.reference).toMatchObject({ load: { value: 100 }, date: daysBefore(4) })
+    expect(outcome.lastActual).toMatchObject({ load: { value: 90 }, date: daysBefore(1) })
+    expect(outcome.reason).toBe('hold_reference')
   })
 
   it('withholds a fresh increase that the return actuals do not yet support', () => {

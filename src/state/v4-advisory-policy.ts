@@ -20,35 +20,44 @@
  *     Power, assisted load, top/back-off and pyramid schemes, conditioning
  *     formats and sections, conditioning load ranges, warm-ups, deloads and
  *     Recovery sessions never enter the numeric algorithm.
+ *   · **The demonstrated reference.** Only a complete, fully measured,
+ *     successful attempt at one load is ever a reference or a held load. The
+ *     reference is the heaviest such load, except that a qualifying decrease
+ *     resets it below the load that was failed, and after a gap (more than 14
+ *     days between comparable attempts) the first successful return attempt
+ *     reassesses it. An unsuccessful, unmeasured, mixed or unperformed load —
+ *     a failed heavier choice, a prescription, a suggestion — never becomes
+ *     the reference or the suggested load, and one lighter session without a
+ *     gap never lowers it. With no successful attempt there is no number.
  *   · **Untried increase.** The next available equipment step above the
- *     current working load, only after three complete upper-target attempts at
- *     that load on separate dates, all within eight weeks and the newest within
- *     14 days of the evaluation date, with no comparable miss or supplied
- *     too-hard result since the oldest of them. The rep band is kept; reps
- *     above its top never widen it, and no rep target is changed here.
- *   · **Demonstrated higher actual.** A complete, fully measured, successful
- *     attempt at one load above what was prescribed (or, with no absolute
- *     target, above the previous working load) is recognized at once. A single
- *     heavier set never stands for unknown, absent or mixed sets, and a
- *     prescribed or suggested load that was not performed is never evidence.
+ *     reference, only after three complete upper-target attempts at that load
+ *     on separate dates, all within eight weeks and the newest within 14 days
+ *     of the evaluation date, with no comparable miss or supplied too-hard
+ *     result since the oldest of them. The rep band is kept; reps above its
+ *     top never widen it, and no rep target is changed here.
+ *   · **Demonstrated higher actual.** A successful attempt above the
+ *     reference (or, with no reference yet, above its own accepted target) is
+ *     recognized at once, without the increase rule. A single heavier set
+ *     never stands for unknown, absent or mixed sets.
  *   · **Contextual decrease.** Among the latest three complete attempts at the
  *     same prescribed load, at least two — the latest included — have a
  *     majority of intended working sets below the prescribed minimum, each of
  *     those marked too hard and performed at or below that load. The decrease
- *     goes to the heaviest supported lower successful actual, else the next
- *     lower available step. An isolated miss, high effort with the reps made,
- *     a miss without a too-hard mark or incomplete evidence never qualifies.
+ *     goes below the lightest load those sets were failed at: to the heaviest
+ *     supported successful actual below it, else the next lower available
+ *     step. An isolated miss, high effort with the reps made, a miss without a
+ *     too-hard mark or incomplete evidence never qualifies.
  *   · **Equipment steps.** Configured per equipment and unit
  *     (`ADVISORY_EQUIPMENT_STEPS`, overridable). Unknown equipment or unit
  *     means unknown availability: no next load is invented. There is no
  *     percentage step, no rounding to a rack and no fallback increment.
  *   · **Gaps.** No age-only decay. Prior performance keeps its date and its
  *     load; the increase rule's recency withholds an unsupported fresh
- *     increase; return actuals become the newest evidence; an explicit
+ *     increase; successful return actuals reassess the reference; an explicit
  *     Recovery request withholds an increase and invents no Recovery number.
- *   · **Separate meanings.** The working reference the decision rests on, the
- *     heaviest prior success, the last actual and the `load_anchors` estimate
- *     (carried through, never read by the decision) are four fields.
+ *   · **Separate meanings.** The demonstrated reference the decision rests on,
+ *     the heaviest prior success, the last actual and the `load_anchors`
+ *     estimate (carried through, never read by the decision) are four fields.
  *   · **Guidance.** Every decision is editable guidance. No mood, note,
  *     numeric RPE or questionnaire is read, and missing Effort is unknown.
  *
@@ -372,7 +381,10 @@ export interface AdvisoryInput {
 export type AdvisoryReason =
   | 'out_of_scope'
   | 'no_evidence'
+  /** No complete attempt at one load: nothing was demonstrated. */
   | 'incomplete_evidence'
+  /** Complete attempts, none successful: no demonstrated load to suggest. */
+  | 'no_successful_load'
   | 'increase_supported'
   /** The increase rule held, but no available step above is known: hold. */
   | 'increase_without_available_step'
@@ -385,7 +397,8 @@ export type AdvisoryReason =
   | 'decrease_without_available_step'
   /** No comparable attempt in the last 14 days: the prior load is held, undecayed. */
   | 'hold_after_gap'
-  | 'hold_working_load'
+  /** The demonstrated reference, held. */
+  | 'hold_reference'
 
 /** A load that was performed, on the date it was performed. */
 export interface DemonstratedLoad {
@@ -444,7 +457,10 @@ export interface AdvisoryOutcome {
   readonly band: RepBand
   /** A suggestion is guidance the athlete may change; nothing here permits or refuses. */
   readonly guidance: 'editable'
-  /** The working load the decision rests on: the newest complete single-load attempt. */
+  /**
+   * The demonstrated successful load the decision rests on and a hold suggests.
+   * Never an unsuccessful, unmeasured, mixed or unperformed load.
+   */
   readonly reference: DemonstratedLoad | null
   /** The heaviest fully measured successful load, dated, never decayed. */
   readonly priorSuccessful: DemonstratedLoad | null
@@ -483,6 +499,8 @@ interface AttemptRead {
   /** The load the decrease rule groups by: the prescribed load, else the performed one. */
   readonly groupLoad: number | null
   readonly failing: boolean
+  /** The lightest load a below-minimum, too-hard intended set was performed at. */
+  readonly lowestFailedLoad: number | null
 }
 
 function readAttempt(attempt: AdvisoryAttempt, context: ComparableContext): AttemptRead {
@@ -524,8 +542,7 @@ function readAttempt(attempt: AdvisoryAttempt, context: ComparableContext): Atte
   const failingSets =
     complete && groupLoad !== null
       ? measured.filter((set) => set.reps < minimum && set.effort === 'too_hard' && set.load.value <= groupLoad + SAME_LOAD)
-          .length
-      : 0
+      : []
 
   return {
     attempt,
@@ -539,7 +556,8 @@ function readAttempt(attempt: AdvisoryAttempt, context: ComparableContext): Atte
     tooHard: read.some((set) => set.effort === 'too_hard'),
     prescribed,
     groupLoad,
-    failing: complete && failingSets * 2 > count,
+    failing: complete && failingSets.length * 2 > count,
+    lowestFailedLoad: failingSets.length === 0 ? null : Math.min(...failingSets.map((set) => set.load.value)),
   }
 }
 
@@ -571,6 +589,13 @@ function dayOf(date: string): number | null {
 
 function dateOf(day: number): string {
   return new Date(day * DAY_MS).toISOString().slice(0, 10)
+}
+
+/** Whole days from `from` to `to`; 0 when either is not a real date. */
+function daysBetween(from: string, to: string): number {
+  const start = dayOf(from)
+  const end = dayOf(to)
+  return start === null || end === null ? 0 : end - start
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -639,8 +664,8 @@ export function evaluateAdvisoryPolicy(input: AdvisoryInput): AdvisoryOutcome {
     .map((attempt) => readAttempt(attempt, context))
 
   const newest = reads[0]
-  const current = reads.find((read) => read.singleLoad !== null)
-  const reference = current === undefined ? null : demonstrated(current, amount)
+  const held = demonstratedReference(reads)
+  const reference = held.reference === null ? null : demonstrated(held.reference, amount)
   const gap = newest !== undefined && asOfDay - (dayOf(newest.attempt.date) ?? asOfDay) > ADVISORY_POLICY.increase.newestWithinDays
 
   const result = (
@@ -665,47 +690,115 @@ export function evaluateAdvisoryPolicy(input: AdvisoryInput): AdvisoryOutcome {
   if (newest === undefined) return result('none', null, 'no_evidence')
 
   // ── Contextual decrease ──
-  const latestComplete = reads.find((read) => read.complete)
-  if (latestComplete !== undefined && latestComplete.failing && latestComplete.groupLoad !== null) {
-    const prescribedLoad = latestComplete.groupLoad
-    const latest = reads
-      .filter((read) => read.complete && read.groupLoad !== null && sameLoad(read.groupLoad, prescribedLoad))
-      .slice(0, ADVISORY_POLICY.decrease.latestAttempts)
-    if (latest.filter((read) => read.failing).length >= ADVISORY_POLICY.decrease.qualifyingAttempts) {
-      const lowerActual = lowerSuccess(reads, prescribedLoad)
-      if (lowerActual !== null) return result('decrease', lowerActual, 'decrease_to_lower_successful_actual')
-      const lowerStep = steps === null ? null : nextStepBelow(steps, prescribedLoad)
-      if (lowerStep !== null) return result('decrease', lowerStep, 'decrease_to_lower_step')
-      return result('none', null, 'decrease_without_available_step')
-    }
+  const decrease = decreaseAt(reads)
+  if (decrease !== null) {
+    const lowerActual = heaviestSuccessBelow(reads, decrease.failedLoad)?.singleLoad ?? null
+    if (lowerActual !== null) return result('decrease', lowerActual, 'decrease_to_lower_successful_actual')
+    const lowerStep = steps === null ? null : nextStepBelow(steps, decrease.failedLoad)
+    if (lowerStep !== null) return result('decrease', lowerStep, 'decrease_to_lower_step')
+    return result('none', null, 'decrease_without_available_step')
   }
 
-  if (current === undefined || current.singleLoad === null) return result('none', null, 'incomplete_evidence')
-  const workingLoad = current.singleLoad
+  const referenceLoad = held.reference?.singleLoad ?? null
+  if (referenceLoad === null) {
+    return result('none', null, reads.some((read) => read.complete) ? 'no_successful_load' : 'incomplete_evidence')
+  }
 
   // ── Untried increase ──
-  const validThrough = increaseGate(reads, workingLoad, asOfDay)
+  const validThrough = increaseGate(reads, referenceLoad, asOfDay)
   if (validThrough !== null) {
-    if (input.recovery === true) return result('hold', workingLoad, 'increase_withheld_for_recovery')
-    const next = steps === null ? null : nextStepAbove(steps, workingLoad)
-    if (next === null) return result('hold', workingLoad, 'increase_without_available_step')
+    if (input.recovery === true) return result('hold', referenceLoad, 'increase_withheld_for_recovery')
+    const next = steps === null ? null : nextStepAbove(steps, referenceLoad)
+    if (next === null) return result('hold', referenceLoad, 'increase_without_available_step')
     return result('increase', next, 'increase_supported', validThrough)
   }
 
-  // ── Demonstrated higher actual ──
-  if (current.successful) {
-    const before = current.prescribed ?? previousWorkingLoad(reads, current)
-    if (before !== null && workingLoad > before + SAME_LOAD) {
-      return result('recognized_higher_actual', workingLoad, 'recognized_higher_actual')
-    }
+  // ── Demonstrated higher actual: the newest complete attempt raised the reference ──
+  if (held.raisedBy !== null && held.raisedBy === reads.find((read) => read.complete)) {
+    return result('recognized_higher_actual', referenceLoad, 'recognized_higher_actual')
   }
 
-  return result('hold', workingLoad, gap ? 'hold_after_gap' : 'hold_working_load')
+  return result('hold', referenceLoad, gap ? 'hold_after_gap' : 'hold_reference')
+}
+
+interface HeldReference {
+  /** The attempt that demonstrates the reference load, or null when none does. */
+  readonly reference: AttemptRead | null
+  /** The attempt whose success last raised the reference, while it still stands. */
+  readonly raisedBy: AttemptRead | null
 }
 
 /**
- * The increase rule at the working load: the date through which it holds, or
- * null. `reads` is newest first.
+ * The demonstrated reference, replayed oldest to newest so every consumer gets
+ * the same answer from the same evidence. `reads` is newest first.
+ *
+ *   · Only a successful single-load attempt can set it.
+ *   · A heavier success raises it at once; the same load refreshes its date; a
+ *     lighter success leaves it where it is — unless it is the first success
+ *     after a gap, which reassesses it.
+ *   · A qualifying decrease resets it to the heaviest success below the load
+ *     that was failed, or to nothing until a lighter load is demonstrated.
+ */
+function demonstratedReference(reads: readonly AttemptRead[]): HeldReference {
+  let reference: AttemptRead | null = null
+  let raisedBy: AttemptRead | null = null
+  let reassess = false
+
+  for (let index = reads.length - 1; index >= 0; index -= 1) {
+    const read = reads[index]
+    const previous = reads[index + 1]
+    if (previous !== undefined && daysBetween(previous.attempt.date, read.attempt.date) > ADVISORY_POLICY.increase.newestWithinDays) {
+      reassess = true
+    }
+
+    const load = read.singleLoad
+    if (read.successful && load !== null) {
+      const before = reference?.singleLoad ?? null
+      if (before === null || reassess) {
+        const raised = before === null ? read.prescribed !== null && load > read.prescribed + SAME_LOAD : load > before + SAME_LOAD
+        reference = read
+        raisedBy = raised ? read : null
+        reassess = false
+      } else if (load > before + SAME_LOAD) {
+        reference = read
+        raisedBy = read
+      } else if (sameLoad(load, before)) {
+        reference = read
+        raisedBy = null
+      }
+    }
+
+    const decrease = decreaseAt(reads.slice(index))
+    if (decrease !== null) {
+      reference = heaviestSuccessBelow(reads.slice(index), decrease.failedLoad)
+      raisedBy = null
+    }
+  }
+
+  return { reference, raisedBy }
+}
+
+/**
+ * The contextual decrease over `reads` (newest first), as of its newest
+ * attempt: the lightest load the qualifying failures were performed at, or
+ * null when the rule does not hold.
+ */
+function decreaseAt(reads: readonly AttemptRead[]): { readonly failedLoad: number } | null {
+  const latest = reads.find((read) => read.complete)
+  if (latest === undefined || !latest.failing || latest.groupLoad === null) return null
+  const prescribedLoad = latest.groupLoad
+  const failing = reads
+    .filter((read) => read.complete && read.groupLoad !== null && sameLoad(read.groupLoad, prescribedLoad))
+    .slice(0, ADVISORY_POLICY.decrease.latestAttempts)
+    .filter((read) => read.failing)
+  if (failing.length < ADVISORY_POLICY.decrease.qualifyingAttempts) return null
+  const failedLoads = failing.flatMap((read) => (read.lowestFailedLoad === null ? [] : [read.lowestFailedLoad]))
+  return failedLoads.length === 0 ? null : { failedLoad: Math.min(...failedLoads) }
+}
+
+/**
+ * The increase rule at the reference load: the date through which it holds,
+ * or null. `reads` is newest first.
  */
 function increaseGate(reads: readonly AttemptRead[], load: number, asOfDay: number): string | null {
   const { upperTargetDates, windowDays, newestWithinDays } = ADVISORY_POLICY.increase
@@ -727,18 +820,12 @@ function increaseGate(reads: readonly AttemptRead[], load: number, asOfDay: numb
   return interrupted ? null : dateOf(newestDay + newestWithinDays)
 }
 
-/** The working load of the complete single-load attempt before `current`. */
-function previousWorkingLoad(reads: readonly AttemptRead[], current: AttemptRead): number | null {
-  const index = reads.indexOf(current)
-  return reads.slice(index + 1).find((read) => read.singleLoad !== null)?.singleLoad ?? null
-}
-
-/** The heaviest successful load strictly below `load`, or null. */
-function lowerSuccess(reads: readonly AttemptRead[], load: number): number | null {
-  let best: number | null = null
+/** The heaviest successful attempt strictly below `load`, the newest of equals. `reads` is newest first. */
+function heaviestSuccessBelow(reads: readonly AttemptRead[], load: number): AttemptRead | null {
+  let best: AttemptRead | null = null
   for (const read of reads) {
     if (!read.successful || read.singleLoad === null || read.singleLoad >= load - SAME_LOAD) continue
-    if (best === null || read.singleLoad > best) best = read.singleLoad
+    if (best === null || (best.singleLoad !== null && read.singleLoad > best.singleLoad + SAME_LOAD)) best = read
   }
   return best
 }
