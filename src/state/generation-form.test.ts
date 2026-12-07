@@ -25,7 +25,6 @@ import {
   initialDraft,
   inputFrom,
   effectiveIntensity,
-  intensityNote,
   REQUESTED_INTENSITY_RANGE,
   needsFirstWorkoutGuidance,
   NOTES_MAX_LENGTH,
@@ -308,21 +307,12 @@ describe('intensity (REQ-004, REQ-009 U27, v3 delta §2.2)', () => {
     }
   })
 
-  it('says what the Goal makes of the choice, Recovery’s gentle ceiling included', () => {
-    expect(intensityNote(null, 5)).toBe('Your goal sets how it is used.')
-    expect(intensityNote('strength', 6)).toBe('Strength works at 3 to 10.')
-    expect(intensityNote('strength', 1)).toBe('Strength works at 3 to 10, so 1 is composed as 3.')
-    expect(intensityNote('active_recovery', 8)).toBe(
-      'Recovery works at 1 to 3, so 8 is composed as 3.',
-    )
-    for (const goal of Constants.public.Enums.goal_preset) {
-      for (let value = 1; value <= 10; value += 1) {
-        const effective = effectiveIntensity(goal, value)
-        if (effective !== value) {
-          expect(intensityNote(goal, value)).toContain(`${value} is composed as ${effective}.`)
-        }
-      }
-    }
+  // V4 TASK-006 (REQ-006, AC-V4-006-03): the Intensity carries no helper, so
+  // the sentence that described the Goal's range ("… works at 1 to 3, so 8 is
+  // composed as 3.") is gone with its function, `intensityNote`.
+  it('describes nothing about the choice: no intensity-description function remains', async () => {
+    const form = await import('./generation-form')
+    expect('intensityNote' in form).toBe(false)
   })
 
   it('starts on the program’s own start with no recommendation, whatever Goal is stored', () => {

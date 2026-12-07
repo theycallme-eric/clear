@@ -929,9 +929,10 @@ backendTest('generate: the full real form, selection, disabled, validation and r
 
   const recovery = page.getByRole('button', { name: 'Recovery session', exact: true })
   await recovery.click()
-  // U27 (TASK-017 #499): every goal requests 1–10; Recovery's 1–3 is applied downstream and said
-  // in the slider's hint, so the top of the slider is asked for and read as composed at 3.
-  // Test-update rule 2026-11-23: the build read the slider capped at max '3'.
+  // U27 (TASK-017 #499): every goal requests 1–10; Recovery's 1–3 is applied downstream.
+  // V4 TASK-006 (REQ-006): the slider no longer says so (no helper or description), and
+  // Recovery offers only Upper, Lower and Full body. It drew Power disabled and read the
+  // slider's description as "Recovery works at 1 to 3, so 10 is composed as 3.".
   await slider.focus()
   await slider.press('End')
   await evidence.shot('Generate', '/generate', 'recovery-override', at, 'Generate', async () => {
@@ -939,11 +940,9 @@ backendTest('generate: the full real form, selection, disabled, validation and r
     await expect(slider).toHaveAttribute('min', '1')
     await expect(slider).toHaveAttribute('max', '10')
     await expect(slider).toHaveValue('10')
-    await expect(slider).toHaveAccessibleDescription('Recovery works at 1 to 3, so 10 is composed as 3.')
-    const power = anchor.getByRole('button', { name: 'Power', exact: true })
-    await expect(power).toBeDisabled()
-    // Disabled is said by the control and its cursor, not by a tint alone.
-    expect(await power.evaluate((el) => getComputedStyle(el).cursor)).toBe('not-allowed')
+    expect(await slider.getAttribute('aria-describedby')).toBeNull()
+    await expect(anchor.getByRole('button')).toHaveText(['Upper body', 'Lower body', 'Full body'])
+    await expect(anchor.getByRole('button', { name: 'Power', exact: true })).toHaveCount(0)
   }, { skins: true })
   evidence.disposition('Generate', '/generate', 'profile-or-places-loading',
     'BootGate follows the same shared query keys and withholds the route tree while they are pending; the native surface is Boot, pictured by the boot case.',
@@ -1028,15 +1027,21 @@ backendTest('generate-reads: Goal and Focus ownership, missing goal, no place an
     // confirmation. Test-update rule 2026-11-23: the build read it here; its absence is read instead.
     await expect(page.getByText(/^No \w+ in 16 days\.$/)).toHaveCount(0)
   })
+  // V4 TASK-006 (UI-D03): the Focus value opens the shared Focus dialog (it was
+  // an inline disclosure with its expanded state); a choice commits and closes it.
   await page.getByRole('button', { name: 'Lower body, change focus', exact: true }).click()
-  const focusGroup = page.getByRole('group', { name: 'Focus for this workout', exact: true })
-  await focusGroup.getByRole('button', { name: 'Upper body', exact: true }).click()
+  const focusDialog = page.getByRole('dialog', { name: 'Focus', exact: true })
+  await focusDialog.getByRole('radio', { name: 'Upper body', exact: true }).click()
+  await expect(focusDialog).toHaveCount(0)
   await evidence.shot('Generate', '/generate', 'focus-override', at, 'Generate', async () => {
-    await expect(page.getByRole('button', { name: 'Upper body, change focus', exact: true })).toHaveAttribute('aria-expanded', 'true')
-    await expect(focusGroup.getByRole('button', { name: 'Upper body', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('button', { name: 'Upper body, change focus', exact: true })).toHaveText('Upper body')
+    await expect(page.getByRole('button', { name: 'Upper body, change focus', exact: true })).toHaveAttribute('aria-haspopup', 'dialog')
+    await visibleText(page, 'this workout only')
     expect(new URL(page.url()).searchParams.get('override')).toBe('upper_body')
   }, { skins: true })
-  await page.getByRole('button', { name: 'Use the recommended focus', exact: true }).click()
+  await page.getByRole('button', { name: 'Upper body, change focus', exact: true }).click()
+  await focusDialog.getByRole('button', { name: 'Use the recommended focus', exact: true }).click()
+  await expect(focusDialog).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Lower body, change focus', exact: true })).toHaveText('Lower body')
   evidence.note('contract', 'Focus stays Generate’s for this workout only: the override lives in the URL and "Use the recommended focus" returns to the history recommendation.')
   await page.unroute(REST)

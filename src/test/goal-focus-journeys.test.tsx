@@ -23,8 +23,9 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { WORKOUT_ROUTE } from '../app/ActiveSessionPrompt'
 import {
   FIRST_WORKOUT_MESSAGE,
-  OVERRIDE_GROUP_LABEL,
+  FOCUS_CLOSE_LABEL,
   OVERRIDE_SCOPE,
+  RECOVERY_FOCUS_TITLE,
   RECOVERY_LABEL,
 } from '../app/Generate'
 import { REGENERATE_LABEL, START_LABEL } from '../app/Review'
@@ -204,8 +205,21 @@ const changeFocus = () => screen.getByRole('button', { name: /^\S.*, change focu
  */
 const focusControl = changeFocus
 const recovery = () => screen.getByRole('button', { name: RECOVERY_LABEL })
+/**
+ * V4 TASK-006 (UI-D03): the Focus value opens the shared Focus dialog; its
+ * focuses are radios, and a choice commits focus and mode and closes it.
+ */
+const dialogOpen = () => screen.queryByRole('dialog') !== null
+const focusDialog = () => screen.getByRole('dialog')
+const dialogChoice = (label: string) =>
+  within(focusDialog()).getByRole('radio', { name: new RegExp(`^${label}`) })
 async function openFocus(user: ReturnType<typeof userEvent.setup>) {
-  if (focusControl().getAttribute('aria-expanded') !== 'true') await user.click(focusControl())
+  if (!dialogOpen()) await user.click(focusControl())
+}
+async function chooseFocus(user: ReturnType<typeof userEvent.setup>, label: string) {
+  await openFocus(user)
+  await user.click(dialogChoice(label))
+  await waitFor(() => expect(dialogOpen()).toBe(false))
 }
 
 /** Start on Review: the session is accepted, then begun. */
@@ -286,9 +300,8 @@ describe('REQ-016 — the six Goal/Focus journeys', () => {
 
     expect(focusLine()).toHaveTextContent('Lower body')
 
-    expect(focusControl()).toHaveAttribute('aria-expanded', 'false')
-    await openFocus(user)
-    await user.click(chipIn(OVERRIDE_GROUP_LABEL, 'Upper body'))
+    expect(dialogOpen()).toBe(false)
+    await chooseFocus(user, 'Upper body')
 
     expect(focusLine()).toHaveTextContent('Upper body')
     expect(focusLine()).toHaveTextContent(OVERRIDE_SCOPE)
@@ -424,9 +437,8 @@ describe('REQ-016 — the six Goal/Focus journeys', () => {
     const { user, generation, accepted, router } = journey
     const INTENT = { goal: 'balanced', focus: 'upper_body' }
 
-    expect(focusControl()).toHaveAttribute('aria-expanded', 'false')
-    await openFocus(user)
-    await user.click(chipIn(OVERRIDE_GROUP_LABEL, 'Upper body'))
+    expect(dialogOpen()).toBe(false)
+    await chooseFocus(user, 'Upper body')
 
     // Generation one: two presses in one tick are one call.
     const submit = cta()
@@ -490,19 +502,20 @@ describe('REQ-016 — the six Goal/Focus journeys', () => {
     const { user, generation, accepted } = journey
     const RECOVERY = { goal: 'active_recovery', focus: 'lower_body' }
 
-    expect(focusControl()).toHaveAttribute('aria-expanded', 'false')
+    expect(dialogOpen()).toBe(false)
     await openFocus(user)
     await user.click(recovery())
 
     expect(recovery()).toHaveAttribute('aria-pressed', 'true')
+    // V4 TASK-006: Recovery offers no Power at all (it was drawn disabled).
+    expect(focusDialog()).toHaveAccessibleName(RECOVERY_FOCUS_TITLE)
+    expect(within(focusDialog()).queryByRole('radio', { name: /Power/ })).toBeNull()
+    await chooseFocus(user, 'Lower body')
+
     // The Balanced program is still the one shown (V4 REQ-005), not the stored Goal.
     expect(screen.getByText('Balanced')).toBeInTheDocument()
-    expect(chipIn(OVERRIDE_GROUP_LABEL, 'Power')).toBeDisabled()
     expect(screen.getByText(new RegExp(POWER_REFUSAL))).toBeVisible()
-
-    // Pressing the disabled Power changes nothing.
-    fireEvent.click(chipIn(OVERRIDE_GROUP_LABEL, 'Power'))
-    expect(focusLine()).toHaveTextContent('Lower body')
+    expect(focusLine()).toHaveTextContent('Lower body · Recovery')
 
     await user.click(cta())
 
@@ -539,9 +552,11 @@ describe('REQ-016 — the six Goal/Focus journeys', () => {
     const fresh = visit({ goal: journey.store.profile.goal_preset })
 
     expect(screen.getByText('Balanced')).toBeInTheDocument()
-    expect(focusControl()).toHaveAttribute('aria-expanded', 'false')
+    expect(dialogOpen()).toBe(false)
     await openFocus(fresh.user)
     expect(recovery()).toHaveAttribute('aria-pressed', 'false')
+    await fresh.user.click(within(focusDialog()).getByRole('button', { name: FOCUS_CLOSE_LABEL }))
+    await waitFor(() => expect(dialogOpen()).toBe(false))
 
     await fresh.user.click(cta())
 

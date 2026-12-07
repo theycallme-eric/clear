@@ -39,11 +39,21 @@
  *      chosen. A bare Focus in the URL is not a choice the athlete made here,
  *      so the prefill seeds nothing.
  *   5. **What is decided for this workout only is said as that, and lives in
- *      the URL.** `Change focus` reveals the four choices beside a
- *      recommendation, and a chosen one is marked `this workout only` until it
- *      is dismissed; `Recovery session` makes this one draft a Recovery one,
- *      with Power refused in text. Both are the draft's explicit intent
+ *      the URL.** V4 TASK-006 (REQ-006; gallery clear-workout-v4 @ dbaacf3,
+ *      UI-D03, reconciled with TASK-024's interaction): beside a
+ *      recommendation the Focus value itself opens the shared focused dialog
+ *      (`LoggingOverlay`, its X named `Close focus`). Normal offers the four
+ *      focuses; `Recovery session` switches the dialog to Recovery, which
+ *      offers only Upper, Lower and Full body — Power is never a Recovery
+ *      focus. Choosing a focus commits focus and mode together; closing
+ *      leaves the draft as it was, so a mode switch nobody committed is
+ *      cancelled. A chosen focus other than the recommendation is marked
+ *      `this workout only`. With nothing to recommend, the Anchor is chosen
+ *      on the card, Recovery beside it. Both are the draft's explicit intent
  *      parameters, so a refresh restores them, and neither writes the profile.
+ *   6. **Intensity is the 1–10 slider titled Intensity, and nothing else.**
+ *      Its label and value text are its whole description: no helper, range
+ *      or composed-as sentence (V4 REQ-006).
  *
  * Pressing Generate hands the screen to the shared Loading host (REQ-004): the
  * Loading screen is the screen for the whole run, success lands on Review with
@@ -61,6 +71,7 @@ import {
   ArrowLeft,
   Button,
   Chip,
+  ChoiceGroup,
   EmptyState,
   FormField,
   IconButton,
@@ -80,11 +91,9 @@ import {
   ANCHORS,
   anchorAllowed,
   canGenerate,
-  clampIntensity,
   GENERATE_PATH,
   initialDraft,
   inputFrom,
-  intensityNote,
   intentFrom,
   needsFirstWorkoutGuidance,
   NOTES_MAX_LENGTH,
@@ -110,7 +119,7 @@ import {
   type RequestPrefill,
 } from '../state/generation-form'
 import { useHistoryQuery, type HistoryQuery } from '../state/history-queries'
-import { PROGRAM_LABEL } from '../state/program'
+import { PROGRAM_LABEL, RECOVERY_GOAL } from '../state/program'
 import type { Location } from '../state/schemas'
 import { reviewHandoff } from '../state/review-handoff'
 import { suggestionEligibility } from '../state/session-suggestion'
@@ -129,6 +138,7 @@ import { Card } from '../ui/card'
 import { ActionGroup, ActionRow, PhoneFooter } from '../ui/composition'
 import { DeloadBanner } from '../ui/deload-banner'
 import { ForegroundEchoFrame } from '../ui/foreground-echo'
+import { LoggingOverlay } from '../ui/logging-overlay'
 import { Select } from '../ui/select'
 import { ErrorView, LoadingView } from '../ui/view-state'
 import { GenerationLoadingHost } from './GenerationLoadingHost'
@@ -193,19 +203,27 @@ export const HISTORY_RETRY_LABEL = 'Retry'
 /** The deliberate way off a recommendation, and the way back to it (REQ-007). */
 export const CHANGE_FOCUS_LABEL = 'Change focus'
 /**
- * Under the product presentation the Focus value is that control (decision 4
- * of 2026-11-13). Its name starts with the value it shows, so a screen reader
- * hears the value and a spoken "Tap Strength" reaches it (WCAG 2.5.3, label in
- * name; Eric, 2026-11-30).
+ * The Focus value is that control (decision 4 of 2026-11-13). Its name starts
+ * with the value it shows, so a screen reader hears the value and a spoken
+ * "Tap Lower body" reaches it (WCAG 2.5.3, label in name; Eric, 2026-11-30).
  */
-const changeFocusName = (value: string | undefined) =>
-  value === undefined ? CHANGE_FOCUS_LABEL : `${value}, change focus`
-export const OVERRIDE_GROUP_LABEL = 'Focus for this workout'
+const changeFocusName = (value: string) => `${value}, ${CHANGE_FOCUS_LABEL.toLowerCase()}`
 export const OVERRIDE_SCOPE = 'this workout only'
 export const OVERRIDE_CANCEL_LABEL = 'Use the recommended focus'
 
 /** The one-workout Recovery mode, and what it says while it is on (REQ-008). */
 export const RECOVERY_LABEL = 'Recovery session'
+
+/**
+ * V4 TASK-006 (UI-D03): the shared focused dialog the Focus value opens, as
+ * the accepted gallery names it — `Focus` in Normal, `Recovery focus` while
+ * Recovery is switched on — and its X, named for what it closes.
+ */
+export const FOCUS_TITLE = 'Focus'
+export const RECOVERY_FOCUS_TITLE = 'Recovery focus'
+export const FOCUS_CLOSE_LABEL = 'Close focus'
+/** A committed Recovery, said in the Focus value beside the focus (`Lower body · Recovery`). */
+export const RECOVERY_MARK = 'Recovery'
 
 /** The field copy, kept short (U28). The unit is spelled out, never `min`. */
 export const DURATION_LABEL = 'Time available'
@@ -389,17 +407,29 @@ function GenerateForm({
   // recommendation the same choice is the manual one and carries no marker.
   const override =
     resolved.status === 'ready' && resolved.focusSource === 'override' ? resolved : null
-  // A Focus to show beside the Goal, and so one for `Change focus` to change.
+  // A Focus to show beside the Goal, and so one for its value to change.
   const focused = recommended !== null || override !== null
+  const focusLabel = ANCHORS.find((anchor) => anchor.value === resolved.focus)?.label ?? ''
+  // UI-D03: a committed Recovery is said in the Focus value itself.
+  const focusText = draft.recovery ? `${focusLabel} · ${RECOVERY_MARK}` : focusLabel
 
-  // The choices under `Change focus` open with an override in force — a
-  // refreshed one included — and with Recovery, whose refused Power stays seen.
-  const focusChoices = useId()
-  const [changing, setChanging] = useState(draft.anchor !== null || draft.recovery)
-  const expanded = changing || override !== null
-  // Owner decision 4 (2026-11-18, Q-005): with the choices closed, Round 7
-  // keeps the Recovery chip, beside its note, in view while Recovery is on.
-  const recoveryKept = presentation !== null && draft.recovery
+  // UI-D03: the Focus value opens the shared focused dialog. The dialog's mode
+  // is its own until a focus is chosen — a choice commits focus and mode
+  // together, and closing leaves the committed draft as it was (AC-V4-006-01).
+  const focusValueId = useId()
+  const [focusOpen, setFocusOpen] = useState(false)
+  const [dialogRecovery, setDialogRecovery] = useState(draft.recovery)
+  const dialogTitle = dialogRecovery ? RECOVERY_FOCUS_TITLE : FOCUS_TITLE
+  const dialogGoal = dialogRecovery ? RECOVERY_GOAL : null
+  // Recovery is Upper, Lower or Full body; Power is Normal's alone.
+  const dialogChoices = ANCHORS.filter((anchor) => anchorAllowed(dialogGoal, anchor.value))
+  const dialogChecked = dialogChoices.some((anchor) => anchor.value === resolved.focus)
+    ? (resolved.focus ?? undefined)
+    : undefined
+  const recommendedFocus = focusHistory?.status === 'recommended' ? focusHistory.focus : null
+  // The way back to the recommendation while an override is in force (REQ-007).
+  const canRestoreRecommendation =
+    override !== null && recommendedFocus !== null && anchorAllowed(dialogGoal, recommendedFocus)
 
   // The draft's intent is written where a refresh will find it. Replaced rather
   // than pushed: an edit to a draft is not a place to go back to.
@@ -440,27 +470,32 @@ function GenerateForm({
   // deload is still the reason this session is light.
   const suggestion = applied ?? deload.suggestion
 
-  const intensityHint = useId()
   const range = REQUESTED_INTENSITY_RANGE
   const intensity = resolved.intensity ?? draft.intensity ?? range.start
-  const intensityNoted = clampIntensity(resolved.goal, intensity) !== intensity
 
-  /** Dismissing the choices takes the override with them (REQ-007). */
-  function toggleChanging() {
-    if (expanded) setDraft(withOverride(draft, null))
-    setChanging(!expanded)
+  /** The dialog opens on the committed mode; a switch inside it is not yet a choice. */
+  function openFocus() {
+    setDialogRecovery(draft.recovery)
+    setFocusOpen(true)
   }
 
-  /** The recommended Focus chosen again is the recommendation, not an override. */
-  function chooseOverride(focus: GenerationDraft['anchor']) {
-    const isRecommended =
-      focusHistory?.status === 'recommended' && focusHistory.focus === focus
-    setDraft(withOverride(draft, isRecommended ? null : focus))
+  /**
+   * A choice commits the focus and the dialog's mode together. The recommended
+   * Focus chosen again is the recommendation, not an override (REQ-007).
+   */
+  function commitFocus(focus: NonNullable<GenerationDraft['anchor']>) {
+    const moded = withRecovery(draft, dialogRecovery)
+    setDraft(withOverride(moded, focus === recommendedFocus ? null : focus))
+    setFocusOpen(false)
   }
 
-  /** §2.3: a Power choice is cleared, not substituted, so the choices are shown. */
+  /** Once the dialog has closed, focus is back on the Focus value (AC-V4-006-05). */
+  function returnToFocusValue() {
+    document.getElementById(focusValueId)?.focus({ preventScroll: true })
+  }
+
+  /** §2.3, with no history to recommend: a Power choice is cleared, not substituted. */
   function toggleRecovery() {
-    if (!draft.recovery) setChanging(true)
     setDraft(withRecovery(draft, !draft.recovery))
   }
 
@@ -546,62 +581,38 @@ function GenerateForm({
 
         {/* Goal and Focus at the top, said alike (B05-02.6/02.7). The Goal is
             the one Balanced program, as context (REQ-005); never asked per
-            workout, and never the profile's stored Goal. */}
-        {presentation ? <div className="clr-v4-program-summary">
-          <div className="clr-stack clr-stack--tight"><span className="clr-text-data-xs clr-text-data-xs--upper">Goal</span><strong className="clr-v4-program-value">{PROGRAM_LABEL}</strong></div>
-          {focused ? <div className="clr-stack clr-stack--tight"><span className="clr-text-data-xs clr-text-data-xs--upper">Focus</span><TextAction className="clr-v4-focus-value" aria-label={changeFocusName(ANCHORS.find(anchor => anchor.value === resolved.focus)?.label)} aria-expanded={expanded} aria-controls={expanded ? focusChoices : undefined} onClick={toggleChanging}>{ANCHORS.find(anchor => anchor.value === resolved.focus)?.label}</TextAction>{override !== null && <span className="clr-text-data-xs">{OVERRIDE_SCOPE}</span>}</div> : null}
-        </div> : <>
-          <div className="clr-stack clr-stack--tight"><p style={{margin:0}}>Goal: <strong>{PROGRAM_LABEL}</strong></p>{focused && <p style={{margin:0}}>Focus: <strong>{ANCHORS.find(anchor => anchor.value === resolved.focus)?.label}</strong>{override !== null && ` — ${OVERRIDE_SCOPE}`}</p>}</div>
-          {focused && <div className="clr-stack clr-stack--tight"><ActionGroup className="clr-action-group--paired-labels"><Chip selected={draft.recovery} onClick={toggleRecovery}>{RECOVERY_LABEL}</Chip><Button variant="quiet" aria-expanded={expanded} aria-controls={expanded ? focusChoices : undefined} onClick={toggleChanging}>{CHANGE_FOCUS_LABEL}</Button></ActionGroup></div>}
-        </>}
-        {draft.recovery && <p style={{margin:0}}>{RECOVERY_NOTE} {POWER_REFUSAL}</p>}
+            workout, and never the profile's stored Goal. The Focus value is
+            the one control that changes it: it opens the Focus dialog below
+            (V4 UI-D03), and no detached Change focus exists. */}
+        <div className="clr-v4-program-summary">
+          <div className="clr-stack clr-stack--tight">
+            <span className="clr-text-data-xs clr-text-data-xs--upper">Goal</span>
+            <strong className="clr-v4-program-value">{PROGRAM_LABEL}</strong>
+          </div>
+          {focused ? (
+            <div className="clr-stack clr-stack--tight">
+              <span className="clr-text-data-xs clr-text-data-xs--upper">Focus</span>
+              <TextAction
+                id={focusValueId}
+                className="clr-v4-focus-value"
+                aria-label={changeFocusName(focusText)}
+                aria-haspopup="dialog"
+                onClick={openFocus}
+              >
+                {focusText}
+              </TextAction>
+              {override !== null && <span className="clr-text-data-xs">{OVERRIDE_SCOPE}</span>}
+            </div>
+          ) : null}
+        </div>
+        {draft.recovery && <p style={{ margin: 0 }}>{RECOVERY_NOTE} {POWER_REFUSAL}</p>}
 
-        {/* Focus — recommended from history when history can, asked for when it
-            cannot, and never drawn before the read has answered */}
+        {/* Focus — recommended from history when history can (the summary's
+            value), asked for when it cannot, and never drawn before the read
+            has answered */}
         {focusLoading ? (
           <LoadingView label={HISTORY_LOADING_LABEL} />
-        ) : focused ? (
-          // An override holds the choices open, so `expanded` covers both.
-          // Closed, only a Recovery that is on stays (decision 4, 2026-11-18).
-          (expanded || recoveryKept) && (
-          <div className="clr-stack clr-stack--tight">
-            {expanded && override !== null && (
-              <ActionGroup>
-                <Button variant="quiet" onClick={() => chooseOverride(null)}>
-                  {OVERRIDE_CANCEL_LABEL}
-                </Button>
-              </ActionGroup>
-            )}
-            {/* The override's choices. Power stays visible under Recovery,
-                disabled, with the refusal said beside the Recovery action. */}
-            {expanded && (
-              <div
-                id={focusChoices}
-                className="clr-row"
-                role="group"
-                aria-label={OVERRIDE_GROUP_LABEL}
-                style={CHIP_ROW}
-              >
-                {ANCHORS.map((anchor) => (
-                  <Chip
-                    key={anchor.value}
-                    selected={resolved.focus === anchor.value}
-                    disabled={!anchorAllowed(resolved.goal, anchor.value)}
-                    onClick={() => chooseOverride(anchor.value)}
-                  >
-                    {anchor.label}
-                  </Chip>
-                ))}
-              </div>
-            )}
-            {presentation && <div className="clr-row" style={CHIP_ROW}>
-              <Chip selected={draft.recovery} onClick={toggleRecovery}>
-                {RECOVERY_LABEL}
-              </Chip>
-            </div>}
-          </div>
-          )
-        ) : (
+        ) : focused ? null : (
           <>
             {focusHistory?.status === 'history-error' && (
               <div className="clr-stack clr-stack--tight">
@@ -616,7 +627,9 @@ function GenerateForm({
               </div>
             )}
 
-            {/* §2.3: Recovery offers no Power, and the Recovery action says why */}
+            {/* AC-V4-006-02: with nothing to recommend, the Anchor is chosen
+                here before Generate workout is enabled. Recovery offers only
+                the three body focuses; the Recovery note says why. */}
             <FormField
               label="Anchor"
               required
@@ -628,16 +641,17 @@ function GenerateForm({
               errorText={refusal?.fields.focus}
             >
               <div className="clr-row" role="group" aria-label="Anchor" style={CHIP_ROW}>
-                {ANCHORS.map((anchor) => (
-                  <Chip
-                    key={anchor.value}
-                    selected={draft.anchor === anchor.value}
-                    disabled={!anchorAllowed(resolved.goal, anchor.value)}
-                    onClick={() => setDraft(withAnchor(draft, anchor.value))}
-                  >
-                    {anchor.label}
-                  </Chip>
-                ))}
+                {ANCHORS.filter((anchor) => anchorAllowed(resolved.goal, anchor.value)).map(
+                  (anchor) => (
+                    <Chip
+                      key={anchor.value}
+                      selected={draft.anchor === anchor.value}
+                      onClick={() => setDraft(withAnchor(draft, anchor.value))}
+                    >
+                      {anchor.label}
+                    </Chip>
+                  ),
+                )}
               </div>
               {/* No history: keep the released manual Anchor flow, with
                   Recovery grouped inside those choices rather than above. */}
@@ -660,24 +674,21 @@ function GenerateForm({
           />
         )}
 
-        {/* Intensity — one 1–10 choice. The range explanation is gone (B05-02.5);
-            the hint stays only where the goal composes the choice as another
-            value, or where no goal yet says how it is used (U27). */}
-        <div className="clr-stack clr-stack--tight">
-          <IntensitySlider
-            label="Intensity"
-            min={range.min}
-            max={range.max}
-            step={1}
-            value={intensity}
-            valueText={`${intensity} of ${range.max}`}
-            aria-describedby={intensityNoted ? intensityHint : undefined}
-            onChange={chooseIntensity}
-          />
-          {intensityNoted && (
-            <p id={intensityHint}>{intensityNote(resolved.goal, intensity)}</p>
-          )}
-        </div>
+        {/* Intensity — the existing 1–10 slider titled Intensity (V4 REQ-006).
+            Its label and value text say everything: no helper, range or
+            composed-as sentence. Nothing is wired as its description either,
+            as before: the shared slider would otherwise point it at its own
+            readout, which the value text already says. */}
+        <IntensitySlider
+          label="Intensity"
+          min={range.min}
+          max={range.max}
+          step={1}
+          value={intensity}
+          valueText={`${intensity} of ${range.max}`}
+          aria-describedby={undefined}
+          onChange={chooseIntensity}
+        />
 
         <Select
           label="Place"
@@ -716,6 +727,40 @@ function GenerateForm({
         </div>
         </Card>
       </Screen>
+
+      {/* V4 UI-D03: the shared focused dialog the Focus value opens. Its mode
+          is uncommitted until a focus is chosen; closing cancels it. */}
+      <LoggingOverlay
+        open={focusOpen}
+        title={dialogTitle}
+        closeLabel={FOCUS_CLOSE_LABEL}
+        onClose={() => setFocusOpen(false)}
+        onAfterClose={returnToFocusValue}
+      >
+        <div className="clr-stack">
+          <ChoiceGroup
+            legend={dialogTitle}
+            value={dialogChecked}
+            options={dialogChoices.map((anchor) => ({ value: anchor.value, label: anchor.label }))}
+            onChange={(value) => {
+              const chosen = dialogChoices.find((anchor) => anchor.value === value)
+              if (chosen !== undefined) commitFocus(chosen.value)
+            }}
+          />
+          <div className="clr-row" style={CHIP_ROW}>
+            <Chip selected={dialogRecovery} onClick={() => setDialogRecovery(!dialogRecovery)}>
+              {RECOVERY_LABEL}
+            </Chip>
+          </div>
+          {canRestoreRecommendation && recommendedFocus !== null && (
+            <ActionGroup>
+              <Button variant="quiet" onClick={() => commitFocus(recommendedFocus)}>
+                {OVERRIDE_CANCEL_LABEL}
+              </Button>
+            </ActionGroup>
+          )}
+        </div>
+      </LoggingOverlay>
 
       {/* §4: confirm once, then honour it. The user knows things the app doesn't. */}
       <AppDialog

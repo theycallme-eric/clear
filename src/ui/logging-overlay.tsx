@@ -50,6 +50,12 @@
  * top and height (`--logging-visible-top`, `--logging-visible-height`), which
  * `logging-overlay.css` centres the frame in, so an on-screen keyboard shrinks
  * the frame instead of covering the form. Geometry only; nothing else changes.
+ *
+ * V4 TASK-006 (REQ-006; gallery clear-workout-v4 @ dbaacf3, UI-D03) adds the
+ * accepted gallery's optional `closeLabel`: a consumer that is not a log —
+ * Generate's Focus dialog, `Close focus` — names its X for what it closes.
+ * Omitted, the X is still `Close log`, and it is still where opening focus
+ * lands.
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { IconButton, X } from '../design-system/index'
@@ -63,6 +69,8 @@ import '../styles/logging-overlay.css'
 
 /** The X's accessible name; the opening focus lands on it. */
 const CLOSE_LABEL = 'Close log'
+/** The X: the header's one control, whatever the consumer names it. */
+const CLOSE_SELECTOR = '.clr-logging-overlay__head button'
 /** The visual viewport's top and height on the open dialog (A3 TASK-114). */
 const VISIBLE_TOP = '--logging-visible-top'
 const VISIBLE_HEIGHT = '--logging-visible-height'
@@ -95,8 +103,10 @@ function stranded(dialog: HTMLDialogElement): boolean {
   return active === null || active === dialog.ownerDocument.body || !active.isConnected || dialog.contains(active)
 }
 
-export function LoggingOverlay({ open, title, onClose, onAfterClose, children, variant, backdrop, closeDisabled = false }: {
+export function LoggingOverlay({ open, title, onClose, onAfterClose, children, variant, backdrop, closeDisabled = false, closeLabel = CLOSE_LABEL }: {
   open: boolean; title: string; onClose: () => void; children: ReactNode
+  /** The X's accessible name, for a consumer that is not a log (V4 TASK-006: `Close focus`). */
+  closeLabel?: string
   /**
    * Runs once the native dialog has closed and the workout behind it is no
    * longer inert — the consumer's moment to return focus where it belongs.
@@ -156,7 +166,7 @@ export function LoggingOverlay({ open, title, onClose, onAfterClose, children, v
     const dialog = dialogOf()
     if (!open || dialog === null || !dialog.open) return
     if (onControl(dialog, dialog.ownerDocument.activeElement)) return
-    dialog.querySelector<HTMLButtonElement>(`button[aria-label="${CLOSE_LABEL}"]`)?.focus({ preventScroll: true })
+    dialog.querySelector<HTMLButtonElement>(CLOSE_SELECTOR)?.focus({ preventScroll: true })
   }, [open])
 
   // TASK-019: focus dropped on the page while the log is open goes to its title.
@@ -243,7 +253,7 @@ export function LoggingOverlay({ open, title, onClose, onAfterClose, children, v
           <div className="clr-logging-overlay__scroll">
             <div className="clr-logging-overlay__head">
               <Heading id={titleId} className="clr-logging-overlay__title">{title}</Heading>
-              <IconButton variant="secondary" label={CLOSE_LABEL} icon={<X />} disabled={closeDisabled}
+              <IconButton variant="secondary" label={closeLabel} icon={<X />} disabled={closeDisabled}
                 onClick={() => dialogOf()?.requestClose()} />
             </div>
             <div className="clr-logging-overlay__body">
