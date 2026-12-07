@@ -48,6 +48,7 @@
  */
 import type { Candidate, SectionCandidates, SectionType } from '../data/candidates'
 import type { SwapResult } from '../data/sessions'
+import { takesPrescription } from './conditioning-modality'
 import { prescriptionSiteKey } from './load-suggestions'
 import type {
   LoadRange,
@@ -406,7 +407,15 @@ export function exercisesInComposition(acceptance: SessionAcceptance): ReadonlyS
   return used
 }
 
-/** The alternatives for one site, under the same constraints as any swap. */
+/**
+ * The alternatives for one site, under the same constraints as any swap.
+ *
+ * V4 REQ-009 (TASK-010): the replacement takes the slot's prescription as it
+ * stands, so only a movement that can be prescribed that way is offered — a
+ * carry never for a rep slot (carries are timed, never given invented reps),
+ * and nothing for a legacy distance slot, whose replacement would be new work
+ * in distance (`takesPrescription`).
+ */
 export function compositionSwapOptions(
   sections: readonly SectionCandidates[],
   acceptance: SessionAcceptance,
@@ -419,7 +428,7 @@ export function compositionSwapOptions(
     slot.sectionType,
     { equipment_used: slot.prescription.equipment },
     exercisesInComposition(acceptance),
-  )
+  ).filter((option) => takesPrescription(slot.prescription.modality, option.exerciseId))
 }
 
 /**

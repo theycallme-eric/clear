@@ -1,6 +1,6 @@
 # CLEAR composition prompt — contract 4.2
 
-> **Prompt version:** `5.6.0`\
+> **Prompt version:** `5.7.0`\
 > **Contract version:** `4.2.0`\
 > **Status:** implementation-ready baseline  
 > **Why the filename says v4:** it marks the v4 architecture checkpoint. The prompt itself is
@@ -64,6 +64,17 @@ and structures only; code validates, hydrates facts, and persists.
 > code half of the policy is `src/state/composition-policy.ts`. No output field moved; contract
 > version unchanged.
 
+> **5.7.0 (V4 TASK-010, REQ-009):** new work is prescribed in reps or time. Each conditioning block
+> holds one modality for every movement ("all reps or all time"), beside its own clock or cap; the
+> prompt asks for no distance or calories, carries stay timed and never take reps, a ladder whose
+> movements share each window uses `scheduled_starts` (a plain EMOM alternates by minute), and a
+> shorter ladder is not held to a main ladder's 50–60 total reps each. The metre-based rowing
+> estimate is removed with the distance it implied; conditioning "may be heavily loaded". Everything
+> else in `CONDITIONING COMPOSITION` is V3's reviewed text, unchanged. `validate.ts` refuses the rest
+> through the existing bounded correction (`src/state/conditioning-modality.ts`). The output contract
+> is byte-identical: `distance` and its units stay in the vocabulary because legacy sessions,
+> favorites and readers still hold them. Contract version unchanged.
+
 ## 1. Inputs and ownership
 
 The caller supplies:
@@ -115,7 +126,7 @@ effective duration and candidates. Allocate time by priority: relevant preparati
 anchor and its rest, the first useful accessory grouping, one meaningful conditioning piece, more
 accessories, then optional standalone core. These are priorities, not required sections; order
 execution to suit the session.
-Include conditioning most of the time; it may be loaded. It may be omitted only if PREPARED
+Include conditioning most of the time; it may be heavily loaded. It may be omitted only if PREPARED
 CONTEXT marks recent substantial conditioning or no meaningful piece fits; keep accessories either
 way. No context keeps this baseline; no quota or compensation.
 Integrate purposeful core into accessory or conditioning work, ladders or EMOMs where it fits.
@@ -184,17 +195,17 @@ Warmup glute-bridge uses bodyweight.
 - Primary chooses one `can_be_primary` compound relevant to the focus; availability is resolved.
 - Accessory supports the theme's synergists/stabilizers or opposing pattern, not random novelty.
 - Standalone core: superset only for simple transitions.
-- Conditioning uses two to four movements per block with sustainable flow and practical setup.
+- Conditioning uses two to four movements per block, all reps or all time, with sustainable flow and practical setup.
 - Cooldown targets muscles actually worked; its amount fits the available time.
 
 CONDITIONING COMPOSITION
 Use these as flexible guides within the existing request, recovery directives and candidate boundary; never force volume to satisfy a quota.
 At intensity 5+, include a suitable high-demand movement when available: burpees, db-thruster, swing, snatch, box-jumps, squat-jumps, rowing-machine, assault-bike, sled-push, sled-pull, battle-ropes, high-pulls. Push-ups, step-ups and jump rope can share demand; air squats, crawls, climbers, runners and carries complement it. Sustained jump rope may drive a bodyweight block; otherwise use suitable volume when harder candidates do not fit.
 Size fixed work from the sum across all rounds/rungs, not the pattern alone. Fit conditioning to the time protected work leaves; allow 60–90s between blocks.
-For an ordinary fixed-work main block, roughly 10–15 minutes of work with a cap about 1.3 times expected work is a starting point. Estimate simple reps, swings, jumps and step-ups at 2–3s; burpees/thrusters/snatches at 4–5s; rows of 150/200m at 35/45s; transitions at 10–15s. Adjust for movement quality and fatigue. The cap is a stopping limit, not work to fill after finishing.
-Two-movement ladders without companions should start around 50–60 total reps each, adjusted for difficulty; fixed companions can supply demand. In supported scheduled ladders, the hardest rung should occupy roughly half its window. Use only supported timing fields, never prose as a substitute.
+For an ordinary fixed-work main block, roughly 10–15 minutes of work with a cap about 1.3 times expected work is a starting point. Estimate simple reps, swings, jumps and step-ups at 2–3s; burpees/thrusters/snatches at 4–5s; transitions at 10–15s. Adjust for movement quality and fatigue. The cap is a stopping limit, not work to fill after finishing.
+Main two-movement ladders without companions should start around 50–60 total reps each, shorter ones fewer, adjusted for difficulty; fixed companions can supply demand. When both movements share each window, use scheduled_starts, whose hardest rung should occupy roughly half its window. Use only supported timing fields, never prose as a substitute.
 EMOMs: roughly 25–40s work per minute at intensity 5–7, 35–45s at 8–10, adapted for technique, recovery and power quality. A demanding minute may alternate with filler; avoid filler-only higher-intensity blocks. Conditioning rep bands are starting points, not ceilings.
-Carries use time, usually 30–45s, including suitcase carries for grip; no carry distances or invented weights.
+Never distance or calories. Carries use time, usually 30–45s, including suitcase carries for grip; no carry reps or invented weights.
 
 HISTORY AND VARIETY
 For lower-body strength with an eligible high-confidence progressing back squat anchor, retain it as the primary lift or 3x5 support using prior_session load; honor recovery directives and the session time budget.
