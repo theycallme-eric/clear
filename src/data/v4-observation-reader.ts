@@ -24,12 +24,18 @@
  * `src/state/v4-observation-evidence.ts`.
  *
  * The token is read from the live session per call, as `anchors.ts` does.
+ *
+ * Every read is retried through a transient server failure (`read-retry.ts`):
+ * the hosted database cancels a statement past the role's statement timeout
+ * (57014, answered 500). That is a moment's failure, not missing evidence; a
+ * read still failing after its retries fails the window closed, as before.
  */
 import { createError, ErrorCode, err, isErr, ok, type Result } from '../state/errors'
 import { parseBoundary, performedEvidenceSchema, type PerformedEvidence, type RestDayRow, type WorkoutSessionRow } from '../state/schemas'
 import { observationEvidence, type ObservationEvidence } from '../state/v4-observation-evidence'
 import type { AuthClient } from './auth'
 import { createHistoryClient } from './history'
+import { retryingReads } from './read-retry'
 import { readRestDays } from './rest-days'
 import { createSupabaseClient, type SupabaseClient, type SupabaseConfig } from './supabase'
 
@@ -42,8 +48,15 @@ export const OBSERVATION_WINDOW_DEFAULT = 30
  */
 export const OBSERVATION_WINDOW_MAX = 60
 
-/** Reconstructions requested at once: bounded, so a window is never a burst of 60. */
-const RECONSTRUCTION_CONCURRENCY = 4
+/**
+ * Reconstructions requested at once: bounded, so a window is never a burst of
+ * 60. Two, not four (V4 TASK-012 repair, 2026-12-07): on the hosted backend
+ * every statement timeout (57014) was a `session_as_performed` arriving in a
+ * burst (five within 250 ms) on a small instance whose `authenticated` role
+ * cancels a statement at 8 s; the tables are tiny and indexed. Fewer in flight
+ * keeps each well inside that bound.
+ */
+export const RECONSTRUCTION_CONCURRENCY = 2
 
 export interface ObservationWindowQuery {
   /** Session rows to read, 1 … `OBSERVATION_WINDOW_MAX`. */
@@ -65,6 +78,8 @@ export interface ObservationReaderConfig {
 }
 
 export function createObservationReader({ auth, supabase }: ObservationReaderConfig): ObservationReader {
+  // Resolved per request, so a fetch swapped in later is the one used.
+  const reads = retryingReads((input, init) => (supabase.fetch ?? globalThis.fetch)(input, init))
   return {
     async read(userId, query = {}) {
       const limit = query.limit ?? OBSERVATION_WINDOW_DEFAULT
@@ -79,7 +94,7 @@ export function createObservationReader({ auth, supabase }: ObservationReaderCon
       const session = await auth.getSession()
       if (isErr(session)) return session
       if (session.value === null) return err(createError(ErrorCode.AUTH_UNAUTHENTICATED))
-      const config: SupabaseConfig = { ...supabase, accessToken: session.value.accessToken }
+      const config: SupabaseConfig = { ...supabase, fetch: reads, accessToken: session.value.accessToken }
       const db = createSupabaseClient(config)
 
       const page = await createHistoryClient(config).page(userId, { limit, offset })

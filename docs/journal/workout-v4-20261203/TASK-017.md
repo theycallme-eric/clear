@@ -196,6 +196,32 @@ No backend credentials here, and no paid model call, deployed function, migratio
    controller. Live assumptions: the hosted catalog holds the committed seed's ids used here
    (TASK-016's list plus `goblet-reverse-lunges`, `arnold-press`, `dead-bugs`).
 
+## Repair round 1 (2026-12-07)
+
+- **Why:** verify passed this candidate's own checks (the 4 Playwright cases on the backend, the 9
+  unit cases) but `npm test` failed on TASK-008's hosted reader cases (`pgCode 57014`, statement
+  timeout). TASK-012 fixed that upstream (PR #798; serialized `backend-integration` vitest project,
+  reader concurrency 2 with read retries, Finish through `complete_session_with_context`).
+- **Merged** `origin/build/workout-v4-2026-12-03` at `fcbfa36e` (a merge, no rebase, no push). No
+  conflicts. `e2e/support/v4-offline-generation.ts` auto-merged with both hunks kept: this task's
+  synthetic `block_results` store write and TASK-012's `complete_session_with_context` →
+  `complete_session` forward. TASK-012 changed nothing in `src/app/Workout.tsx`,
+  `src/state/workout-persistence.ts` or `src/state/workout-progress.ts`; its Finish change lives in
+  `src/data/sessions.ts` / `src/data/workout.ts` (the workout client's `complete` adds the prepared
+  context), which the shell calls unchanged.
+- **Spec change:** the normal case's Finish assertion named `POST /rpc/complete_session`; it now
+  expects exactly one of `complete_session_with_context` or `complete_session` (the existing
+  completion path either way, as `sessions.complete` falls back on a database without migration
+  32). Nothing else in the tests changed.
+- **Results on the merged tree:**
+  - `node …/v2.mjs with-lock -- npx playwright test e2e/v4/task-017-sections.spec.ts --project=mobile`:
+    4 passed (11.3 s), synthetic here (Finish offline through the new call).
+  - `npx vitest run src/state/v4-variable-sections.test.ts`: 9 passed.
+  - `npm test`: exit 0; 297 files; 6878 passed, 32 skipped (backend cases, no credentials here — not
+    proof).
+  - `npx tsc --noEmit`: exit 0. `npm run lint`: exit 0, 0 errors, 175 warnings (base count).
+    `npm run build`: exit 0.
+
 ## Next action
 
 Controller: commit, run the brief's commands with the backend env (the live mode of

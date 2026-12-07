@@ -663,6 +663,18 @@ Effort, classified into TASK-030's 16 logging contexts, with the anchor rule set
 exclusions and performed time read only from measured time. `anchor_evidence` and
 `src/state/anchors.ts` are unchanged; no writer, migration or browser draft is involved.
 
+Workout v4 TASK-012 stores the prepared training context in the same database call that saves the
+workout or confirms the observation — no queue, scheduler or background job. The app's save path
+(`WorkoutClients.sessions.complete`, and `setLogs.mutate` for a queued set reaching a completed
+session) first computes the records with `src/data/v4-prepared-context.ts` (the window read in one
+request and shaped as `session_as_performed` shapes a session, TASK-008's derivation, TASK-011's
+engine, `src/state/v4-prepared-context.ts`), then sends them inside
+`complete_session_with_context` / `mutate_set_observation_with_context` (migration 32). Those wrap
+the unchanged `complete_session` / `mutate_set_observation` and store the records in
+`training_contexts` in the same transaction, after checking the saving session's confirmed
+observations still match what was computed; a refresh failure never fails the save. Consumers read
+a record through `preparedMovementGuidance`.
+
 One thing genuinely cannot follow a token, and that is why `src/app/favicon.ts` exists: a favicon
 reads no stylesheet. The mark is therefore committed once per skin under `public/icons/`, outside
 `src/` because those two hexes are literal values the DS-08 gate correctly refuses in app-owned

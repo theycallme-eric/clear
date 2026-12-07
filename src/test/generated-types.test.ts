@@ -188,6 +188,7 @@ describe('the SQL reader fails loudly rather than quietly (DATA-03)', () => {
       '20261110000029_block_result_effort.sql',
       '20261110000030_block_movement_results.sql',
       '20261203000031_v4_additive_contracts.sql',
+      '20261207000032_prepared_context_refresh.sql',
     ])
   })
 

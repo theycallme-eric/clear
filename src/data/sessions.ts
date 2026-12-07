@@ -61,6 +61,12 @@ import {
   type WorkoutSessionRow,
 } from '../state/schemas'
 import { sessionStateOf, type SessionEvent, type SessionState } from '../state/session-machine'
+import {
+  trainingContextOutcomeSchema,
+  type TrainingContextOutcome,
+  type TrainingContextRefresh,
+} from '../state/v4-prepared-context'
+import type { Json } from './database.types'
 import { createSupabaseClient, type SupabaseConfig } from './supabase'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -81,6 +87,11 @@ import { createSupabaseClient, type SupabaseConfig } from './supabase'
 export interface SessionResult {
   readonly session: WorkoutSessionRow
   readonly state: SessionState
+  /**
+   * V4 TASK-012: what became of the prepared training context refresh the
+   * completion carried, when it carried one and the database said.
+   */
+  readonly trainingContext?: TrainingContextOutcome
 }
 
 /** A swap's two rows: what is prescribed now, and what it replaced. */
@@ -116,8 +127,18 @@ export interface SessionsClient {
    * `active → completed`, writing `completed_at` and `actual_duration_mins`.
    * The duration is optional: the database measures elapsed time from
    * `started_at`, and only a caller that tracked pauses knows better.
+   *
+   * V4 TASK-012: with `trainingContext`, the prepared training context the
+   * caller computed travels in the same call (`complete_session_with_context`)
+   * and is stored in the completion's own transaction. A database that
+   * predates migration 32 answers "no such function", and the completion is
+   * sent the old way, without it. The refresh never decides the completion.
    */
-  complete(sessionId: string, actualDurationMins?: number): Promise<Result<SessionResult>>
+  complete(
+    sessionId: string,
+    actualDurationMins?: number,
+    trainingContext?: TrainingContextRefresh,
+  ): Promise<Result<SessionResult>>
   /** `prescribed | active → abandoned`. Nothing is deleted. */
   abandon(sessionId: string): Promise<Result<SessionResult>>
   /**
@@ -237,7 +258,21 @@ export function createSessionsClient(config: SessionsClientConfig): SessionsClie
       return transitionCall(result, 'start')
     },
 
-    async complete(sessionId, actualDurationMins) {
+    async complete(sessionId, actualDurationMins, trainingContext) {
+      if (trainingContext !== undefined) {
+        const answer = await db.rpc('complete_session_with_context', {
+          p_session_id: sessionId,
+          p_actual_duration_mins: actualDurationMins ?? null,
+          p_training_context: trainingContext as unknown as Json,
+        })
+        if (!isMissingFunction(answer)) {
+          const completed = await transitionCall(answer, 'complete')
+          if (!completed.ok || !answer.ok) return completed
+          const outcome = trainingContextOutcomeOf(answer.value)
+          return outcome === undefined ? completed : ok({ ...completed.value, trainingContext: outcome })
+        }
+      }
+
       return transitionCall(
         await db.rpc('complete_session', {
           p_session_id: sessionId,
@@ -431,4 +466,18 @@ function parseSnapshot(payload: unknown): Result<SessionSnapshot> {
 
 function malformed(details: Record<string, unknown>): AppError {
   return createError(ErrorCode.PERSISTENCE_READ_FAILED, { details })
+}
+
+/** The refresh outcome a V4 completion answers beside its own, when it is one this build reads. */
+function trainingContextOutcomeOf(payload: unknown): TrainingContextOutcome | undefined {
+  if (typeof payload !== 'object' || payload === null || !('training_context' in payload)) return undefined
+  const parsed = trainingContextOutcomeSchema.safeParse((payload as { training_context: unknown }).training_context)
+  return parsed.success ? parsed.data : undefined
+}
+
+/** PostgREST's "no such function": a database that predates the call. */
+export function isMissingFunction(result: Result<unknown>): boolean {
+  if (result.ok) return false
+  const details = result.error.details ?? {}
+  return details.pgCode === 'PGRST202' || (details.status === 404 && details.pgCode === undefined)
 }

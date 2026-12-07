@@ -1414,7 +1414,8 @@ backendTest('structures: seven renderers, rest urgency, timers, coaching, effort
   }, { skins: true })
   await page.getByRole('dialog', { name: 'Abandon workout?' }).getByRole('button', { name: 'Keep going', exact: true }).click()
 
-  const finishWrite = await boundary(page, { tail: 'rpc/complete_session', method: 'POST' }, 'held-failure')
+  // V4 TASK-012: Finish is one call that completes the session and stores the prepared context.
+  const finishWrite = await boundary(page, { tail: 'rpc/complete_session_with_context', method: 'POST' }, 'held-failure')
   try {
     await finish.click()
     await finishWrite.arrival

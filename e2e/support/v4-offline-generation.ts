@@ -299,6 +299,17 @@ async function installSynthetic(
         'session_as_intended_at_start', 'complete_session', 'abandon_session', 'resume_session', 'streak_sessions'].includes(name)) {
         return forward(route, store.fetch, `/rpc/${name}`, body)
       }
+      // V4 TASK-012: Finish completes through `complete_session_with_context`
+      // (migration 32), which wraps the unchanged `complete_session`. The store
+      // keeps no prepared context, so the session completes exactly as
+      // `complete_session` completes it and the answer says nothing about the
+      // refresh, as the design-0143 stubs answer. Its reads (`training_contexts`,
+      // `exercise_pattern_weights`) are the empty reads above.
+      if (name === 'complete_session_with_context') {
+        const args = JSON.parse(body) as Record<string, unknown>
+        delete args.p_training_context
+        return forward(route, store.fetch, '/rpc/complete_session', JSON.stringify(args))
+      }
       if (['anchor_evidence', 'constraints_in_force', 'conditioning_history'].includes(name)) return reply([])
       // Completion's own bookkeeping: no anchors to store, and no favorite to credit.
       if (name === 'set_load_anchors') return reply([])

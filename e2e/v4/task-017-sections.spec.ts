@@ -23,7 +23,8 @@
  * called and nothing is metered. With a backend, everything else is the real
  * database as a namespaced athlete created and deleted per case:
  * `complete_setup`, candidates, `persist_session`, `block_results`, the reload,
- * `complete_session` and `session_as_performed`. Without one, the same walk
+ * the completion (`complete_session_with_context` since TASK-012) and
+ * `session_as_performed`. Without one, the same walk
  * runs synthetically (transcribed session functions) as UI and contract proof
  * only — never persistence proof.
  */
@@ -470,7 +471,9 @@ test.describe('V4 TASK-017 JOURNEY-010 variable included sections navigate and c
     await expect(page).toHaveURL((url) => url.pathname === '/summary', { timeout: 30_000 })
     await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName('Nice work')
     const finished = writes.take().map((write) => write.path)
-    expect(finished).toContain('POST /rpc/complete_session')
+    // The existing completion path: since TASK-012, `complete_session_with_context`
+    // (which wraps `complete_session`), or `complete_session` on a database without it.
+    expect(finished.filter((path) => /^POST \/rpc\/complete_session(_with_context)?$/.test(path))).toHaveLength(1)
     expect(finished.filter((path) => /block_results|exercise_set_logs/.test(path))).toEqual([])
     writes.stop()
     await expectFinished(rpc, sessionId, entry)

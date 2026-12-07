@@ -39,6 +39,7 @@
  *   supabase/migrations/20261110000029_block_result_effort.sql
  *   supabase/migrations/20261110000030_block_movement_results.sql
  *   supabase/migrations/20261203000031_v4_additive_contracts.sql
+ *   supabase/migrations/20261207000032_prepared_context_refresh.sql
  */
 
 export type Json =
@@ -938,6 +939,13 @@ export type Database = {
         }
         Returns: { session_id: string; session_date: string; logged_at: string; exercise_id: string; equipment_used: string; set_number: number; actual_reps: number; prescribed_reps: number; weight: number; weight_unit: Database['public']['Enums']['weight_unit']; rpe: number }[]
       }
+      apply_training_context_refresh: {
+        Args: {
+          p_session_id: string
+          p_refresh: Json
+        }
+        Returns: Json
+      }
       complete_onboarding: {
         Args: {
           p_location_name: string
@@ -955,6 +963,14 @@ export type Database = {
         Args: {
           p_session_id: string
           p_actual_duration_mins?: number | null
+        }
+        Returns: Json
+      }
+      complete_session_with_context: {
+        Args: {
+          p_session_id: string
+          p_actual_duration_mins?: number | null
+          p_training_context?: Json | null
         }
         Returns: Json
       }
@@ -1096,6 +1112,20 @@ export type Database = {
           p_exercise_id: string
           p_set_number: number
           p_values: Json
+        }
+        Returns: Json
+      }
+      mutate_set_observation_with_context: {
+        Args: {
+          p_observation_id: string
+          p_mutation_id: string
+          p_revision: number
+          p_expected_revision: number
+          p_operation: string
+          p_exercise_id: string
+          p_set_number: number
+          p_values: Json
+          p_training_context: Json
         }
         Returns: Json
       }

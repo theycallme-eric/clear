@@ -33,6 +33,7 @@ import { createRestDayClient, type RestDayClient } from '../data/rest-days'
 import { configFromEnv } from '../data/supabase'
 import { createSummaryClient, type SummaryClient } from '../data/summary'
 import { createUserDataClient, type UserDataClient } from '../data/user-data'
+import { createPreparedContextClient } from '../data/v4-prepared-context'
 import {
   createWorkoutClients,
   unconfiguredWorkoutClients,
@@ -270,7 +271,13 @@ export function appAuthClients(env: Record<string, unknown> = import.meta.env): 
     userData: createUserDataClient({ auth, supabase: config.value }),
     summary: createSummaryClient({ auth, supabase: config.value }),
     restDays: createRestDayClient({ auth, supabase: config.value }),
-    workout: createWorkoutClients({ auth, supabase: config.value }),
+    // V4 TASK-012: completion and late actuals carry the prepared training
+    // context they change into their own saving call.
+    workout: createWorkoutClients({
+      auth,
+      supabase: config.value,
+      preparedContext: createPreparedContextClient({ auth, supabase: config.value }),
+    }),
     constraints: createLiveUserConstraintsClient({ auth, supabase: config.value }),
     generation: createGenerationClient({ auth, supabase: config.value }),
   }

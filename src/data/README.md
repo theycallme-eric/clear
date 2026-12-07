@@ -85,10 +85,28 @@ Catalog access, Supabase clients, repositories, and persistence adapters belong 
 - `v4-observation-reader.ts` (workout v4 TASK-008, REQ-010) — the bounded, user-scoped reader of
   confirmed observation evidence. Read-only and made of existing reads: HIST-01's history page
   (`limit` ≤ 60 sessions, `offset` for an older window), `session_as_performed` for each completed
-  session in it (parsed with `performedEvidenceSchema`, four at a time, failing closed), and
+  session in it (parsed with `performedEvidenceSchema`, two at a time, each read retried through a
+  transient server failure such as a 57014 statement timeout, failing closed after that), and
   `readRestDays`. Active and abandoned sessions are not final and are not read. Owner-only RLS is the
   boundary: another user's id reads nothing. No writer, no RPC that writes, no browser draft or
   queue. The meaning is `src/state/v4-observation-evidence.ts`; `anchor_evidence` is unchanged.
   Proof: `v4-observation-reader.integration.test.ts` (offline binding to TASK-030's matrix and a
   rehearsal over the logging double; the disposable-backend cases run when `scripts/e2e/env.mjs`
   finds the backend).
+- `v4-prepared-context.ts` (workout v4 TASK-012, REQ-011) — computes the prepared training context
+  in the app's save path, before the one database call that saves: `forCompletion(sessionId)` (the
+  session as its completion leaves it, plus TASK-008's reader window, through TASK-011's engine) and
+  `forObservation(sessionId, mutation)` (a queued set reaching a completed session — a supported
+  late actual). The result travels inside `complete_session_with_context` /
+  `mutate_set_observation_with_context` (migration 32), which store it in the save's transaction.
+  Reads only, a constant few per save whatever the history: the window in one request (the history
+  page's query with each session's rows embedded, shaped by `performedFromTree` exactly as
+  `session_as_performed` shapes a session and parsed with TASK-008's schema, then TASK-008's
+  derivation), the stored record states and the catalog's primary patterns (once per client); the
+  saving session is read on its own only when it is older than the window. Never fails the save — a
+  failed or slow computation (20 s bound) is a `failed` document the database records.
+- `read-retry.ts` — `retryingReads(fetch)`: reads only (`GET`/`HEAD` and `session_as_performed`)
+  retried through 500/502/503/504 or a dropped connection, 3 tries; writes go out once. `records(userId)` reads the stored
+  records. `sessions.ts` sends the completion with it and falls back to `complete_session` on a
+  database without migration 32; `workout.ts` wires both saving paths when the app passes the
+  client (`src/app/auth-client.ts`). Proof: `v4-prepared-context.integration.test.ts`.

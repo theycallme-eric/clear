@@ -226,3 +226,19 @@ rechecks `computed_duration_mins`. `section-regeneration.ts` says which section 
 composition may be regenerated (not preparation, not the anchor's section), for Review's control and
 `generate-section` alike.
 
+## Prepared training context (workout v4 TASK-012)
+
+`v4-prepared-context.ts` computes the records a saving call stores in `training_contexts`: one per
+comparable movement context (TASK-011's `advisoryContextKey`, its decision, reference, evidence
+dates and coverage; conditioning never enters one and `conditioning_range` stays `null`), plus the
+compact dated summary (seven-day attendance periods over the advisory policy's eight weeks, and each
+attended session's focus, patterns, measured conditioning share and known purposeful core; unknown
+stays `null`). A routine save writes the contexts its session touched and the summary; every
+context only for initialization or repair (no usable summary) or when a record is missing, not ready
+or from another policy version. `asCompleted`, `withObservation` and `observationBasis` describe the
+saving session as the database will hold it, for its identity check; each record names the stored
+revision it was computed against (`base_revision`). `preparedMovementGuidance` is the one fallback
+every consumer uses: a ready, current, unexpired decision; else the still-valid demonstrated
+reference (failed refresh, older policy, expired increase); else ordinary defaults (pending,
+invalidated, no number). The refresh document's schemas are in `schemas.ts`
+(`trainingContextRefreshSchema`). The data half is `src/data/v4-prepared-context.ts`.
