@@ -236,7 +236,17 @@ function WorkoutShell({
   const rememberBlock = useCallback((blockId: string) => {
     setRecordedBlocks((current) => current.has(blockId) ? current : new Set([...current, blockId]))
   }, [])
-  const progress = useMemo(() => sessionProgress(snapshot, recordedBlocks), [snapshot, recordedBlocks])
+  // V4 TASK-016: a saved Warm-up or Cooldown guide writes nothing, so moving
+  // on from it is what says it was passed (in this workout only; a reload reads
+  // it from the work after it). It never advances on its own.
+  const [passedGuides, setPassedGuides] = useState<ReadonlySet<string>>(() => new Set())
+  const passGuide = useCallback((sectionId: string) => {
+    setPassedGuides((current) => current.has(sectionId) ? current : new Set([...current, sectionId]))
+  }, [])
+  const progress = useMemo(
+    () => sessionProgress(snapshot, recordedBlocks, passedGuides),
+    [snapshot, recordedBlocks, passedGuides],
+  )
   const sessionId = snapshot.session.id
 
   // Where to start: the section the shell had open when the tab was closed,
@@ -501,7 +511,10 @@ function WorkoutShell({
                     canGoBack={canGoBack}
                     canGoForward={canGoForward}
                     onPrevious={() => goTo(index - 1)}
-                    onContinue={() => goTo(index + 1)}
+                    onContinue={() => {
+                      if (current !== undefined && current.blocks.length === 0) passGuide(current.sectionId)
+                      goTo(index + 1)
+                    }}
                     onFinish={() => void finish()}
                     ending={ending}
                     advancing={advancing}

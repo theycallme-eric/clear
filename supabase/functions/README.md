@@ -121,3 +121,15 @@ payload because `generationOutputSchema` requires the field and `persist_session
 The envelope is a plain `(Request) => Promise<Response>` and touches no runtime global, so it is
 tested with Vitest from `src/test/generation-envelope.test.ts` like any other module. Only the
 entry point calls `Deno.serve`, and it is asserted as a file rather than imported.
+
+## Sections regenerated on Review (workout v4 TASK-016)
+
+`generate-section` mounts `generateSectionRequestSchema`: the saved-session swaps (`single`,
+`unit`) as before, and `section` — one section of the composition Review holds, before anything is
+saved (`performSectionRegeneration` in `_shared/swap.ts`). It reuses the swap's reads (constraints,
+the program's candidates for that section, the prepared context), `SYSTEM_PROMPT` and the request
+assembly, appends a section directive, and validates the reply's shape, GEN-02c and the whole
+session's GEN-06 duration with the replacement spliced in, through the composer's one corrected
+retry. Warm-up, Cooldown and the anchor's section are refused before any model call
+(`src/state/section-regeneration.ts`). It writes nothing and answers the revised composition.
+

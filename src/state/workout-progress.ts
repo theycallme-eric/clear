@@ -159,13 +159,38 @@ function statusOf(statuses: readonly Enums<'execution_status'>[]): SectionStatus
 }
 
 const NO_RECORDED_BLOCKS: ReadonlySet<string> = new Set()
+const NO_PASSED_SECTIONS: ReadonlySet<string> = new Set()
+
+/**
+ * V4 TASK-016 (REQ-016, JOURNEY-009): a saved Warm-up or Cooldown guide is a
+ * section with no blocks — the guide names movements and records nothing, so
+ * there is no row whose status could say it was done. It is not "complete"
+ * for having nothing outstanding (that would open the workout past it, at the
+ * first lift); it reads `not_started` until the athlete has moved past it:
+ * moved on from it in this workout (`passedSectionIds`, the forward action the
+ * guide's own section completes with, writing nothing), or reached work after
+ * it that has started — which is also how a reload, which keeps no shell
+ * state, reads it.
+ */
+function guideStatus(
+  sections: readonly SectionProgress[],
+  index: number,
+  passedSectionIds: ReadonlySet<string>,
+): SectionStatus {
+  if (passedSectionIds.has(sections[index].sectionId)) return 'complete'
+  const laterWorkStarted = sections
+    .slice(index + 1)
+    .some((section) => section.blocks.length > 0 && section.status !== 'not_started')
+  return laterWorkStarted ? 'complete' : 'not_started'
+}
 
 /** Every section, in order, using only stored or confirmed completion. */
 export function sessionProgress(
   snapshot: SessionSnapshot,
   recordedBlockIds: ReadonlySet<string> = NO_RECORDED_BLOCKS,
+  passedSectionIds: ReadonlySet<string> = NO_PASSED_SECTIONS,
 ): SessionProgress {
-  const sections = snapshot.sections.map((entry, index): SectionProgress => {
+  const read = snapshot.sections.map((entry, index): SectionProgress => {
     const blocks = entry.blocks.map((blockEntry): BlockProgress => {
       const exercises = activeExercises(blockEntry)
       const blockId = blockEntry.block.id
@@ -222,6 +247,11 @@ export function sessionProgress(
       blocks,
     }
   })
+  const sections = read.map((section, index): SectionProgress =>
+    section.blocks.length === 0
+      ? { ...section, status: guideStatus(read, index, passedSectionIds) }
+      : section,
+  )
 
   return {
     sections,

@@ -19,16 +19,23 @@ import { createTokenVerifier } from '../_shared/auth.ts'
 import { apiKeyFromEnv } from '../_shared/claude.ts'
 import { createEdgeFunction } from '../_shared/envelope.ts'
 import { createCatalogReader } from '../_shared/hydrate.ts'
-import { createSwapComposer, createSwapDatabase, performSwap } from '../_shared/swap.ts'
+import {
+  createSwapComposer,
+  createSwapDatabase,
+  performSectionRegeneration,
+  performSwap,
+} from '../_shared/swap.ts'
 import { err } from '../../../src/state/errors.ts'
-import { swapRequestSchema } from '../../../src/state/schemas.ts'
+import { generateSectionRequestSchema } from '../../../src/state/schemas.ts'
 
 const url = Deno.env.get('SUPABASE_URL') ?? ''
 const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? ''
 
 export const handleRequest = createEdgeFunction({
   route: 'generate-section',
-  schema: swapRequestSchema,
+  // A swap in a saved session (`single`, `unit`), or V4 TASK-016's section
+  // regenerated on Review before the session exists (`section`).
+  schema: generateSectionRequestSchema,
   verifyToken: createTokenVerifier({ url, anonKey }),
   handle: async ({ requestId, user, body, accessToken, logger }) => {
     const apiKey = apiKeyFromEnv((name) => Deno.env.get(name))
@@ -39,15 +46,16 @@ export const handleRequest = createEdgeFunction({
     // a check this function had to remember to make.
     const credentials = { url, anonKey, accessToken }
 
-    return performSwap(
-      body,
-      { userId: user.id, requestId, logger },
-      {
-        db: createSwapDatabase(credentials),
-        catalog: createCatalogReader(credentials),
-        composer: createSwapComposer({ apiKey: apiKey.value, logger }),
-      },
-    )
+    const deps = {
+      db: createSwapDatabase(credentials),
+      catalog: createCatalogReader(credentials),
+      composer: createSwapComposer({ apiKey: apiKey.value, logger }),
+    }
+    const context = { userId: user.id, requestId, logger }
+
+    return body.mode === 'section'
+      ? performSectionRegeneration(body, context, deps)
+      : performSwap(body, context, deps)
   },
 })
 

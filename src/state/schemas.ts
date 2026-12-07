@@ -873,6 +873,32 @@ export const swapRequestSchema = z.discriminatedUnion('mode', [
 ])
 
 /**
+ * V4 TASK-016 (REQ-008, AC-V4-008-06): one section of the workout Review holds,
+ * regenerated before the session exists.
+ *
+ * Nothing has been written while Review is open, so the composition travels as
+ * the context it is: the section to replace (by position) and the work that is
+ * staying around it. It is never what is eligible — the function reads the
+ * athlete's constraints and the program's candidates for that section itself,
+ * as generation and the swap do — and the function writes nothing: Review's
+ * Start persists whatever the athlete settles on, as it always has.
+ */
+export const sectionRegenerationRequestSchema = z.strictObject({
+  request_id: requestIdSchema,
+  mode: z.literal('section'),
+  /** The section's position in `acceptance.workout.sections`. */
+  section_index: nonNegativeInt,
+  acceptance: z.lazy(() => sessionAcceptanceSchema),
+})
+
+/** What `generate-section` takes: a swap in a saved session, or a section on Review. */
+export const generateSectionRequestSchema = z.discriminatedUnion('mode', [
+  singleSwapRequestSchema,
+  unitSwapRequestSchema,
+  sectionRegenerationRequestSchema,
+])
+
+/**
  * One failure the boundary found, flattened to the two things a caller can act
  * on. It is a wire shape as well as a local one: GEN-01's envelope answers a
  * malformed body with this list, which is the difference between "validation
@@ -988,6 +1014,18 @@ export const generationSuccessSchema = z.strictObject({
  * shape it is holding before parsing it has already trusted the response.
  */
 export const generationResponseSchema = z.union([generationSuccessSchema, errorResponseSchema])
+
+/**
+ * V4 TASK-016: a regenerated section's answer — the whole composition with that
+ * one section replaced and its duration rechecked, re-parsed by the same
+ * acceptance schema generation answers with.
+ */
+export const sectionRegenerationSuccessSchema = z.strictObject({
+  requestId: requestIdSchema,
+  mode: z.literal('section'),
+  section_index: nonNegativeInt,
+  acceptance: z.lazy(() => sessionAcceptanceSchema),
+})
 
 /** Narrows a parsed response without re-reading its fields by hand. */
 export function isErrorResponse(
@@ -2330,6 +2368,9 @@ export type SchemaIssue = z.infer<typeof schemaIssueSchema>
 export type GenerationResponse = z.infer<typeof generationResponseSchema>
 export type SwapMode = z.infer<typeof swapModeSchema>
 export type SwapRequest = z.infer<typeof swapRequestSchema>
+export type SectionRegenerationRequest = z.infer<typeof sectionRegenerationRequestSchema>
+export type GenerateSectionRequest = z.infer<typeof generateSectionRequestSchema>
+export type SectionRegenerationSuccess = z.infer<typeof sectionRegenerationSuccessSchema>
 export type SwapRevision = z.infer<typeof swapRevisionSchema>
 export type SwapSuccess = z.infer<typeof swapSuccessSchema>
 export type SwapResponse = z.infer<typeof swapResponseSchema>
