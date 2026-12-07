@@ -29,6 +29,7 @@ import {
   TIERS,
   labelOf,
 } from '../src/state/onboarding'
+import { V4_SETUP_DEFAULTS } from '../src/state/schemas'
 
 import { test as base, expect } from './fixtures'
 import { REQUIRED_SCREENS } from './required-routes'
@@ -79,6 +80,7 @@ const plan = buildUatPlan({
   equipmentByTier: EQUIPMENT_BY_TIER,
   sectionOrder: rules.enums.section_type,
   mirror: JSON.parse(readFileSync(resolve(process.cwd(), OWNER_MIRROR_PATH), 'utf8')),
+  setupDefaults: V4_SETUP_DEFAULTS,
 })
 
 type Entry = (typeof plan)[number]
@@ -403,16 +405,12 @@ test.describe('deployed UAT matrix: nine entries to Review, model-free (REQ-028)
         if (entry.door === 'sign_up') {
           step = 'onboarding'
           await expectScreen(page, 'Onboarding', 'Set up CLEAR')
-          const next = page.getByRole('button', { name: 'Next', exact: true })
 
+          // V4 TASK-003: Equipment, then Review your setup; the entry's Goal
+          // and sections are the setup defaults the commit stores.
           await page.getByRole('radio', { name: new RegExp(`^${labelOf(TIERS, entry.tier)}`) }).click()
-          await next.click()
-          await page.getByRole('radio', { name: /^Some experience/ }).click()
-          await next.click()
-          await page.getByRole('radio', { name: new RegExp(`^${labelOf(GOALS, entry.goal)}`) }).click()
-          await next.click()
-          await page.getByRole('button', { name: 'Skip', exact: true }).click()
-          await page.getByRole('button', { name: 'Finish setup', exact: true }).click()
+          await page.getByRole('button', { name: 'Continue', exact: true }).click()
+          await page.getByRole('button', { name: 'Save setup', exact: true }).click()
         }
 
         // ── Home ─────────────────────────────────────────────────────────────

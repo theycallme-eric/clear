@@ -13,8 +13,13 @@
  *      or constraint — through the client, and for a request crafted without it.
  *   3. Every tier × Goal preset, unedited, commits.
  *   4. The client answers with the incompatible choice, named.
- *   5. The onboarding screen announces it on the confirm step's existing
+ *   5. The onboarding screen announces it on the review step's existing
  *      validation line and keeps the draft.
+ *
+ * V4 (TASK-003): the screen now commits through `complete_setup` (migration
+ * 31), which runs the same evaluation; sections 1–4 still hold
+ * `complete_onboarding`, which stays for older clients, and build its five
+ * answers directly now that the wizard asks only for equipment.
  *
  * As everywhere in this lane, no SQL runs: `onboarding-double.ts` is the
  * commit transcribed, and section 1 holds the transcription to the text.
@@ -32,15 +37,12 @@ import { createUserDataClient } from '../../data/user-data'
 import { NOT_VIABLE_PG_CODE, viabilityFailuresOf } from '../../data/viability'
 import { ErrorCode, ok } from '../../state/errors'
 import {
-  EMPTY_DRAFT,
   EQUIPMENT_BY_TIER,
   GOALS,
-  onboardingReducer,
+  locationName,
   SECTIONS_BY_GOAL,
   STEP_TITLES,
   TIERS,
-  toAnswers,
-  type OnboardingAction,
 } from '../../state/onboarding'
 import { QueryClient } from '../../state/query'
 import type { OnboardingAnswers, Profile } from '../../state/schemas'
@@ -100,21 +102,56 @@ function harness(initial: OnboardingStore = emptyStore()) {
   return { double, client }
 }
 
-function answersFrom(actions: readonly OnboardingAction[]): OnboardingAnswers {
-  const answers = toAnswers(actions.reduce(onboardingReducer, EMPTY_DRAFT))
-  if (answers === null) throw new Error('the draft is not a payload')
-  return answers
+type Tier = OnboardingAnswers['location_tier']
+type Goal = OnboardingAnswers['goal_preset']
+
+/**
+ * The five answers `complete_onboarding` takes, as the earlier five-step
+ * wizard produced them: the tier's place and preset equipment, the goal's
+ * sections plus any added, and the patterns worked around with their note.
+ */
+function legacyAnswers({
+  tier,
+  experience,
+  goal,
+  addSections = [],
+  patterns = [],
+  note = '',
+}: {
+  tier: Tier
+  experience: OnboardingAnswers['experience_level']
+  goal: Goal
+  addSections?: readonly OnboardingAnswers['enabled_sections'][number][]
+  patterns?: readonly OnboardingAnswers['avoid_patterns'][number][]
+  note?: string
+}): OnboardingAnswers {
+  // The preset's own order; a section added by hand re-sorted the list into
+  // the enum's order, as the old wizard's toggle did.
+  const sections = new Set([...SECTIONS_BY_GOAL[goal], ...addSections])
+  return {
+    location_name: locationName(tier),
+    location_tier: tier,
+    equipment: [...EQUIPMENT_BY_TIER[tier]],
+    experience_level: experience,
+    goal_preset: goal,
+    enabled_sections:
+      addSections.length === 0
+        ? [...SECTIONS_BY_GOAL[goal]]
+        : ENUMS.section_type.filter((section) => sections.has(section)),
+    avoid_patterns: ENUMS.movement_pattern.filter((pattern) => patterns.includes(pattern)),
+    note: note.trim() === '' || patterns.length === 0 ? null : note.trim(),
+  }
 }
 
 /** Minimal equipment cannot perform a carry: the section the tier cannot support. */
-const NOT_VIABLE: readonly OnboardingAction[] = [
-  { type: 'tier', value: 'minimal' },
-  { type: 'experience', value: 'some' },
-  { type: 'goal', value: 'strength' },
-  { type: 'section', value: 'carries' },
-  { type: 'pattern', value: 'conditioning' },
-  { type: 'note', value: 'Easy on the lungs' },
-]
+const NOT_VIABLE: OnboardingAnswers = legacyAnswers({
+  tier: 'minimal',
+  experience: 'some',
+  goal: 'strength',
+  addSections: ['carries'],
+  patterns: ['conditioning'],
+  note: 'Easy on the lungs',
+})
 
 const argsFrom = (answers: OnboardingAnswers): OnboardingArgs => ({
   p_location_name: answers.location_name,
@@ -226,7 +263,7 @@ describe('a non-viable commit persists nothing', () => {
     const { double, client } = harness()
     const before = double.store()
 
-    const committed = await client.completeOnboarding(answersFrom(NOT_VIABLE))
+    const committed = await client.completeOnboarding(NOT_VIABLE)
 
     expect(committed.ok).toBe(false)
     expect(double.requests()).toEqual([{ method: 'POST', path: '/rpc/complete_onboarding' }])
@@ -240,18 +277,13 @@ describe('a non-viable commit persists nothing', () => {
   it('leaves an earlier valid setup exactly as it was', async () => {
     const first = harness()
     await first.client.completeOnboarding(
-      answersFrom([
-        { type: 'tier', value: 'home' },
-        { type: 'experience', value: 'new' },
-        { type: 'goal', value: 'balanced' },
-        { type: 'pattern', value: 'power' },
-      ]),
+      legacyAnswers({ tier: 'home', experience: 'new', goal: 'balanced', patterns: ['power'] }),
     )
     const valid = first.double.store()
     expect(valid.profile.onboarded_at).not.toBeNull()
 
     const { double, client } = harness(valid)
-    const committed = await client.completeOnboarding(answersFrom(NOT_VIABLE))
+    const committed = await client.completeOnboarding(NOT_VIABLE)
 
     expect(committed.ok).toBe(false)
     expect(double.store()).toEqual(valid)
@@ -286,14 +318,12 @@ describe('a non-viable commit persists nothing', () => {
   })
 
   it('is refused whichever answer made it impossible: equipment or what is worked around', () => {
-    const everyPattern = answersFrom([
-      { type: 'tier', value: 'full' },
-      { type: 'experience', value: 'confident' },
-      { type: 'goal', value: 'strength' },
-      ...ENUMS.movement_pattern.map(
-        (pattern): OnboardingAction => ({ type: 'pattern', value: pattern }),
-      ),
-    ])
+    const everyPattern = legacyAnswers({
+      tier: 'full',
+      experience: 'confident',
+      goal: 'strength',
+      patterns: ENUMS.movement_pattern,
+    })
     const outcome = completeOnboarding(emptyStore(), argsFrom(everyPattern))
 
     expect(outcome.ok).toBe(false)
@@ -318,11 +348,7 @@ describe('every unedited tier × Goal preset completes', () => {
     const { double, client } = harness()
 
     const committed = await client.completeOnboarding(
-      answersFrom([
-        { type: 'tier', value: tier },
-        { type: 'experience', value: 'some' },
-        { type: 'goal', value: goal },
-      ]),
+      legacyAnswers({ tier, experience: 'some', goal }),
     )
 
     expect(committed.ok, committed.ok ? '' : committed.error.message).toBe(true)
@@ -344,7 +370,7 @@ describe('the refusal the client answers with', () => {
   it('is a validation failure carrying the failing section, its class and the choice', async () => {
     const { client } = harness()
 
-    const committed = await client.completeOnboarding(answersFrom(NOT_VIABLE))
+    const committed = await client.completeOnboarding(NOT_VIABLE)
 
     expect(committed.ok).toBe(false)
     if (committed.ok) return
@@ -364,7 +390,7 @@ describe('the refusal the client answers with', () => {
   it('names the section and the equipment in plain language', async () => {
     const { client } = harness()
 
-    const committed = await client.completeOnboarding(answersFrom(NOT_VIABLE))
+    const committed = await client.completeOnboarding(NOT_VIABLE)
 
     expect(committed.ok).toBe(false)
     if (committed.ok) return
@@ -379,14 +405,12 @@ describe('the refusal the client answers with', () => {
     const { client } = harness()
 
     const committed = await client.completeOnboarding(
-      answersFrom([
-        { type: 'tier', value: 'full' },
-        { type: 'experience', value: 'confident' },
-        { type: 'goal', value: 'strength' },
-        ...ENUMS.movement_pattern.map(
-          (pattern): OnboardingAction => ({ type: 'pattern', value: pattern }),
-        ),
-      ]),
+      legacyAnswers({
+        tier: 'full',
+        experience: 'confident',
+        goal: 'strength',
+        patterns: ENUMS.movement_pattern,
+      }),
     )
 
     expect(committed.ok).toBe(false)
@@ -423,7 +447,7 @@ describe('the refusal the client answers with', () => {
         },
       })
 
-      const committed = await client.completeOnboarding(answersFrom(NOT_VIABLE))
+      const committed = await client.completeOnboarding(NOT_VIABLE)
 
       expect(committed.ok).toBe(false)
       if (committed.ok) continue
@@ -434,12 +458,14 @@ describe('the refusal the client answers with', () => {
 })
 
 describe('the onboarding screen', () => {
+  // V4 (TASK-003): the screen commits the setup through `complete_setup`,
+  // which puts the setup defaults and the equipment to the same evaluation.
   function setup() {
     const { double, client } = harness()
     const userData = createFakeUserDataClient({
       profile: async () => ok(notOnboardedProfile()),
       locations: async () => ok([]),
-      completeOnboarding: (answers) => client.completeOnboarding(answers),
+      completeSetup: (commit) => client.completeSetup(commit),
     })
     const queryClient = new QueryClient()
     const user = userEvent.setup()
@@ -450,14 +476,14 @@ describe('the onboarding screen', () => {
 
   const onStep = (step: keyof typeof STEP_TITLES) =>
     screen.findByRole('heading', { level: 2, name: STEP_TITLES[step] })
-  const next = () => screen.getByRole('button', { name: /^(Next|Skip)$/ })
+  const next = () => screen.getByRole('button', { name: 'Continue' })
   const back = () => screen.getByRole('button', { name: 'Back' })
 
   it('announces the named choice, stays in onboarding, and keeps every answer', async () => {
     const { user, userData, queryClient, double } = setup()
 
-    // Onboarding's sections are a read-only preview of the goal (REQ-004), so
-    // the choice a refusal names here is the equipment: none at all.
+    // The setup asks no Goal and shows no section, so the choice a refusal
+    // names here is the equipment: none at all.
     const MINIMAL_LABELS = ['Bodyweight', 'Resistance bands', 'Foam roller']
 
     await onStep('location')
@@ -466,92 +492,65 @@ describe('the onboarding screen', () => {
       await user.click(screen.getByRole('checkbox', { name }))
     }
     await user.click(next())
-    await onStep('experience')
-    await user.click(screen.getByRole('radio', { name: 'Some experience' }))
-    await user.click(next())
-    await onStep('goals')
-    await user.click(screen.getByRole('radio', { name: 'Strength' }))
-    await user.click(next())
-    await onStep('limitations')
-    await user.click(screen.getByRole('checkbox', { name: 'Hard conditioning' }))
-    await user.type(screen.getByLabelText(/Note/), 'Easy on the lungs')
-    await user.click(next())
     await onStep('confirm')
 
-    await user.click(screen.getByRole('button', { name: 'Finish setup' }))
+    await user.click(screen.getByRole('button', { name: 'Save setup' }))
 
     // Announced: an alert, in the step's own validation line — a paragraph,
     // not the failed-save view and not a new component.
     const alert = await screen.findByRole('alert')
     expect(alert.tagName).toBe('P')
     expect(alert).toHaveTextContent(
-      'Nothing in Warm-up, Mobility, Primary lift, Accessory, Core and Cooldown can be done ' +
-        'with no equipment chosen.',
+      'Nothing in Warm-up, Mobility, Primary lift, Accessory, Core, Conditioning and Cooldown ' +
+        'can be done with no equipment chosen. Add equipment to your setup.',
     )
-    expect(alert).toHaveTextContent(/add equipment to your setup/i)
+    expect(alert).not.toHaveTextContent(/turn off/i)
     expect(screen.getAllByRole('alert')).toHaveLength(1)
     expect(screen.queryByText('Your setup didn’t save')).not.toBeInTheDocument()
 
     // Still onboarding, still not onboarded, nothing stored.
     expect(screen.getByRole('heading', { level: 2, name: STEP_TITLES.confirm })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Finish setup' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Save setup' })).toBeEnabled()
     expect(queryClient.getState<Profile | null>(profileQueryKey(FIXTURE_USER_ID))).toEqual({
       status: 'ready',
       data: notOnboardedProfile(),
     })
     expect(double.store()).toEqual(emptyStore())
 
-    // Every entered value, step by step, back to the first.
-    await user.click(back())
-    await onStep('limitations')
-    expect(screen.getByRole('checkbox', { name: 'Hard conditioning' })).toBeChecked()
-    expect(screen.getByLabelText(/Note/)).toHaveValue('Easy on the lungs')
-    await user.click(back())
-    await onStep('goals')
-    expect(screen.getByRole('radio', { name: 'Strength' })).toBeChecked()
-    await user.click(back())
-    await onStep('experience')
-    expect(screen.getByRole('radio', { name: 'Some experience' })).toBeChecked()
+    // Every entered value, back on Equipment.
     await user.click(back())
     await onStep('location')
     expect(screen.getByRole('radio', { name: 'Minimal' })).toBeChecked()
+    expect(screen.getByRole('textbox', { name: 'Place name' })).toHaveValue('Minimal')
     for (const name of MINIMAL_LABELS) {
       expect(screen.getByRole('checkbox', { name })).not.toBeChecked()
     }
 
     // Unchanged answers are still refused answers: the line is there on return.
     await user.click(next())
-    await user.click(next())
-    await user.click(next())
-    await user.click(next())
     await onStep('confirm')
     expect(screen.getByRole('alert')).toHaveTextContent('no equipment chosen')
 
     // Correct the named choice, and the same draft commits.
-    await user.click(back())
-    await user.click(back())
-    await user.click(back())
     await user.click(back())
     await onStep('location')
     for (const name of MINIMAL_LABELS) {
       await user.click(screen.getByRole('checkbox', { name }))
     }
     await user.click(next())
-    await user.click(next())
-    await user.click(next())
-    await user.click(next())
     await onStep('confirm')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Finish setup' }))
+    await user.click(screen.getByRole('button', { name: 'Save setup' }))
 
     expect(await screen.findByRole('heading', { name: 'Today' })).toBeInTheDocument()
-    expect(userData.onboardingCalls).toHaveLength(2)
-    expect(userData.onboardingCalls[0]?.equipment).toEqual([])
-    expect(userData.onboardingCalls[1]).toEqual({
-      ...userData.onboardingCalls[0],
+    expect(userData.setupCalls).toHaveLength(2)
+    expect(userData.setupCalls[0]?.equipment).toEqual([])
+    expect(userData.setupCalls[1]).toEqual({
+      ...userData.setupCalls[0],
       equipment: [...EQUIPMENT_BY_TIER.minimal],
     })
     expect(double.store().profile.onboarded_at).not.toBeNull()
-    expect(double.store().constraints).toHaveLength(1)
+    expect(double.store().profile.experience_level).toBeNull()
+    expect(double.store().constraints).toEqual([])
   })
 })

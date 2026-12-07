@@ -172,15 +172,10 @@ test.describe('after verification: route guard, profile loading, session continu
       await visit(HOME)
       await expectScreen(page, ONBOARDING, ONBOARDING_HEADING)
 
-      const next = page.getByRole('button', { name: 'Next', exact: true })
+      // V4 TASK-003: Equipment, then Review your setup.
       await page.getByRole('radio', { name: /^Full gym/ }).click()
-      await next.click()
-      await page.getByRole('radio', { name: /^Some experience/ }).click()
-      await next.click()
-      await page.getByRole('radio', { name: /^Strength/ }).click()
-      await next.click()
-      await page.getByRole('button', { name: 'Skip', exact: true }).click()
-      await page.getByRole('button', { name: 'Finish setup', exact: true }).click()
+      await page.getByRole('button', { name: 'Continue', exact: true }).click()
+      await page.getByRole('button', { name: 'Save setup', exact: true }).click()
 
       await expectScreen(page, HOME, HOME_HEADING)
       await expectGenerateAvailable(page)

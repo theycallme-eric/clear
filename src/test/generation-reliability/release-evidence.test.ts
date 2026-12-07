@@ -53,6 +53,7 @@ import {
 import { loadRetrievalRules } from '../../../scripts/generation-reliability/rules.mjs'
 import { isHarnessEmail } from '../../../scripts/e2e/namespace.mjs'
 import { EQUIPMENT_BY_TIER, SECTIONS_BY_GOAL } from '../../state/onboarding'
+import { V4_SETUP_DEFAULTS } from '../../state/schemas'
 import { seededCatalog } from '../seed-catalog'
 
 import mirror from './owner-mirror.json'
@@ -136,6 +137,29 @@ describe('the plan', () => {
     expect(entryOf('new_user').door).toBe('sign_up')
     expect(plan.filter((entry) => entry.door === 'sign_up')).toHaveLength(1)
     expect(entryOf('returning_user').door).toBe('sign_in')
+  })
+
+  // V4 TASK-003: Setup asks no Goal, so a plan given the setup defaults saves
+  // them for the new user, on a full gym; every other entry is unchanged. The
+  // plan above, without them, is the one the committed record was made with.
+  it('gives the new user exactly what Setup commits when given the setup defaults', () => {
+    const v4Plan = buildUatPlan({
+      sectionsByGoal: SECTIONS_BY_GOAL,
+      equipmentByTier: EQUIPMENT_BY_TIER,
+      sectionOrder: enums.section_type,
+      mirror,
+      setupDefaults: V4_SETUP_DEFAULTS,
+    })
+    const entry = v4Plan.find((candidate) => candidate.id === 'new_user')!
+
+    expect(v4Plan.filter((candidate) => candidate.id !== 'new_user')).toEqual(
+      plan.filter((candidate) => candidate.id !== 'new_user'),
+    )
+    expect(entry.door).toBe('sign_up')
+    expect(entry.goal).toBe(V4_SETUP_DEFAULTS.goal_preset)
+    expect([...entry.sections].sort()).toEqual([...V4_SETUP_DEFAULTS.enabled_sections].sort())
+    expect(entry.tier).toBe('full')
+    expect(entry.equipment).toEqual(EQUIPMENT_BY_TIER.full)
   })
 
   it('gives the default preset exactly its Goal’s sections', () => {
