@@ -174,6 +174,12 @@ completed counts, recent sessions' focus, patterns, conditioning share of allott
 purposeful core; unknown stays `null`). `compactTrainingContextSchema` (v1) is the shape generation
 receives; its size bound is TASK-013's.
 
+V4 TASK-013 adds two optional keys, read as absent by every earlier record and reader:
+`movementContextPayloadSchema.increase_valid_through` (TASK-011's own last day for an `increase`,
+written by the producer; null for other kinds; a stored increase without it is not honoured) and the
+compact movement entry's `context_key` (the record's key, naming its section, format, unit and rep
+band; the request states guidance only for an entry that has one).
+
 RLS: owner-only `select`, `insert`, `update`, `delete` (`user_id = auth.uid()`), nothing for anon,
 as `load_anchors`. Raw observations stay authoritative (migrations 27/28); no raw-observation writer
 is added. Disposition `cross-user` in `scripts/e2e/dispositions.mjs` (unseeded until the hosted
@@ -190,7 +196,15 @@ another save stored meanwhile (`base_revision`), leaves an identical record unto
 moves nothing) and otherwise bumps `source_revision` and stamps it into the decision's evidence.
 A stale computation invalidates the affected records; a failed one marks them `failed`; neither
 fails the save. Consumers read a record with `preparedMovementGuidance`
-(`src/state/v4-prepared-context.ts`).
+(`src/state/v4-generation-context.ts`, re-exported by `src/state/v4-prepared-context.ts`).
+
+**Generation consumer (TASK-013).** `generate-workout` and `generate-section` read the stored
+records once per composition, as the caller (`supabase/functions/_shared/prepared-context.ts`): one
+`GET training_contexts` for the summary and the movement records of the request's candidates, bounded
+by `PREPARED_CONTEXT_BOUND` (`v4-prepared-context-bound.1`: 40 rows, 3 s, the summary's three newest
+sessions and two periods of the last 14 days, three movement rows, a 600-byte request block). The
+result is the compact context above (`compactTrainingContextFor`), stated in the request's `PREPARED
+CONTEXT` block without any load. A failure is the ordinary baseline, never a refusal.
 
 ## 9. Who consumes what
 

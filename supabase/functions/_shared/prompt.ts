@@ -52,6 +52,11 @@ import {
   serializeConditioningDirective,
 } from '../../../src/state/conditioning-intensity.ts'
 import {
+  PREPARED_CONTEXT_BOUND,
+  movementGuidanceLines,
+  type MovementGuidanceLine,
+} from '../../../src/state/v4-generation-context.ts'
+import {
   ANCHOR_RELATIONSHIPS,
   CONTRACT_VERSION,
   LADDER_TIMING_MODES,
@@ -123,8 +128,16 @@ import {
  * `requested_intensity`. The system prompt is byte-identical; minor because the
  * request block changed and no output field moved, so `CONTRACT_VERSION` stays
  * 4.2.0.
+ * 5.9.0 is V4 TASK-013 (REQ-013): the PREPARED CONTEXT block is filled by the
+ * bounded prepared-context lookup and may close with movement guidance rows —
+ * a candidate's equipment, section, the rep band its code-owned load decision
+ * is for and that decision's direction, never a load — and the whole block
+ * stays within the declared `PREPARED_CONTEXT_BOUND.maxBytes`
+ * (`src/state/v4-generation-context.ts`). The system prompt is byte-identical;
+ * minor because the request block changed and no output field moved, so
+ * `CONTRACT_VERSION` stays 4.2.0.
  */
-export const PROMPT_VERSION = '5.8.0'
+export const PROMPT_VERSION = '5.9.0'
 
 export { CONTRACT_VERSION }
 
@@ -260,8 +273,10 @@ export interface PromptInput {
   /**
    * V4 TASK-009: TASK-002's compact multi-session context, as the prepared
    * lookup (TASK-013) supplies it. Absent, `null` or unreadable is the ordinary
-   * Balanced baseline and is stated as `PREPARED CONTEXT none`. Only its
-   * summary is composition's; its movement guidance is numeric filling's.
+   * Balanced baseline and is stated as `PREPARED CONTEXT none`. Its summary is
+   * composition's. Its movement guidance is numeric filling's: V4 TASK-013
+   * states only which candidate, section and rep band a code-owned load
+   * decision is for and its direction, never the load.
    */
   readonly context?: CompactTrainingContext | null
 }
@@ -600,6 +615,12 @@ const known = (value: boolean | null) => (value === null ? 'unknown' : value ? '
 /** The columns of a prepared-context row, named once. */
 const PREPARED_CONTEXT_COLUMNS = 'date | focus | completed | conditioning share | purposeful core'
 
+/** The columns of a movement guidance row (V4 TASK-013), named once. */
+const MOVEMENT_GUIDANCE_COLUMNS = 'movement | equipment | section | reps | load decision'
+
+/** The block with no prepared context: the ordinary Balanced baseline. */
+export const PREPARED_CONTEXT_NONE = ['PREPARED CONTEXT', NONE].join('\n')
+
 /**
  * V4 TASK-009: the compact multi-session context, stated rather than
  * interpreted. Dates and attendance stay distinguishable; a share or core
@@ -607,19 +628,29 @@ const PREPARED_CONTEXT_COLUMNS = 'date | focus | completed | conditioning share 
  * judgement the policy relies on — reliable, strictly-over-half conditioning —
  * is marked `substantial` by code (`compositionContextOf`), so the model never
  * compares a number against 50%. No context is the ordinary baseline: `none`.
+ *
+ * V4 TASK-013: then the movement guidance rows the lookup supplied for this
+ * request's candidates — the equipment, section and rep band a code-owned load
+ * decision is for, and its direction (`increase`, `hold`, `decrease`). Never a
+ * load: the app fills every load after generation.
  */
-function serializePreparedContext(context: CompositionContext | null): string {
-  if (context === null) return ['PREPARED CONTEXT', NONE].join('\n')
+function renderPreparedContext(
+  context: CompositionContext | null,
+  movements: readonly MovementGuidanceLine[],
+): string {
+  if (context === null && movements.length === 0) return PREPARED_CONTEXT_NONE
 
-  const lines = [`PREPARED CONTEXT (multi-session summary as of ${context.asOf})`]
-  if (context.periods.length > 0) {
+  const lines = [
+    context === null ? 'PREPARED CONTEXT' : `PREPARED CONTEXT (multi-session summary as of ${context.asOf})`,
+  ]
+  if (context !== null && context.periods.length > 0) {
     lines.push(
       `attendance sessions/completed: ${context.periods
         .map((period) => `${period.start}..${period.end} ${period.sessionCount}/${period.completedCount}`)
         .join('; ')}`,
     )
   }
-  if (context.sessions.length > 0) {
+  if (context !== null && context.sessions.length > 0) {
     lines.push(
       PREPARED_CONTEXT_COLUMNS,
       ...context.sessions.map((session) =>
@@ -635,7 +666,51 @@ function serializePreparedContext(context: CompositionContext | null): string {
       ),
     )
   }
+  if (movements.length > 0) {
+    lines.push(
+      MOVEMENT_GUIDANCE_COLUMNS,
+      ...movements.map((movement) =>
+        [movement.exerciseId, movement.equipment, movement.section, movement.reps, movement.decision].join(' | '),
+      ),
+    )
+  }
   return lines.join('\n')
+}
+
+/**
+ * V4 TASK-013: the block, held to the declared `PREPARED_CONTEXT_BOUND.maxBytes`.
+ * The lookup's own caps keep an ordinary context well inside it; if a block
+ * would still exceed it (unusually long identifiers), rows are left out until
+ * it fits — movement guidance from the last row, then the oldest sessions, then
+ * the oldest periods — so the request never carries more than the bound.
+ */
+function serializePreparedContext(input: Pick<PromptInput, 'context' | 'sections'>): string {
+  let context = compositionContextOf(input.context)
+  let movements = movementGuidanceLines(input.context, input.sections)
+
+  for (;;) {
+    const block = renderPreparedContext(context, movements)
+    if (byteLength(block) <= PREPARED_CONTEXT_BOUND.maxBytes) return block
+    if (movements.length > 0) {
+      movements = movements.slice(0, -1)
+    } else if (context !== null && context.sessions.length > 1) {
+      // Newest first: the last row is the oldest.
+      context = { ...context, sessions: context.sessions.slice(0, -1) }
+    } else if (context !== null && context.periods.length > 0) {
+      // Oldest first: the first period is the oldest.
+      context = { ...context, periods: context.periods.slice(1) }
+    } else {
+      context = null
+    }
+  }
+}
+
+/**
+ * The `PREPARED CONTEXT` block exactly as the request carries it — what a
+ * measurement of the bytes the prepared context adds reads (V4 TASK-013).
+ */
+export function preparedContextBlock(input: Pick<PromptInput, 'context' | 'sections'>): string {
+  return serializePreparedContext(input)
 }
 
 /**
@@ -771,7 +846,7 @@ export function buildUserMessage(input: PromptInput): string {
     serializeHistory(input.history),
     // V4 TASK-009: beside the recent history it summarizes at another
     // resolution, and above the candidates it changes the use of.
-    serializePreparedContext(compositionContextOf(input.context)),
+    serializePreparedContext(input),
     serializeTrainingHistory(input.training),
     serializePreferences(input.preferences),
     ...[...input.sections].sort(bySectionOrder).map(serializeSection),

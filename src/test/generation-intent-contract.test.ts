@@ -510,15 +510,20 @@ describe('generation logs name the resolved intent without sensitive data', () =
   it('logs elapsed milliseconds for the context reads and for the whole generation', async () => {
     const { entries } = await generate(request)
 
-    // The injected clock advances 7ms per reading: one reading to start, one
+    // The injected clock advances 7ms per reading: one reading to start, two
+    // around the prepared-context lookup (V4 TASK-013 times it on its own), one
     // when the context is resolved, one on completion.
-    expect(entry(entries, 'generation context resolved')).toMatchObject({ elapsedMs: 7 })
+    expect(entry(entries, 'generation context resolved')).toMatchObject({
+      elapsedMs: 21,
+      preparedContextCost: { lookupMs: 7 },
+    })
     expect(entry(entries, 'generation complete')).toMatchObject({
       requestId: request.request_id,
       goal: 'balanced',
       focus: 'lower_body',
       attempts: 1,
-      elapsedMs: 14,
+      elapsedMs: 28,
+      preparedContextCost: { lookupMs: 7 },
     })
     expect(entry(entries, 'generation complete')?.promptBytes).toBeGreaterThan(0)
   })

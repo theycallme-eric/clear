@@ -17,9 +17,11 @@
  * Nothing here writes, and no producer emits a V4 shape yet; these readers ship
  * first so a later producer's output is readable the day it appears.
  *
- * Pure and React-free. Contract: `docs/specs/V4_ADDITIVE_CONTRACTS.md`.
+ * Pure and React-free; Deno-importable (explicit `.ts` specifiers), so the Edge
+ * Functions read a stored record exactly as the app does (V4 TASK-013).
+ * Contract: `docs/specs/V4_ADDITIVE_CONTRACTS.md`.
  */
-import type { Enums } from '../data/database.types'
+import type { Enums } from '../data/database.types.ts'
 import {
   LOAD_RANGE_VERSION,
   LOAD_RECOMMENDATION_VERSION,
@@ -42,7 +44,7 @@ import {
   type SessionSummaryPayload,
   type TrainingContextRow,
   type TrainingContextStatus,
-} from './schemas'
+} from './schemas.ts'
 
 type LoadGuidance = Enums<'load_guidance'>
 type GoalPreset = Enums<'goal_preset'>

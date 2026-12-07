@@ -240,17 +240,28 @@ export function supportsConditioningOmission(context: CompositionContext | null)
 
 /**
  * The prepared context a full, section or swap composition is given, or `null`
- * for the ordinary baseline. A lookup that is not wired (`undefined`; TASK-013
- * supplies the real one), fails, answers nothing, or answers a shape this build
- * cannot read never refuses the workout: it is logged and composition proceeds
- * on the baseline.
+ * for the ordinary baseline. A lookup that is not wired (`undefined`), fails,
+ * throws, answers nothing, or answers a shape this build cannot read never
+ * refuses the workout: it is logged and composition proceeds on the baseline.
+ * The real lookup is TASK-013's (`supabase/functions/_shared/prepared-context.ts`).
  */
 export async function readPreparedContext(
   lookup: (() => Promise<Result<unknown, AppError>>) | undefined,
   options: { readonly logger?: Logger; readonly requestId?: string } = {},
 ): Promise<CompactTrainingContext | null> {
   if (lookup === undefined) return null
-  const read = await lookup()
+  let read: Result<unknown, AppError>
+  try {
+    read = await lookup()
+  } catch {
+    // V4 TASK-013: a lookup that throws is a lookup error like any other; it
+    // never blocks the workout.
+    options.logger?.warn('prepared context unavailable; ordinary baseline', {
+      requestId: options.requestId,
+      code: 'lookup_threw',
+    })
+    return null
+  }
   if (!read.ok) {
     options.logger?.warn('prepared context unavailable; ordinary baseline', {
       requestId: options.requestId,

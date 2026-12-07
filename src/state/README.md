@@ -170,7 +170,24 @@ left out (`OPTIONAL_POOLS`); an explicit Recovery session keeps its three requir
 unreadable is the ordinary baseline — and marks a session as substantial conditioning only when it
 was completed, measured and strictly over half its allotted time (`isSubstantialConditioning`).
 `readPreparedContext` is the one reader full and swap generation use for the optional lookup
-TASK-013 supplies; it never refuses a workout. No score, weighting window or quota exists here.
+TASK-013 supplies; it never refuses a workout (a lookup that throws included). No score, weighting
+window or quota exists here.
+
+## The bounded generation read of the prepared context (workout v4 TASK-013)
+
+`v4-generation-context.ts` (pure, Deno-importable) is what generation reads of TASK-012's stored
+records. `preparedContextQuery` is the one bounded, user-scoped `training_contexts` read the edge
+lookup sends (the summary and the movement records of the request's candidates, in the sections the
+engine decides for, `NUMERIC_GUIDANCE_SECTIONS`); `compactTrainingContextFor` turns the rows into
+TASK-002's compact input — the summary's recent sessions and periods, and per movement this request
+can prescribe the guidance its record supports today. `preparedMovementGuidance` (moved here from
+`v4-prepared-context.ts`, which re-exports it) is the one fallback: an increase only through the
+engine's own `increase_valid_through` and never under Recovery; the held reference for a failed
+refresh, another policy version or a lapsed increase; defaults for pending, invalidated or
+number-less records. `movementGuidanceLines` is what the request states per movement: section, rep
+band and the decision's direction, never a load. `PREPARED_CONTEXT_BOUND` declares every bound,
+versioned. `v4-prepared-versions.ts` holds the two policy versions a record is read against, so the
+Edge Functions need not import the engine.
 
 ## Reps/time conditioning and scheduled ladders (workout v4 TASK-010)
 
@@ -240,5 +257,6 @@ saving session as the database will hold it, for its identity check; each record
 revision it was computed against (`base_revision`). `preparedMovementGuidance` is the one fallback
 every consumer uses: a ready, current, unexpired decision; else the still-valid demonstrated
 reference (failed refresh, older policy, expired increase); else ordinary defaults (pending,
-invalidated, no number). The refresh document's schemas are in `schemas.ts`
+invalidated, no number). Since TASK-013 each movement payload carries the engine's own
+`increase_valid_through`, and the fallback lives in `v4-generation-context.ts`. The refresh document's schemas are in `schemas.ts`
 (`trainingContextRefreshSchema`). The data half is `src/data/v4-prepared-context.ts`.

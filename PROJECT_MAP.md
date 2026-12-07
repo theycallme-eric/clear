@@ -675,6 +675,14 @@ the unchanged `complete_session` / `mutate_set_observation` and store the record
 observations still match what was computed; a refresh failure never fails the save. Consumers read
 a record through `preparedMovementGuidance`.
 
+Workout v4 TASK-013 is the generation read of those records. `generate-workout` (once the
+candidates are known) and `generate-section` send one bounded `GET training_contexts` as the caller
+(`supabase/functions/_shared/prepared-context.ts`, query and reading in
+`src/state/v4-generation-context.ts`), turn the rows into the compact context and state it in the
+request's `PREPARED CONTEXT` block, held to `PREPARED_CONTEXT_BOUND`. No history, evidence or engine
+is read on Generate, and a lookup failure is the ordinary baseline. Generation logs the lookup's
+latency and the bytes it adds (`preparedContextCost`) apart from the end-to-end `elapsedMs`.
+
 One thing genuinely cannot follow a token, and that is why `src/app/favicon.ts` exists: a favicon
 reads no stylesheet. The mark is therefore committed once per skin under `public/icons/`, outside
 `src/` because those two hexes are literal values the DS-08 gate correctly refuses in app-owned
