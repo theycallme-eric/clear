@@ -385,6 +385,8 @@ test.describe('critical browser lane: a new user, sign-up to Review (REQ-023)', 
     // the saved Goal is the setup defaults' Balanced.
     const goalTerm = page.locator('main').getByText('Goal', { exact: true })
     await expect(goalTerm).toBeVisible({ timeout: 30_000 })
+    // V4 TASK-005 (REQ-005): Generate shows the one Balanced program whatever
+    // Goal is stored; here the stored one is the setup defaults' Balanced too.
     await expect(goalTerm.locator('..').locator('strong')).toHaveText('Balanced')
     await pressGenerate(page)
 

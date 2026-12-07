@@ -76,7 +76,8 @@ async function syntheticReview(page: Page) {
       if (name === 'generation_candidate_sets_for_goal') {
         expect(request.postDataJSON()).toMatchObject({
           p_user_id: OWNER, p_focus: ACCEPTANCE.session_focus,
-          p_location_id: ACCEPTANCE.location_id, p_goal: ACCEPTANCE.goal_preset,
+          // V4 REQ-005: the composition's resolved program, not its stored strength Goal.
+          p_location_id: ACCEPTANCE.location_id, p_goal: 'balanced',
         })
         candidateReads += 1
         return reply(CANDIDATES)

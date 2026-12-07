@@ -58,6 +58,7 @@
  */
 import { convertWeight, type WeightUnit } from './anchors'
 import { exerciseName } from './prescription'
+import { programGoalOf, programOfSession } from './program'
 import {
   sessionRead,
   suggestLoad,
@@ -382,7 +383,9 @@ function suggestionFor(args: SuggestionArgs): LoadSuggestionView {
       exercise.load_type === 'rir' && exercise.load_value !== null
         ? exercise.load_value
         : suggestionTargetRir(acceptance.effective_intensity),
-    goal: acceptance.goal_preset ?? 'balanced',
+    // REQ-005: the composition's resolved program — Balanced, or Recovery's
+    // hold — never a Goal snapshotted from a stored preference.
+    goal: programGoalOf(programOfSession(acceptance)),
     region: 'upper',
     role: exercise.session_function === 'primary' ? 'primary' : 'accessory',
     lastSession: read,

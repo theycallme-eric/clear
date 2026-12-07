@@ -381,7 +381,7 @@ describe('every session records prompt_version and contract_version', () => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('the session records what it was composed against', () => {
-  it('carries the request, the goal and the facts only the caller knows', async () => {
+  it('carries the request, the resolved program and the facts only the caller knows', async () => {
     const store = double()
     await persisted(store)
 
@@ -391,7 +391,8 @@ describe('the session records what it was composed against', () => {
       location_id: LOCATION_ID,
       date: FACTS.date,
       session_focus: 'lower_body',
-      goal_preset: 'strength',
+      // V4 REQ-005: the fixture's strength Goal composes the Balanced program.
+      goal_preset: 'balanced',
       requested_duration_mins: 45,
       effective_duration_target_mins: 45,
       computed_duration_mins: null,
@@ -838,7 +839,9 @@ describe('one run per goal preset persists a contract-valid workout', () => {
       expect(stored.exercises.length).toBeGreaterThanOrEqual(arc.length)
 
       const [session] = stored.sessions
-      expect(session.goal_preset).toBe(goal)
+      // V4 REQ-005: what a request carries is resolved to the program — Balanced,
+      // or Recovery's own value — and that is what the session records.
+      expect(session.goal_preset).toBe(goal === 'active_recovery' ? 'active_recovery' : 'balanced')
       expect(session.prompt_version).toBe(PROMPT_VERSION)
       expect(session.contract_version).toBe(CONTRACT_VERSION)
       expect(session.effective_intensity).toBe(input.request.effectiveIntensity)

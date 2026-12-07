@@ -54,6 +54,7 @@ import {
   type SessionRead,
   type SuggestionConfidence,
 } from '../../../src/state/progression.ts'
+import { programGoalOf } from '../../../src/state/program.ts'
 import type { GenerationOutput, Prescription } from '../../../src/state/schemas.ts'
 import type { PromptInput } from './prompt.ts'
 import {
@@ -307,7 +308,10 @@ export function fillSuggestedLoads(
   const anchors = anchorIndex(context.anchors)
   const candidates = candidateIndex(input)
   const directive = context.directive ?? input.training.directive
-  const { goal, effectiveIntensity: intensity } = input.request
+  // The advisory rules read the resolved program — Balanced, or Recovery's
+  // hold — never a Goal the athlete once stored (REQ-005).
+  const goal = programGoalOf(input.request)
+  const { effectiveIntensity: intensity } = input.request
   const filled: FilledLoad[] = []
 
   workout.sections.forEach((section, sectionIndex) => {

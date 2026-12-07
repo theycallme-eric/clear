@@ -328,7 +328,14 @@ test.describe('core loop: a new user, sign-up to Home (REQ-010)', () => {
     await expectScreen('Home', routeOf('Home'), 'Today')
     const contextUser = await client.findUserByEmail(email)
     if (!contextUser) throw new Error('The disposable context-reader athlete is absent.')
-    expect(await contextReader.experience?.(contextUser.id)).toEqual({ ok: true, value: null })
+    // REQ-005 (TASK-005): the generation reader has no way to read Experience at all.
+    expect('experience' in contextReader).toBe(false)
+    // REQ-003 (TASK-003): Setup stored no Experience either; read back as the service.
+    const setupProfile = await client.selectAsService('profiles', {
+      select: 'experience_level', id: `eq.${contextUser.id}`,
+    })
+    expect(setupProfile.ok, 'reading the saved profile').toBe(true)
+    expect(setupProfile.body).toEqual([{ experience_level: null }])
     expect(await contextReader.recentHistory(contextUser.id)).toEqual({
       ok: true, value: { focuses: [], patterns: [], exerciseIds: [] },
     })

@@ -40,10 +40,10 @@
  */
 
 import type { Candidate, SectionType } from '../../../src/data/candidates.ts'
-import type { Enums } from '../../../src/data/database.types.ts'
 import { FOCUS_PATTERNS } from '../../../src/state/focus-patterns.ts'
 import type { Logger } from '../../../src/state/logger.ts'
 import { err, ok, type Result } from '../../../src/state/errors.ts'
+import { programGoalOf, type ResolvedProgram } from '../../../src/state/program.ts'
 import {
   CONTRACT_VERSION,
   type GenerationOutput,
@@ -58,7 +58,6 @@ import {
   type SessionDirective,
 } from './training-history.ts'
 
-type GoalPreset = Enums<'goal_preset'>
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The correspondence — §6's hard checks and what the database refuses them with
@@ -466,17 +465,6 @@ export interface QualityRecord {
   readonly observations: readonly SoftObservation[]
 }
 
-/** Character context for recording mix, not fixed exercise-count share bands.
- * Those retired bands falsely flagged useful time-scaled selections as poor.
- */
-const GOAL_MAIN_SECTION: Record<GoalPreset, SectionType | null> = {
-  strength: 'primary_lift',
-  hypertrophy: 'accessory',
-  conditioning: 'conditioning',
-  balanced: null,
-  active_recovery: null,
-}
-
 /** Warmup is expected to cover at least this much of the day's components. */
 export const WARMUP_COVERAGE_TARGET = 0.5
 
@@ -509,8 +497,9 @@ function entries(
 }
 
 /**
- * Relationship ratios against the goal (§6), measured as each section's share
- * of the prescribed exercises.
+ * Relationship ratios (§6), measured as each section's share of the prescribed
+ * exercises. The Balanced program names no dominant section (REQ-005 retired the
+ * per-Goal ones), so the largest share is recorded, without a band.
  *
  * The count is a proxy for the session's shape and is named as one: the honest
  * denominator is GEN-06's computed duration, which the record now carries as
@@ -520,10 +509,9 @@ function entries(
  * the reason to record a number rather than a verdict.
  */
 function observeRatios(
-  goal: GoalPreset,
+  program: ResolvedProgram,
   prescriptions: readonly PrescriptionEntry[],
 ): SoftObservation {
-  const dominant = GOAL_MAIN_SECTION[goal]
   const total = prescriptions.length
 
   const perSection = new Map<SectionType, number>()
@@ -543,10 +531,9 @@ function observeRatios(
     (entry) => entry.exercise.anchor_relationship === 'direct',
   ).length
 
-  const dominantCount = dominant ? (perSection.get(dominant) ?? 0) : 0
   const largest = Math.max(0, ...perSection.values())
-  const observed = dominant ? share(dominantCount, total) : share(largest, total)
-  const subject = dominant ?? 'the largest section'
+  const observed = share(largest, total)
+  const subject = 'the largest section'
 
   return {
     check: SoftCheck.RATIOS,
@@ -554,7 +541,7 @@ function observeRatios(
     status: 'within',
     summary:
       `${subject} is ${observed} of ${total} prescribed exercises ` +
-      `(${goal} states no section share; recorded without a band)`,
+      `(${programGoalOf(program)} states no section share; recorded without a band)`,
     metrics: {
       observed,
       exercises: total,
@@ -825,8 +812,8 @@ function observeNarratedLoads(workout: GenerationOutput): SoftObservation {
  * The working sets each session function is composed at, by intensity — the
  * system prompt's own REP AND SET GUIDANCE, as the band's upper bound.
  *
- * It is a copy of prompt text in code, which is worth naming: the same trade
- * `GOAL_SHAPES` above makes. A soft observation needs a number, the prompt states
+ * It is a copy of prompt text in code, which is worth naming. A soft
+ * observation needs a number, the prompt states
  * the number as prose, and the alternative to copying it is not observing the
  * directive at all. A function with no stated band answers `null` and is left
  * out of the observation rather than measured against a guess.
@@ -887,7 +874,7 @@ function observeDirectiveCompliance(
     return {
       check: SoftCheck.DIRECTIVE_COMPLIANCE,
       status: 'within',
-      summary: 'composed under no directive; set counts are the goal shape’s',
+      summary: 'composed under no directive; set counts are the program’s',
       metrics: { exercises: prescriptions.length, overSets: 0 },
       detail: ['directive:normal'],
     }
@@ -1005,7 +992,7 @@ export function observeQuality(
     modelEstimateMins: workout.estimated_duration_mins,
     computedDurationMins: duration.minutes,
     observations: [
-      observeRatios(input.request.goal, prescriptions),
+      observeRatios(input.request, prescriptions),
       observeWarmupCoverage(prescriptions, enabled),
       observeVariety(prescriptions),
       observeRepetition(workout, input, prescriptions),

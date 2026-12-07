@@ -57,6 +57,7 @@ import {
   type SessionAcceptance,
   type SessionSnapshot,
 } from '../../../src/state/schemas.ts'
+import { programGoalOf } from '../../../src/state/program.ts'
 import type { HydratedWorkout } from './hydrate.ts'
 import type { EffectiveRequest, PromptInput } from './prompt.ts'
 
@@ -115,9 +116,10 @@ export interface SessionFacts {
 export function adjustmentReasonFor(request: EffectiveRequest): string | null {
   if (request.effectiveIntensity === request.requestedIntensity) return null
 
+  // Only a Recovery session narrows the Balanced program's 1–10 (REQ-005).
   return (
     `Intensity clamped from ${request.requestedIntensity} to ` +
-    `${request.effectiveIntensity} for the ${request.goal} preset.`
+    `${request.effectiveIntensity} for the ${programGoalOf(request)} preset.`
   )
 }
 
@@ -181,9 +183,10 @@ export function acceptanceFor(
       date: facts.date,
       location_id: facts.locationId,
       session_focus: request.focus,
-      // Snapshotted: the user's goal is a preference and can change, and what
-      // this workout was composed for cannot.
-      goal_preset: request.goal,
+      // Snapshotted: what this workout was composed for, in the legacy column's
+      // vocabulary — `balanced`, or `active_recovery` for an explicit Recovery
+      // session (REQ-005). Never a Goal the athlete stored.
+      goal_preset: programGoalOf(request),
       requested_duration_mins: request.durationTargetMins,
       effective_duration_target_mins:
         facts.effectiveDurationTargetMins ?? request.durationTargetMins,

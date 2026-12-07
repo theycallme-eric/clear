@@ -4,8 +4,10 @@
  * Earlier tasks delivered retrieval, prompting, model transport, validation,
  * hydration and acceptance as independently tested modules. This module owns
  * the seam between them: every read happens as the authenticated caller, the
- * goal chosen for this request scopes the candidate set, and success is the
- * exact acceptance payload Review may persist when the user presses Start.
+ * resolved Balanced program (`src/state/program.ts`, REQ-005) scopes the
+ * candidate set, and success is the exact acceptance payload Review may persist
+ * when the user presses Start. No stored Goal, section toggle or Experience
+ * level is read to compose.
  */
 
 import {
@@ -14,13 +16,13 @@ import {
   emptySections,
   failuresOf,
   noCandidatesError,
-  sectionFromRow,
+  retrieveProgramCandidates,
   supportFromRows,
   type SectionCandidates,
 } from '../../../src/data/candidates.ts'
 import { deprioritized } from '../../../src/data/constraint-selectors.ts'
 import { fromRow as constraintFromRow, type UserConstraint } from '../../../src/data/constraints.ts'
-import { Constants, type Enums, type FunctionReturns } from '../../../src/data/database.types.ts'
+import { Constants, type Enums } from '../../../src/data/database.types.ts'
 import {
   ErrorCode,
   createError,
@@ -32,10 +34,14 @@ import {
 import type { Logger } from '../../../src/state/logger.ts'
 import { conditioningDirectiveOf } from '../../../src/state/conditioning.ts'
 import {
+  programGoalOf,
+  resolveProgramContext,
+  type ProgramContext,
+} from '../../../src/state/program.ts'
+import {
   conditioningHistorySchema,
   exerciseSetLogRowSchema,
   executionStatusSchema,
-  experienceLevelSchema,
   loadAnchorListSchema,
   movementPatternSchema,
   parseBoundary,
@@ -64,8 +70,6 @@ import {
   type AnchorHistory,
 } from './training-history.ts'
 import { validateComposition, type Validated } from './validate.ts'
-
-type CandidateSetRow = FunctionReturns<'generation_candidate_sets_for_goal'>[number]
 
 // A bounded observed snapshot, not an exhaustive weekly training ledger. Sets
 // never multiply the pattern count: each observed session contributes at most
@@ -100,14 +104,17 @@ export interface GenerationDatabaseConfig {
 }
 
 export interface GenerationDatabase {
+  /**
+   * The resolved program's pools, exactly (`retrieveProgramCandidates`). Never
+   * the profile's stored Goal or section toggles, and no Experience read: the
+   * reader has no way to ask for one (REQ-005).
+   */
   candidates(
-    request: GenerationRequest,
+    program: ProgramContext,
     userId: string,
   ): Promise<Result<readonly SectionCandidates[], AppError>>
   constraints(userId: string): Promise<Result<readonly UserConstraint[], AppError>>
   recentHistory(userId: string): Promise<Result<RecentHistory, AppError>>
-  /** Optional for older injected doubles; the live reader always supplies it. */
-  experience?(userId: string): Promise<Result<Enums<'experience_level'> | null, AppError>>
   anchors(userId: string): Promise<Result<readonly AnchorHistory[], AppError>>
   /** OVR-03: the scored conditioning blocks the density directive is read over. */
   conditioning(userId: string): Promise<Result<readonly ConditioningHistoryRow[], AppError>>
@@ -152,34 +159,26 @@ export function createGenerationDatabase(config: GenerationDatabaseConfig): Gene
   }
 
   return {
-    async candidates(request, userId) {
-      const source = 'generation_candidate_sets_for_goal'
-      const payload = await requestJson(
-        `/rpc/${source}`,
+    async candidates(program, userId) {
+      // A full request always names a focus (`generationRequestSchema`).
+      if (program.focus === null) {
+        return err(createError(ErrorCode.GENERATION_INVALID_PARAMS, { details: { field: 'focus' } }))
+      }
+      const retrieved = await retrieveProgramCandidates(
+        (name, args) =>
+          requestJson(`/rpc/${name}`, { method: 'POST', body: JSON.stringify(args) }, name),
         {
-          method: 'POST',
-          body: JSON.stringify({
-            p_user_id: userId,
-            p_goal: request.goal,
-            p_focus: request.focus,
-            p_location_id: request.location_id,
-            p_session_id: null,
-            p_floor: CANDIDATE_FLOOR,
-          }),
+          userId,
+          goal: programGoalOf(program),
+          focus: program.focus,
+          sections: program.sections,
+          locationId: program.locationId,
+          sessionId: null,
+          floor: CANDIDATE_FLOOR,
         },
-        source,
       )
-      if (!payload.ok) return payload
-      if (!Array.isArray(payload.value)) {
-        return err(createError(ErrorCode.PERSISTENCE_READ_FAILED, { details: { source } }))
-      }
-
-      const sections: SectionCandidates[] = []
-      for (const row of payload.value as CandidateSetRow[]) {
-        const section = sectionFromRow(row)
-        if (!section.ok) return section
-        sections.push(section.value)
-      }
+      if (!retrieved.ok) return retrieved
+      const sections = retrieved.value
 
       if (sections.length === 0) return err(noCandidatesError(sections, null))
 
@@ -195,7 +194,7 @@ export function createGenerationDatabase(config: GenerationDatabaseConfig): Gene
             body: JSON.stringify({
               p_user_id: userId,
               p_sections: empty,
-              p_location_id: request.location_id,
+              p_location_id: program.locationId,
             }),
           },
           REFUSAL_DIAGNOSTICS_RPC,
@@ -374,26 +373,6 @@ export function createGenerationDatabase(config: GenerationDatabaseConfig): Gene
       })
     },
 
-    async experience(userId) {
-      const source = 'profiles'
-      const query = new URLSearchParams({
-        id: `eq.${userId}`,
-        select: 'experience_level',
-        limit: '1',
-      })
-      const payload = await requestJson(`/${source}?${query}`, { method: 'GET' }, source)
-      if (!payload.ok) return payload
-      if (!Array.isArray(payload.value) || payload.value.length > 1 ||
-        (payload.value.length === 1 && !record(payload.value[0]))) {
-        return err(createError(ErrorCode.PERSISTENCE_READ_FAILED, { details: { source } }))
-      }
-      if (payload.value.length === 0) return ok(null)
-      const experience = experienceLevelSchema.nullable().safeParse(payload.value[0].experience_level)
-      return experience.success
-        ? ok(experience.data)
-        : err(createError(ErrorCode.PERSISTENCE_READ_FAILED, { details: { source } }))
-    },
-
     async anchors(userId) {
       const source = 'load_anchors'
       const query = new URLSearchParams({
@@ -468,14 +447,17 @@ export async function performGeneration(
   const now = context.now ?? (() => Date.now())
   const startedAt = now()
 
-  const [candidateResult, constraintResult, historyResult, anchorResult, conditioningResult, experienceResult] =
+  // REQ-005: one effective Balanced program, resolved from the request alone —
+  // its Recovery, place, time and focus. The profile is not read for it.
+  const program = resolveProgramContext(request)
+
+  const [candidateResult, constraintResult, historyResult, anchorResult, conditioningResult] =
     await Promise.all([
-      deps.db.candidates(request, userId),
+      deps.db.candidates(program, userId),
       deps.db.constraints(userId),
       deps.db.recentHistory(userId),
       deps.db.anchors(userId),
       deps.db.conditioning(userId),
-      deps.db.experience?.(userId) ?? Promise.resolve(ok(null)),
     ])
 
   // Eligibility is settled before anything is composed (GR-04 / REQ-008): a
@@ -495,14 +477,6 @@ export async function performGeneration(
   if (!constraintResult.ok) return err({ ...constraintResult.error, requestId })
   if (!historyResult.ok) return err({ ...historyResult.error, requestId })
   if (!anchorResult.ok) return err({ ...anchorResult.error, requestId })
-  if (!experienceResult.ok) {
-    if (!transientContextRead(experienceResult.error)) {
-      return err({ ...experienceResult.error, requestId })
-    }
-    logger?.warn('generation saved experience unavailable; omitting unknown context', {
-      source: 'profiles', code: experienceResult.error.code,
-    })
-  }
 
   // OVR-03's density directive, decided here in code and never by the model. A
   // failed read resolves to no directive rather than failing the workout: the
@@ -519,12 +493,12 @@ export async function performGeneration(
 
   const effective = resolveEffectiveRequest({
     requestId,
-    goal: request.goal,
-    focus: request.focus,
-    requestedIntensity: request.requested_intensity,
-    durationTargetMins: request.requested_duration_mins,
-    // The goal-scoped RPC is the database's answer to enabled/effective
-    // sections. Using those rows keeps the prompt and candidate boundary exact.
+    goal: programGoalOf(program),
+    focus: program.focus,
+    requestedIntensity: program.requestedIntensity,
+    durationTargetMins: program.durationTargetMins,
+    // The program's pools as the database answered them. Using those rows
+    // keeps the prompt and candidate boundary exact.
     enabledSections: candidateResult.value.map((section) => section.section),
   })
 
@@ -532,7 +506,6 @@ export async function performGeneration(
     request: effective,
     sections: candidateResult.value,
     history: historyResult.value,
-    ...(experienceResult.ok ? { experience: experienceResult.value } : {}),
     preferences: {
       constraints: deprioritized(constraintResult.value),
       notes: request.notes,
@@ -547,10 +520,11 @@ export async function performGeneration(
 
   logger?.info('generation context resolved', {
     requestId,
-    // The request's own values, beside the counts they scoped: a retrieval that
-    // answered for another goal or focus is diagnosable from this one line. The
-    // notes are deliberately absent — they are the athlete's prose (CORE-02).
-    goal: request.goal,
+    // The resolved program, beside the counts it scoped: a retrieval that
+    // answered for another program or focus is diagnosable from this one line.
+    // The notes are deliberately absent — they are the athlete's prose (CORE-02).
+    program: program.program,
+    recovery: program.recovery,
     focus: request.focus,
     sections: input.sections.length,
     candidates: input.sections.reduce((total, section) => total + section.candidates.length, 0),

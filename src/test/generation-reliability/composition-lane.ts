@@ -269,7 +269,11 @@ export function createCompositionLane(
           body: JSON.stringify(args),
         })
       }
+      // TASK-005: a program pool the stored toggles omit is read on its own,
+      // through the same double's `generation_equipment` and `generation_candidates`.
       case '/rpc/generation_refusal_diagnostics':
+      case '/rpc/generation_equipment':
+      case '/rpc/generation_candidates':
         return retrieval(null).fetch(input, init)
       // The athlete this lane composes for has no exclusions and no history:
       // each is another lane's subject, and an empty answer is a complete one.
