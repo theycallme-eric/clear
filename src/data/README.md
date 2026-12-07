@@ -85,7 +85,8 @@ Catalog access, Supabase clients, repositories, and persistence adapters belong 
 - `v4-observation-reader.ts` (workout v4 TASK-008, REQ-010) — the bounded, user-scoped reader of
   confirmed observation evidence. Read-only and made of existing reads: HIST-01's history page
   (`limit` ≤ 60 sessions, `offset` for an older window), `session_as_performed` for each completed
-  session in it (parsed with `performedEvidenceSchema`, four at a time, failing closed), and
+  session in it (parsed with `performedEvidenceSchema`, two at a time, each read retried through a
+  transient server failure such as a 57014 statement timeout, failing closed after that), and
   `readRestDays`. Active and abandoned sessions are not final and are not read. Owner-only RLS is the
   boundary: another user's id reads nothing. No writer, no RPC that writes, no browser draft or
   queue. The meaning is `src/state/v4-observation-evidence.ts`; `anchor_evidence` is unchanged.

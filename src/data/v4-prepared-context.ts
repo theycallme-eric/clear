@@ -29,8 +29,17 @@
  * sessions), the same page for attendance, the saving session's
  * reconstruction, the user's stored record states and the catalog's primary
  * movement patterns. The token is read from the live session per call.
+ *
+ * Hosted latency (repair round 1). On the shared test backend a reconstruction
+ * or the history page sometimes runs past the `authenticated` role's statement
+ * timeout (8 s; SQLSTATE 57014, answered 500), more often when many run at
+ * once. So every read here (and in TASK-008's reader) is retried through such a
+ * transient failure (`read-retry.ts`), the small reads and the saving session's
+ * reconstruction go first and the window after them (at most four requests in
+ * flight, the reader's own batch), and a failure names its cause in the
+ * `failed` document's code (for example `evidence_read_failed_57014`).
  */
-import { createError, ErrorCode, err, isErr, type Result } from '../state/errors'
+import { createError, ErrorCode, err, isErr, type AppError, type Result } from '../state/errors'
 import { parseBoundary, performedEvidenceSchema, trainingContextListSchema, type PerformedEvidence, type TrainingContextRow } from '../state/schemas'
 import type { SetObservationMutation } from '../state/set-observation-mutation'
 import { sessionEvidence } from '../state/v4-observation-evidence'
@@ -48,6 +57,7 @@ import {
 import type { Enums } from './database.types'
 import type { AuthClient } from './auth'
 import { createHistoryClient } from './history'
+import { retryingReads } from './read-retry'
 import { createSupabaseClient, type SupabaseClient, type SupabaseConfig } from './supabase'
 import { createObservationReader, OBSERVATION_WINDOW_DEFAULT } from './v4-observation-reader'
 
@@ -58,8 +68,16 @@ import { createObservationReader, OBSERVATION_WINDOW_DEFAULT } from './v4-observ
  */
 export const PREPARED_CONTEXT_WINDOW = OBSERVATION_WINDOW_DEFAULT
 
-/** How long the save waits for the computation before saving with a `failed` document. */
-export const PREPARED_CONTEXT_TIMEOUT_MS = 8_000
+/**
+ * How long the save waits for the computation before saving with a `failed`
+ * document. The hosted database cancels one statement at 8 s (the
+ * `authenticated` role's statement timeout); the computation must survive one
+ * such cancellation, its retry and the rest of the reads, so 20 s — measured
+ * refreshes of short histories take a few seconds. Past it the workout still
+ * completes and the affected records are marked failed (never a stale
+ * increase) until the next save refreshes them.
+ */
+export const PREPARED_CONTEXT_TIMEOUT_MS = 20_000
 
 export interface PreparedContextClient {
   /** The refresh `sessionId`'s completion carries. Never rejects: a failure is a `failed` document. */
@@ -100,16 +118,20 @@ export function createPreparedContextClient({
   timeoutMs = PREPARED_CONTEXT_TIMEOUT_MS,
 }: PreparedContextClientConfig): PreparedContextClient {
   const reader = createObservationReader({ auth, supabase })
+  // This client's own reads, retried the way the reader's are. Its one write
+  // path is the saving call, which is never sent from here.
+  const reads = retryingReads((input, init) => (supabase.fetch ?? globalThis.fetch)(input, init))
 
   const connect = async (): Promise<{ userId: string; db: SupabaseClient; config: SupabaseConfig }> => {
     const session = await auth.getSession()
     if (isErr(session) || session.value === null) throw new RefreshFailure('unauthenticated')
-    const config: SupabaseConfig = { ...supabase, accessToken: session.value.accessToken }
+    const config: SupabaseConfig = { ...supabase, fetch: reads, accessToken: session.value.accessToken }
     return { userId: session.value.user.id, db: createSupabaseClient(config), config }
   }
 
+  /** The value, or a failure whose code says which read failed and how (SQLSTATE, status or error code). */
   const must = <T,>(result: Result<T>, code: string): T => {
-    if (isErr(result)) throw new RefreshFailure(code)
+    if (isErr(result)) throw new RefreshFailure(`${code}_${causeOf(result.error)}`)
     return result.value
   }
 
@@ -123,9 +145,11 @@ export function createPreparedContextClient({
     final: (reconstruction: PerformedEvidence) => PerformedEvidence | null,
   ): Promise<TrainingContextRefresh | null> => {
     const { userId, db, config } = await connect()
-    const [target, evidence, page, stored, patterns] = await Promise.all([
+    // First the saving session and the three small reads (stored states before
+    // the window, so a record another save stores meanwhile is detected by its
+    // revision), then the window: never more than four requests in flight.
+    const [target, page, stored, patterns] = await Promise.all([
       db.rpc('session_as_performed', { p_session_id: sessionId }),
-      reader.read(userId, { limit: PREPARED_CONTEXT_WINDOW }),
       createHistoryClient(config).page(userId, { limit: PREPARED_CONTEXT_WINDOW }),
       db.from('training_contexts').select({ columns: ['context_key', 'status', 'policy_version', 'source_revision'], where: { user_id: userId } }),
       db.from('exercise_pattern_weights').select({ columns: ['exercise_id', 'movement_pattern'], where: { is_primary: true } }),
@@ -137,7 +161,7 @@ export function createPreparedContextClient({
     const saved = final(reconstruction)
     if (saved === null) return null
 
-    const window = must(evidence, 'evidence_read_failed')
+    const window = must(await reader.read(userId, { limit: PREPARED_CONTEXT_WINDOW }), 'evidence_read_failed')
     const rows = must(page, 'attendance_read_failed')
     const storedRows = must(stored, 'stored_context_read_failed')
     const primary = new Map<string, MovementPattern>()
@@ -183,7 +207,10 @@ export function createPreparedContextClient({
     try {
       return await Promise.race([compute(sessionId, final), timeout])
     } catch (error) {
-      return failedRefresh(sessionId, error instanceof RefreshFailure ? error.code : 'refresh_compute_failed')
+      return failedRefresh(
+        sessionId,
+        error instanceof RefreshFailure ? error.code : `refresh_compute_failed_${error instanceof Error ? error.name : 'unknown'}`,
+      )
     } finally {
       if (timer !== undefined) clearTimeout(timer)
     }
@@ -218,3 +245,9 @@ export function createPreparedContextClient({
   }
 }
 
+/** The most specific cause an error carries: the SQLSTATE, else the HTTP status, else its code. */
+function causeOf(error: AppError): string {
+  const details = error.details ?? {}
+  const cause = details.pgCode ?? details.status ?? error.code
+  return String(cause)
+}

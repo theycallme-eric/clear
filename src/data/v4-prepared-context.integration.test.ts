@@ -29,13 +29,15 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 
 import { createAdminClient } from '../../scripts/e2e/client.mjs'
 import { readE2eEnv } from '../../scripts/e2e/env.mjs'
 import { emailForSlot, isHarnessEmail } from '../../scripts/e2e/namespace.mjs'
 import type { AuthSession } from './auth'
 import type { Enums } from './database.types'
+import { READ_RETRY_ATTEMPTS } from './read-retry'
+import { RECONSTRUCTION_CONCURRENCY } from './v4-observation-reader'
 import { createPreparedContextClient, type PreparedContextClient } from './v4-prepared-context'
 import { createWorkoutClients, type WorkoutClients } from './workout'
 import { ErrorCode, isErr, ok, type Result } from '../state/errors'
@@ -292,18 +294,73 @@ describe('the app’s save path carries the refresh inside the one call that sav
     expect(refresh.observations.map((entry) => entry.id).sort()).toEqual(logs.map((log) => log.id).sort())
   })
 
-  it('a refresh that cannot be computed still completes, carrying a failed document in the same call', async () => {
+  it('a refresh that cannot be computed still completes, carrying a failed document that names the cause', async () => {
     const { today, sessions } = offlineHistory()
+    const timedOut = () => new Response(JSON.stringify({ code: '57014', message: 'canceling statement due to statement timeout' }), { status: 500 })
     const { sent, config } = restDouble({
       sessions,
-      answer: (path) => (path === '/exercise_pattern_weights' ? new Response('{}', { status: 500 }) : null),
+      answer: (path) => (path === '/exercise_pattern_weights' ? timedOut() : null),
     })
     const auth = authFor('token', today.session.user_id)
     const workout = createWorkoutClients({ auth, supabase: config, preparedContext: createPreparedContextClient({ auth, supabase: config }) })
     const completed = await workout.sessions.complete(today.session.id)
     expect(completed.ok && completed.value.state).toBe('completed')
     const body = writes(sent)[0].body as { p_training_context: TrainingContextRefresh }
-    expect(body.p_training_context).toEqual(failedRefresh(today.session.id, 'catalog_patterns_read_failed'))
+    expect(body.p_training_context).toEqual(failedRefresh(today.session.id, 'catalog_patterns_read_failed_57014'))
+    // The read was retried through the timeout before the refresh gave up.
+    expect(sent.filter((request) => request.path === '/exercise_pattern_weights')).toHaveLength(READ_RETRY_ATTEMPTS)
+  })
+
+  it('a reconstruction cancelled by the statement timeout is retried, and the completion still carries computed records', async () => {
+    const { today, sessions, second } = offlineHistory()
+    let cancelled = 0
+    const { sent, config } = restDouble({
+      sessions,
+      answer: (path, body) => {
+        if (path !== '/rpc/session_as_performed' || (body as { p_session_id: string }).p_session_id !== second.session.id || cancelled > 0) return null
+        cancelled += 1
+        return new Response(JSON.stringify({ code: '57014', message: 'canceling statement due to statement timeout' }), { status: 500 })
+      },
+    })
+    const auth = authFor('token', today.session.user_id)
+    const workout = createWorkoutClients({ auth, supabase: config, preparedContext: createPreparedContextClient({ auth, supabase: config }) })
+    expect((await workout.sessions.complete(today.session.id)).ok).toBe(true)
+    expect(cancelled).toBe(1)
+    const refresh = trainingContextRefreshSchema.parse((writes(sent)[0].body as { p_training_context: unknown }).p_training_context)
+    expect(refresh.status).toBe('computed')
+    // Nothing else was retried: the completion and every other request went out once.
+    expect(writes(sent).filter((request) => request.path === '/rpc/complete_session_with_context')).toHaveLength(1)
+  })
+
+  it('reads the window two reconstructions at a time, after the saving session and the small reads', async () => {
+    const history = ['2026-10-20', '2026-10-22', '2026-10-24', '2026-10-27', '2026-10-29', '2026-11-02', '2026-11-05'].map((date) => performedSession(date, [squat(100)]))
+    const today = performedSession('2026-11-09', [squat(100)], { state: 'active' })
+    const fixture = restDouble({ sessions: [today, ...history] })
+    let inFlight = 0
+    let peak = 0
+    const order: string[] = []
+    const counting: typeof globalThis.fetch = async (input, init) => {
+      const path = new URL(String(input)).pathname.replace(/^\/rest\/v1/, '')
+      if (path !== '/rpc/session_as_performed') {
+        order.push(path)
+        return fixture.config.fetch(input, init)
+      }
+      const id = (JSON.parse(String(init?.body)) as { p_session_id: string }).p_session_id
+      order.push(id === today.session.id ? 'saving' : 'window')
+      inFlight += 1
+      peak = Math.max(peak, inFlight)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      inFlight -= 1
+      return fixture.config.fetch(input, init)
+    }
+    const supabase = { url: 'https://prepared.test', anonKey: 'anon', fetch: counting }
+    const refresh = await createPreparedContextClient({ auth: authFor('token', today.session.user_id), supabase }).forCompletion(today.session.id)
+    expect(refresh.status).toBe('computed')
+    expect(RECONSTRUCTION_CONCURRENCY).toBe(2)
+    expect(peak).toBeLessThanOrEqual(RECONSTRUCTION_CONCURRENCY)
+    // The saving session and the small reads first; then the window's seven reconstructions.
+    expect(order.indexOf('saving')).toBeLessThan(order.indexOf('window'))
+    expect(order.filter((entry) => entry === 'window')).toHaveLength(7)
   })
 
   it('a computation slower than its bound saves without waiting, as a failed document', async () => {
@@ -488,6 +545,32 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
     }
   }
 
+  /** How long each refresh and saving call took on this backend, newest last — printed with any failure. */
+  const timings: string[] = []
+  const timed = async <T,>(label: string, run: () => Promise<T>): Promise<T> => {
+    const started = Date.now()
+    try {
+      return await run()
+    } finally {
+      timings.push(`${label} ${Date.now() - started} ms`)
+    }
+  }
+  const recent = () => timings.slice(-8).join('; ')
+
+  /** A record's processing state and the recent timings: what a failed readiness check prints. */
+  const diagnose = (row: TrainingContextRow | undefined) =>
+    row === undefined
+      ? `no record (timings: ${recent()})`
+      : `${JSON.stringify({ status: row.status, error_code: row.error_code, source_revision: row.source_revision, requested_at: row.requested_at, processed_at: row.processed_at })} (timings: ${recent()})`
+  const expectStatus = (row: TrainingContextRow | undefined, status: TrainingContextRow['status'], what: string) =>
+    expect(row?.status, `${what}: ${diagnose(row)}`).toBe(status)
+  /** The refresh, which must have been computed; otherwise its failure code and the timings. */
+  const computedOf = (refresh: TrainingContextRefresh, what: string) => {
+    if (refresh.status !== 'computed') throw new Error(`${what}: expected a computed refresh, got ${JSON.stringify(refresh)} (timings: ${recent()})`)
+    return refresh
+  }
+  const forCompletion = (sessionId: string, slot: 'a' | 'b' = 'a') => timed(`forCompletion(${slot})`, () => prepared[slot].forCompletion(sessionId))
+
   /** A's stored records, read as A — the way any consumer reads them. */
   const recordsOf = async (slot: 'a' | 'b' = 'a'): Promise<Map<string, TrainingContextRow>> => {
     const rows = must(await createPreparedContextClient({ auth: authFor(tokens[slot], users[slot]), supabase }).records(users[slot]), 'read records')
@@ -495,8 +578,21 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
   }
   const recordOf = async (key: string) => {
     const row = (await recordsOf()).get(key)
-    if (row === undefined) throw new Error(`no record ${key}`)
+    if (row === undefined) throw new Error(`no record ${key} (timings: ${recent()})`)
     return row
+  }
+
+  /** A session an earlier case created, or a clear precondition failure rather than a TypeError. */
+  const need = (date: string): SessionSnapshot => {
+    const found = sessionsOf[date]
+    if (found === undefined) throw new Error(`precondition: the ${date} session an earlier case creates is missing (that case failed first)`)
+    return found
+  }
+
+  /** Any workout left running (a case that failed part-way), abandoned so the next case can start one. */
+  const abandonLeftover = async (slot: 'a' | 'b') => {
+    const running = await workout[slot].sessions.resume(users[slot])
+    if (running.ok && running.value !== null) await workout[slot].sessions.abandon(running.value.session.id)
   }
 
   /** Accept and start a session through the product's writers, and log squat sets (reps at `load`). */
@@ -507,6 +603,7 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
     squatReps: readonly number[],
     options: { readonly load?: number; readonly curls?: boolean } = {},
   ): Promise<SessionSnapshot> => {
+    await abandonLeftover(owner === users.b ? 'b' : 'a')
     const load = options.load ?? 100
     const accepted = must(await client.sessions.accept(owner, acceptance(date, load, options.curls ?? false)), `accept ${date}`)
     must(await client.sessions.start(accepted.session.id), `start ${date}`)
@@ -528,7 +625,22 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
   }
 
   const completeWith = async (sessionId: string, refresh: unknown, token = tokens.a) =>
-    admin.rpcAs('complete_session_with_context', { p_session_id: sessionId, p_actual_duration_mins: 40, p_training_context: refresh }, token)
+    timed('complete_session_with_context', () =>
+      admin.rpcAs('complete_session_with_context', { p_session_id: sessionId, p_actual_duration_mins: 40, p_training_context: refresh }, token),
+    )
+  /** Finish through the app's own path, timed, failing with the refresh outcome if the completion fails. */
+  const finish = async (sessionId: string, what: string) => {
+    const completed = await timed(`Finish ${what}`, () => workout.a.sessions.complete(sessionId))
+    return must(completed, `Finish ${what} (timings: ${recent()})`)
+  }
+
+  /** A ready record for `key`, made by one completed session if an earlier case did not leave one. */
+  const ensureRecord = async (key: string, date: string) => {
+    if ((await recordsOf()).get(key)?.status === 'ready') return
+    const session = await perform(workout.a, users.a, date, [5, 5, 5], { curls: key === CURL_KEY })
+    await finish(session.session.id, `${date} (precondition for ${key})`)
+    expectStatus((await recordsOf()).get(key), 'ready', `precondition ${key}`)
+  }
 
   beforeAll(async () => {
     const { url, anonKey, serviceRoleKey } = env
@@ -548,15 +660,22 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
       sentByA.push({ method: init?.method ?? 'GET', path: new URL(String(input)).pathname.replace(/^\/rest\/v1/, '') })
       return globalThis.fetch(input, init)
     }
+    // The production time bound (PREPARED_CONTEXT_TIMEOUT_MS), so these cases show it holds here.
     prepared = {
-      a: createPreparedContextClient({ auth: authFor(tokens.a, users.a), supabase: { ...supabase, fetch: recording }, timeoutMs: TIMEOUT }),
-      b: createPreparedContextClient({ auth: authFor(tokens.b, users.b), supabase, timeoutMs: TIMEOUT }),
+      a: createPreparedContextClient({ auth: authFor(tokens.a, users.a), supabase: { ...supabase, fetch: recording } }),
+      b: createPreparedContextClient({ auth: authFor(tokens.b, users.b), supabase }),
     }
     workout = {
       a: createWorkoutClients({ auth: authFor(tokens.a, users.a), supabase: { ...supabase, fetch: recording }, preparedContext: prepared.a }),
       b: createWorkoutClients({ auth: authFor(tokens.b, users.b), supabase, preparedContext: prepared.b }),
     }
     legacy = createWorkoutClients({ auth: authFor(tokens.a, users.a), supabase })
+  }, TIMEOUT)
+
+  // One case failing part-way must not leave a workout running for the next.
+  afterEach(async () => {
+    if (workout === undefined) return
+    for (const slot of ['a', 'b'] as const) await abandonLeftover(slot)
   }, TIMEOUT)
 
   afterAll(async () => {
@@ -589,9 +708,9 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
     // The next workout, through the app's own Finish: two of three sets logged (the third arrives late, below).
     const s3 = await perform(workout.a, users.a, '2026-11-09', [5, 5])
     sentByA.length = 0
-    const completed = must(await workout.a.sessions.complete(s3.session.id, 41), 'Finish 11-09')
+    const completed = must(await timed('Finish 11-09', () => workout.a.sessions.complete(s3.session.id, 41)), 'Finish 11-09')
     expect(completed.state).toBe('completed')
-    expect(completed.trainingContext).toMatchObject({ status: 'refreshed', written: 3 })
+    expect(completed.trainingContext, `the refresh outcome (timings: ${recent()})`).toMatchObject({ status: 'refreshed', written: 3 })
     // Reads, then one saving call; no other request ever writes the prepared context.
     const contextWrites = sentByA.filter((request) => request.method !== 'GET' && /training_context|complete_session/.test(request.path))
     expect(contextWrites.map((request) => request.path)).toEqual(['/rpc/complete_session_with_context'])
@@ -599,7 +718,10 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
     // Read at once, by a fresh client (another tab): the records are there.
     const records = await recordsOf()
     expect([...records.keys()].sort()).toEqual([CURL_KEY, SQUAT_KEY, SESSION_SUMMARY_CONTEXT_KEY].sort())
-    for (const row of records.values()) expect(row).toMatchObject({ user_id: users.a, status: 'ready', source_revision: 1, error_code: null })
+    for (const row of records.values()) {
+      expectStatus(row, 'ready', row.context_key)
+      expect(row).toMatchObject({ user_id: users.a, source_revision: 1, error_code: null })
+    }
     const squatRow = records.get(SQUAT_KEY)!
     expect(squatRow).toMatchObject({ kind: 'movement', exercise_id: 'back-squat', equipment_used: 'barbell', policy_version: ADVISORY_POLICY_VERSION })
     expect(squatRow.processed_at).not.toBeNull()
@@ -628,22 +750,21 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
   it('AC-V4-011-02: closing the tab right after the save loses nothing — the one request carries the refresh', async () => {
     // Another user, another history: compute, send the single completion, and never touch it again.
     const b1 = await perform(workout.b, users.b, '2026-11-03', [5, 5, 5])
-    const refresh = await prepared.b.forCompletion(b1.session.id)
-    expect(refresh.status).toBe('computed')
+    const refresh = computedOf(await forCompletion(b1.session.id, 'b'), 'B 11-03')
     const only = await completeWith(b1.session.id, refresh, tokens.b)
     expect(only.status).toBe(200)
     // A new tab, later: the session completed and its context ready, with nothing else having run.
     const records = await recordsOf('b')
-    expect(records.get(SQUAT_KEY)).toMatchObject({ user_id: users.b, status: 'ready' })
-    expect(records.get(SESSION_SUMMARY_CONTEXT_KEY)).toMatchObject({ status: 'ready' })
+    expectStatus(records.get(SQUAT_KEY), 'ready', 'B squat')
+    expect(records.get(SQUAT_KEY)).toMatchObject({ user_id: users.b })
+    expectStatus(records.get(SESSION_SUMMARY_CONTEXT_KEY), 'ready', 'B summary')
   }, SEEDING_TIMEOUT)
 
   it('AC-V4-011-02: a duplicate completion or a replayed refresh changes nothing and repeats no increment', async () => {
-    const s3 = sessionsOf['2026-11-09'].session.id
+    const s3 = need('2026-11-09').session.id
     const before = await recordsOf()
     // The retried completion finds the session completed and stores the same refresh: nothing moves.
-    const recomputed = await prepared.a.forCompletion(s3)
-    expect(recomputed.status).toBe('computed')
+    const recomputed = computedOf(await forCompletion(s3), 'recomputed 11-09')
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const retried = await completeWith(s3, recomputed)
       expect(retried.body).toMatchObject({ outcome: 'invalid_transition', state: 'completed', training_context: { status: 'refreshed', written: 0 } })
@@ -655,12 +776,12 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
   }, SEEDING_TIMEOUT)
 
   it('AC-V4-011-02: a supported late actual refreshes only its contexts in the call that confirms it; replaying it changes nothing', async () => {
-    const s3 = sessionsOf['2026-11-09']
+    const s3 = need('2026-11-09')
     const before = await recordsOf()
     const late = insertMutation(s3.sections[0].blocks[0].exercises[0].exercise.id, 3, { actual_reps: 5, weight: 100, effort: 'about_right' })
     sentByA.length = 0
     // The durable queue names the request's own session when it is not the workout on screen.
-    const ack = must(await workout.a.setLogs.mutate(late, { sessionId: s3.session.id }), 'late set')
+    const ack = must(await timed('late set', () => workout.a.setLogs.mutate(late, { sessionId: s3.session.id })), 'late set')
     expect(ack.outcome).toBe('applied')
     expect(sentByA.filter((request) => request.method !== 'GET' && /mutate_set_observation|training_context/.test(request.path)).map((request) => request.path)).toEqual([
       '/rpc/mutate_set_observation_with_context',
@@ -669,7 +790,8 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
     const after = await recordsOf()
     const squatRow = after.get(SQUAT_KEY)!
     // Three complete upper-target dates within 14 days: one step up, recorded once.
-    expect(squatRow).toMatchObject({ status: 'ready', source_revision: 2 })
+    expectStatus(squatRow, 'ready', 'squat after the late set')
+    expect(squatRow).toMatchObject({ source_revision: 2 })
     expect(squatRow.payload).toMatchObject({
       evidence: { complete_attempt_count: 3, observation_count: 9 },
       decision: { kind: 'increase', suggested: { value: 105, unit: 'lb', per_hand: false }, evidence: { source_revision: 2 } },
@@ -685,10 +807,9 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
   }, SEEDING_TIMEOUT)
 
   it('AC-V4-011-02: a refresh computed before another save stored the same record never overwrites it; the record waits for the next save', async () => {
-    const s3 = sessionsOf['2026-11-09'].session.id
+    const s3 = need('2026-11-09').session.id
     const stored = await recordOf(SQUAT_KEY)
-    const recomputed = await prepared.a.forCompletion(s3)
-    if (recomputed.status !== 'computed') throw new Error('expected a computed refresh')
+    const recomputed = computedOf(await forCompletion(s3), 'recomputed 11-09')
     // As if read before the last save stored the squat record: an older base and a different reading.
     const older = {
       ...recomputed,
@@ -703,22 +824,25 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
     expect(preparedMovementGuidance(kept, '2026-11-10')).toEqual({ kind: 'defaults', reason: 'invalidated' })
 
     // The next save with a current reading refreshes it, one revision on.
-    expect((await completeWith(s3, await prepared.a.forCompletion(s3))).body).toMatchObject({ training_context: { status: 'refreshed', written: 1 } })
-    expect(await recordOf(SQUAT_KEY)).toMatchObject({ status: 'ready', source_revision: stored.source_revision + 1, evidence_digest: stored.evidence_digest })
+    const current = computedOf(await forCompletion(s3), 'current 11-09')
+    expect((await completeWith(s3, current)).body).toMatchObject({ training_context: { status: 'refreshed', written: 1 } })
+    const refreshed = await recordOf(SQUAT_KEY)
+    expectStatus(refreshed, 'ready', 'squat after the next save')
+    expect(refreshed).toMatchObject({ source_revision: stored.source_revision + 1, evidence_digest: stored.evidence_digest })
   }, SEEDING_TIMEOUT)
 
   it('AC-V4-011-02/03: a clear landing under the computation invalidates instead of storing and suppresses the number; the next save reads a corrected set at its final revision', async () => {
+    await ensureRecord(SQUAT_KEY, '2026-11-11')
     const s4 = await perform(workout.a, users.a, '2026-11-12', [5, 5, 5], { load: 105 })
-    const refresh = await prepared.a.forCompletion(s4.session.id)
-    expect(refresh.status).toBe('computed')
+    const refresh = computedOf(await forCompletion(s4.session.id), '11-12')
     // The athlete clears a set (confirmed while the workout is active) after the refresh was computed.
     must(await workout.a.setLogs.mutate(clearOf(logged[s4.session.id][2])), 'clear set 3')
     const finished = await completeWith(s4.session.id, refresh)
     // The completion stands; the stale computation is not stored.
     expect(finished.body).toMatchObject({ outcome: 'completed', training_context: { status: 'stale' } })
     const squatRow = await recordOf(SQUAT_KEY)
-    expect(squatRow.status).toBe('invalidated')
-    expect((await recordOf(SESSION_SUMMARY_CONTEXT_KEY)).status).toBe('invalidated')
+    expectStatus(squatRow, 'invalidated', 'squat after the stale save')
+    expectStatus(await recordOf(SESSION_SUMMARY_CONTEXT_KEY), 'invalidated', 'summary after the stale save')
     expect(preparedMovementGuidance(squatRow, '2026-11-13')).toEqual({ kind: 'defaults', reason: 'invalidated' })
 
     // The next save refreshes it from the confirmed observations: without the cleared set, and with a
@@ -727,9 +851,9 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
     // miss, so the demonstrated 100 is held.
     const s5 = await perform(workout.a, users.a, '2026-11-14', [5, 5, 5], { load: 105 })
     must(await workout.a.setLogs.mutate(correctionOf(logged[s5.session.id][1], { actual_reps: 4, weight: 105, effort: 'too_hard' })), 'correct set 2')
-    must(await workout.a.sessions.complete(s5.session.id), 'Finish 11-14')
+    const completed = await finish(s5.session.id, '11-14')
     const refreshed = await recordOf(SQUAT_KEY)
-    expect(refreshed.status).toBe('ready')
+    expectStatus(refreshed, 'ready', `squat after Finish 11-14 (refresh outcome ${JSON.stringify(completed.trainingContext)})`)
     expect(refreshed.payload).toMatchObject({
       evidence: { last_date: '2026-11-14' },
       reference: { load: { value: 100 } },
@@ -739,28 +863,30 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
   }, SEEDING_TIMEOUT)
 
   it('AC-V4-011-03: completion succeeds when the refresh fails; failed records hold the demonstrated reference and never increase', async () => {
+    await ensureRecord(SQUAT_KEY, '2026-11-15')
     // The app could not compute (a timeout): the completion carries the failure.
     const s6 = await perform(workout.a, users.a, '2026-11-16', [5, 5, 5], { load: 105 })
     const failed = await completeWith(s6.session.id, failedRefresh(s6.session.id, 'refresh_timeout'))
     expect(failed.body).toMatchObject({ outcome: 'completed', state: 'completed', training_context: { status: 'failed', error_code: 'refresh_timeout' } })
     const squatRow = await recordOf(SQUAT_KEY)
-    expect(squatRow).toMatchObject({ status: 'failed', error_code: 'refresh_timeout' })
+    expectStatus(squatRow, 'failed', 'squat after the failed refresh')
+    expect(squatRow).toMatchObject({ error_code: 'refresh_timeout' })
     expect(preparedMovementGuidance(squatRow, '2026-11-17')).toMatchObject({ kind: 'reference', load: { value: 100, unit: 'lb' }, reason: 'refresh_failed' })
 
     // The database refuses what it was sent (a payload that is not an object): the completion still commits.
     const s7 = await perform(workout.a, users.a, '2026-11-18', [5, 5, 5], { load: 105 })
-    const computed = await prepared.a.forCompletion(s7.session.id)
-    if (computed.status !== 'computed') throw new Error('expected a computed refresh')
+    const computed = computedOf(await forCompletion(s7.session.id), '11-18')
     const broken = { ...computed, records: computed.records.map((record, index) => (index === 0 ? { ...record, payload: 'not an object' } : record)) }
     const refused = await completeWith(s7.session.id, broken)
     expect(refused.body).toMatchObject({ outcome: 'completed', training_context: { status: 'failed' } })
     expect(must(await workout.a.sessions.snapshot(s7.session.id), 'snapshot 11-18').session.completed_at).not.toBeNull()
     const stillFailed = await recordOf(SQUAT_KEY)
-    expect(stillFailed.status).toBe('failed')
+    expectStatus(stillFailed, 'failed', 'squat after the refused refresh')
     expect(preparedMovementGuidance(stillFailed, '2026-11-19').kind).not.toBe('decision')
   }, SEEDING_TIMEOUT)
 
   it('AC-V4-011-02/05: after a policy change an older record stays as it is until the next save; accepted workouts stay as accepted', async () => {
+    await ensureRecord(CURL_KEY, '2026-11-19')
     // A record left by an older policy version, as an older build stored it.
     const curl = await recordOf(CURL_KEY)
     const olderPayload = { ...(curl.payload as Record<string, unknown>), decision: { ...((curl.payload as { decision: Record<string, unknown> }).decision), rule_version: 'v4-advisory-load.0' } }
@@ -777,12 +903,15 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
     const atStart = must(await workout.a.sessions.asIntendedAtStart(s8.session.id), 'as intended at start')
 
     // The next save (a squat-only session) repairs the failed record and rewrites the older one.
-    must(await workout.a.sessions.complete(s8.session.id), 'Finish 11-20')
+    const completed = await finish(s8.session.id, '11-20')
     const records = await recordsOf()
-    expect(records.get(SQUAT_KEY)).toMatchObject({ status: 'ready', error_code: null })
-    expect(records.get(CURL_KEY)).toMatchObject({ status: 'ready', policy_version: ADVISORY_POLICY_VERSION })
+    const outcome = `refresh outcome ${JSON.stringify(completed.trainingContext)}`
+    expectStatus(records.get(SQUAT_KEY), 'ready', `squat after Finish 11-20 (${outcome})`)
+    expect(records.get(SQUAT_KEY)).toMatchObject({ error_code: null })
+    expectStatus(records.get(CURL_KEY), 'ready', `curls after Finish 11-20 (${outcome})`)
+    expect(records.get(CURL_KEY)).toMatchObject({ policy_version: ADVISORY_POLICY_VERSION })
     expect(records.get(CURL_KEY)?.payload).toMatchObject({ decision: { rule_version: ADVISORY_POLICY_VERSION } })
-    expect(records.get(SESSION_SUMMARY_CONTEXT_KEY)?.status).toBe('ready')
+    expectStatus(records.get(SESSION_SUMMARY_CONTEXT_KEY), 'ready', `summary after Finish 11-20 (${outcome})`)
 
     // The refresh changed no accepted prescription: not the upcoming workout's, not the finished one's.
     expect(must(await workout.a.sessions.snapshot(upcoming.session.id), 'upcoming again').sections).toEqual(upcoming.sections)
@@ -792,6 +921,13 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
   }, SEEDING_TIMEOUT)
 
   it('RLS: B cannot read, change or refresh A’s prepared context, and anon cannot reach any of it', async () => {
+    // Its own preconditions: records for both users, and a session of A's for B to aim at.
+    await ensureRecord(SQUAT_KEY, '2026-11-23')
+    if ((await recordsOf('b')).size === 0) {
+      const b2 = await perform(workout.b, users.b, '2026-11-23', [5, 5, 5])
+      await completeWith(b2.session.id, computedOf(await forCompletion(b2.session.id, 'b'), 'B 11-23'), tokens.b)
+    }
+    const target = await perform(workout.a, users.a, '2026-11-24', [5, 5, 5])
     const before = await recordsOf()
     expect(before.size).toBeGreaterThan(0)
     const aSquat = before.get(SQUAT_KEY)!
@@ -810,11 +946,11 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
     expect([401, 403], `B forges a row for A (status ${forged.status})`).toContain(forged.status)
 
     // The saving calls, on A's session or prescription, as B: refused, nothing written.
-    const aSession = sessionsOf['2026-11-20'].session.id
-    const refresh = await prepared.a.forCompletion(aSession)
+    const aSession = target.session.id
+    const refresh = computedOf(await forCompletion(aSession), 'A 11-24')
     const asB = await completeWith(aSession, refresh, tokens.b)
     expect(asB.body).toMatchObject({ outcome: 'not_found', training_context: { status: 'skipped' } })
-    const aPrescription = sessionsOf['2026-11-20'].sections[0].blocks[0].exercises[0].exercise.id
+    const aPrescription = target.sections[0].blocks[0].exercises[0].exercise.id
     const bLate = insertMutation(aPrescription, 4, { actual_reps: 5, weight: 105 })
     const lateAsB = await admin.rpcAs(
       'mutate_set_observation_with_context',

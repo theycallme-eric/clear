@@ -231,10 +231,84 @@ weakened:
 - **Summary facts:** attendance = started and then completed or abandoned; conditioning share is
   the conditioning section's measured time over requested minutes; purposeful core is only ever
   `true` or `null` (integrated core is not detectable) [inferred].
-- **Finish latency.** The computation reads ~30 reconstructions before Finish's call (bounded at 8 s,
-  then it saves with a failed document). Not measured against the hosted backend.
+- **Finish latency.** The computation reads up to 30 reconstructions, two at a time, before Finish's
+  call (bounded at 20 s since repair round 1, then it saves with a failed document). Not measured on
+  the hosted backend for a full window; for Eric's UAT.
 - Migration 32 must be applied to the disposable backend before the controller's run; without it
   the first backend case fails naming the migration, and the app falls back to the old completion.
+
+## Repair round 1 (2026-12-07)
+
+Verify `logs/TASK-012-a1-r0-81d36415-…-verify.log` (migration 32 applied to the hosted test backend):
+18 of 22 passed. The clear/correction case found the squat record `failed` after Finish 11-14; the
+failed-refresh case got a non-computed refresh for 11-18; the policy-change case could not start a
+workout (11-18 left running); the RLS case read an undefined shared session.
+
+**Cause.** The refresh's reads, not migration 32 and not my time limit (the test clients used 60 s).
+The controller's hosted logs show every statement timeout is `POST /rpc/session_as_performed`
+answering 500 / SQLSTATE 57014, arriving in bursts (five within 250 ms); the `authenticated` role
+cancels a statement at 8 s; the tables are tiny and indexed. TASK-008's reader sent four
+reconstructions at once and my computation sent the saving session's reconstruction and four small
+reads beside them, so from the fifth session on (S5, S7) a burst on a small, shared instance had a
+reconstruction cancelled. The reader fails closed on any failed read, so the computation became a
+`failed` document: the completion committed and the database correctly marked the session's records
+`failed`. The same 57014s are TASK-008's own intermittent backend failures. The two cascades were the
+test's: S7 left running when the case threw, and later cases reading shared sessions.
+
+**Fix (no migration change).**
+
+- `src/data/read-retry.ts` (new): `retryingReads(fetch)` retries only reads — `GET`/`HEAD` and the
+  read-only `session_as_performed` — through 500/502/503/504 or a dropped connection, 3 tries with
+  500 ms / 1 s pauses. Writes and every other RPC go out once, as before; a 4xx is never retried.
+- `src/data/v4-observation-reader.ts` (TASK-008's reader; contract unchanged): reconstructions **two at
+  a time** (`RECONSTRUCTION_CONCURRENCY` = 2, was 4, exported), and its reads go through
+  `retryingReads`. TASK-008's tests pass unchanged (5 offline, 23 evidence; 8 backend skipped here).
+  This should also make TASK-008's own backend test reliable: smaller bursts, and a cancelled
+  reconstruction is asked again instead of failing the case.
+- `src/data/v4-prepared-context.ts`: its own reads retried the same way; the saving session's
+  reconstruction and the three small reads first, the window after them (never more than four
+  requests in flight, at most two reconstructions); a failure's code names its cause
+  (`evidence_read_failed_57014`, `refresh_compute_failed_<ErrorName>`, …), so a stored `error_code`
+  says why. **Time bound 20 s** (was 8 s): the computation must survive one statement cancelled at the
+  role's 8 s timeout, its retry and the remaining reads; measured hosted refreshes of short histories
+  took a few seconds. Past it the workout still completes and the affected records are `failed` until
+  the next save.
+- Not done, and why: a prefetch at Workout mount would take the window read off Finish, but ~50
+  hermetic e2e specs render `/workout` and assert no unexpected request; a single batched
+  reconstruction RPC would cut ~30 calls to one but needs a migration (owner decision). Both recorded
+  as follow-ups.
+
+**Test changes (no case weakened or skipped).** Offline: the "cannot be computed" case now expects
+the cause-bearing code (`catalog_patterns_read_failed_57014`) and three tries; new cases — a
+reconstruction cancelled once is retried and the completion still carries computed records (the
+completion itself sent once); the window is read two reconstructions at a time after the saving
+session. Backend: the clients use the production 20 s bound; every readiness check prints the
+record's status, `error_code`, revision, timestamps and the recent refresh/save timings; a
+non-computed refresh throws its document and timings; `afterEach` (and `perform`) abandon any workout
+left running; cases needing an earlier session fail with a named precondition; the stale, failed,
+policy-change and RLS cases create their own preconditions (`ensureRecord`, their own A and B
+sessions) instead of reading shared ones.
+
+**Verification (exact).**
+
+- `npx vitest run src/data/v4-prepared-context.integration.test.ts --passWithNoTests=false` —
+  12 passed, 12 skipped (no backend credentials here; not proof).
+- `npx vitest run src/state/v4-prepared-context.test.ts` — 24 passed.
+- `npx vitest run src/data/v4-observation-reader.integration.test.ts --passWithNoTests=false` —
+  5 passed, 8 skipped.
+- `npm test` — exit 0: 293 files, 6833 passed, 30 skipped.
+- `npx tsc --noEmit` — exit 0. `npm run lint` — exit 0 (175 warnings, 0 errors, none in changed
+  files). `npm run lint:ds` — exit 0. `npm run build` — exit 0.
+  `npm run gen:types -- --check` — current.
+- Local real-stack rehearsal again (throwaway `supabase/postgres:17.6.1.167`, migrations 1–32,
+  `postgrest:v14.1`; not the hosted backend), the backend half with **every third
+  `session_as_performed` answered 500/57014**: 24 passed. With retries switched off (1 try): 9 failed,
+  with codes such as `saving_session_read_failed_57014` — the hosted symptom. Independence: a case
+  throwing after starting 11-18 → only that case failed (23 passed); the initialization case failing
+  first → its three dependants fail with the named precondition and the other 20 pass. Stack and
+  scratch file removed.
+- Hermetic e2e under the V2 host lock (`CI=1`, no backend): the four `design-0143` workout specs —
+  11 passed.
 
 ## Next action
 
