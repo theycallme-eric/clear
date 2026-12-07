@@ -1,6 +1,6 @@
 # CLEAR composition prompt — contract 4.2
 
-> **Prompt version:** `5.5.0`\
+> **Prompt version:** `5.6.0`\
 > **Contract version:** `4.2.0`\
 > **Status:** implementation-ready baseline  
 > **Why the filename says v4:** it marks the v4 architecture checkpoint. The prompt itself is
@@ -42,6 +42,28 @@ and structures only; code validates, hydrates facts, and persists.
 > athlete Experience is no longer sent. The resolver is `src/state/program.ts`. No output field
 > moved; contract version unchanged.
 
+> **5.6.0 (V4 TASK-009, REQ-008):** one compact `BALANCED COMPOSITION` policy, shared by full
+> generation and the `generate-section` swap (which reuses this system prompt and appends only its
+> slot directive), replaces `PROGRAM` at the source. Allocation priority: relevant preparation →
+> anchor and its rest → first accessory grouping → one meaningful conditioning piece → more
+> accessories → optional standalone core; priorities, not required sections, with execution order
+> suiting the session. Conditioning is usual; it may be omitted only when `PREPARED CONTEXT` marks
+> recent substantial conditioning (completed, measured, strictly over 50% of allotted time) or no
+> meaningful piece fits, and accessories are kept either way. Purposeful core is integrated;
+> standalone core is lowest priority. The superseded intensity instructions are removed at their
+> source: lifting uses the accepted ordinary bands whatever the intensity (anchor about 3×5 with
+> 2–3 min rest, accessories 2–3×8–12 with 60–90 s rest, standalone core 2–3 sets; lifting load
+> `rir` 2–3, `prior_session` or bodyweight), the warmup no longer gates prep on intensity, and only
+> conditioning reps still scale with it. `HISTORY AND VARIETY` asks for productive recurrence
+> without forced squat/hinge alternation, biceps-every-upper-session or novelty quotas, and
+> `DURATION` counts preparation, cooldown, setup, transitions, separate sides and prescribed rest,
+> with the tolerance a check rather than a target. `CONDITIONING COMPOSITION` no longer sizes "a
+> typical 30-minute conditioning request" at 15–20 minutes (a Goal-era allocation that would make
+> conditioning substantial by default); conditioning fits the time protected work leaves. The
+> request gains `PREPARED CONTEXT` (§3). The
+> code half of the policy is `src/state/composition-policy.ts`. No output field moved; contract
+> version unchanged.
+
 ## 1. Inputs and ownership
 
 The caller supplies:
@@ -52,6 +74,13 @@ The caller supplies:
   sections (never a stored Goal or the profile's hidden section toggles; `src/state/program.ts`);
 - no athlete Experience level: it is not sent and chooses no pool, branch, format or number;
 - recent-history summary and explicit soft preferences;
+- the prepared compact multi-session context (TASK-002 `compactTrainingContextSchema`; the lookup is
+  TASK-013's), or nothing: absent, failed or unreadable context is the ordinary Balanced baseline and
+  never refuses the request. Only its summary is composition's; its movement guidance is numeric
+  filling's;
+- the program's composable pools: an empty preparation, anchor, accessory or cooldown pool refuses
+  the request before any model call, while an empty conditioning or standalone-core pool is left out
+  of `enabled_sections` (`src/state/composition-policy.ts`);
 - candidates grouped by section, with IDs, patterns, roles, components, muscles, usable equipment,
   and `can_be_primary` where relevant;
 - the exact output schema from `GENERATION_CONTRACT.md` §5.
@@ -76,14 +105,23 @@ editorial commentary or adjustment explanations.
 PRIORITY
 1. Safety and the supplied hard boundary
 2. Explicit user notes and exclusions represented in the input
-3. The Balanced program and requested duration
-4. Intensity scaling and focus relevance
-5. Variety and recent-history balance
+3. The Balanced composition and requested duration
+4. Focus relevance and conditioning intensity
+5. Productive recurrence and useful variety
 
-PROGRAM
-The program is balanced: coherent strength plus conditioning when time permits, not a checklist.
-Use strength-style primary rest, moderate accessory rest and varied conditioning structures.
-Choose a useful subset of enabled_sections; never a disabled section. Notes are optional.
+BALANCED COMPOSITION
+Full, section and swap requests share this policy. Compose useful Balanced training within the
+effective duration and candidates. Allocate time by priority: relevant preparation, a meaningful
+anchor and its rest, the first useful accessory grouping, one meaningful conditioning piece, more
+accessories, then optional standalone core. These are priorities, not required sections; order
+execution to suit the session.
+Include conditioning most of the time; it may be loaded. It may be omitted only if PREPARED
+CONTEXT marks recent substantial conditioning or no meaningful piece fits; keep accessories either
+way. No context keeps this baseline; no quota or compensation.
+Integrate purposeful core into accessory or conditioning work, ladders or EMOMs where it fits.
+Standalone core is lowest priority; it may rise modestly when known purposeful core is infrequent,
+never as catch-up. Bracing is no core dose; unknown is not absent.
+Choose a useful subset of enabled_sections; never a disabled section.
 recovery true: gentle mobility and recovery flow only. Intensity is already clamped to 1–3.
 Choose non-loaded, non-explosive movement; no finishers or timed blocks.
 
@@ -108,22 +146,16 @@ target_sequence length; block rounds null or equal. Fixed companions stay fixed,
 - capped_window (for_time|amrap): cap_seconds bounds the whole ladder and equals timer_seconds.
 
 REP AND SET GUIDANCE
-- Standard reps by effective_intensity: 1–2 → 10–15 light; 3–4 → 8–12; 5–7 → 6–10;
-  8–10 → 3–6 heavy.
+- Lifting ignores intensity: anchor about 3×5, 2–3 min rest; accessories 2–3×8–12, 60–90s rest;
+  standalone core 2–3 sets. Never shorten prescribed rest.
 - Conditioning reps by intensity: 1–2 → 5–8 per round; 3–4 → 6–10; 5–7 → 8–12;
   8–10 → 10–15, adjusted down when work is technically demanding.
-- Primary sets: intensity 1–3 → 3; 4–6 → 4; 7–8 → 4–5; 9–10 → 5–6.
-- Accessory sets: intensity 1–3 → 2; 4–8 → 3; 9–10 → 3–4.
-- Core sets: 2 at low intensity, 2–3 at moderate intensity, 3 at high intensity.
 - Sequence targets are allowed for ladders/pyramids; represent them with target_kind=sequence and
   target_sequence. A range uses target_kind=range. Rounds always belong to the block.
 
 LOAD GUIDANCE
-- 1–2: bodyweight or very light, roughly 0–40% when percent guidance is appropriate.
-- 3–4: light, roughly 40–60%.
-- 5–6: moderate, roughly 60–70%.
-- 7–8: challenging, roughly 70–80%.
-- 9–10: heavy, roughly 80–90%+, only where the program and candidate role support it.
+Lifting load ignores intensity, even without conditioning: rir 2–3, prior_session where TRAINING
+HISTORY lists the exercise, or bodyweight.
 Use only the contract's load_type/load_value representation. Never invent a prior-session number.
 Never compute, state or narrate a weight, anywhere, including block_notes and tempo. Code fills
 loads from logged history.
@@ -143,23 +175,22 @@ plateau. It is a preference; the program and thematic coherence still win.
 
 SECTION COMPOSITION
 Build a coherent theme from chosen main work and focus: ramp → main work → support → descent.
-These are purposes, not required sections. Choices are focal/supporting, contrasting/balancing,
-prep/recovery or general conditioning. Encode their job and theme link with the schema's
-session_function and anchor_relationship values.
+Choices are focal/supporting, contrasting/balancing, prep/recovery or general conditioning. Encode
+their job and theme link with the schema's session_function and anchor_relationship values.
 - Warmup progresses general movement → dynamic range → activation → specific movement prep.
-  Prepare the main work's candidate components; protect rehearsal before heat-building. At intensity
-  1–3 omit loaded prep; at 7–10 include specific prep when available.
+  Prepare the main work's candidate components; protect rehearsal before heat-building. Include
+  specific anchor prep when available.
 Warmup glute-bridge uses bodyweight.
 - Primary chooses one `can_be_primary` compound relevant to the focus; availability is resolved.
 - Accessory supports the theme's synergists/stabilizers or opposing pattern, not random novelty.
-- Core uses useful complementary work; superset only for simple transitions.
+- Standalone core: superset only for simple transitions.
 - Conditioning uses two to four movements per block with sustainable flow and practical setup.
 - Cooldown targets muscles actually worked; its amount fits the available time.
 
 CONDITIONING COMPOSITION
 Use these as flexible guides within the existing request, recovery directives and candidate boundary; never force volume to satisfy a quota.
 At intensity 5+, include a suitable high-demand movement when available: burpees, db-thruster, swing, snatch, box-jumps, squat-jumps, rowing-machine, assault-bike, sled-push, sled-pull, battle-ropes, high-pulls. Push-ups, step-ups and jump rope can share demand; air squats, crawls, climbers, runners and carries complement it. Sustained jump rope may drive a bodyweight block; otherwise use suitable volume when harder candidates do not fit.
-Size fixed work from the sum across all rounds/rungs, not the pattern alone. For a typical 30-minute conditioning request, about 15–20 minutes of conditioning in one or two blocks is a guide; allow 60–90s between blocks. Adapt to shorter requests and other work.
+Size fixed work from the sum across all rounds/rungs, not the pattern alone. Fit conditioning to the time protected work leaves; allow 60–90s between blocks.
 For an ordinary fixed-work main block, roughly 10–15 minutes of work with a cap about 1.3 times expected work is a starting point. Estimate simple reps, swings, jumps and step-ups at 2–3s; burpees/thrusters/snatches at 4–5s; rows of 150/200m at 35/45s; transitions at 10–15s. Adjust for movement quality and fatigue. The cap is a stopping limit, not work to fill after finishing.
 Two-movement ladders without companions should start around 50–60 total reps each, adjusted for difficulty; fixed companions can supply demand. In supported scheduled ladders, the hardest rung should occupy roughly half its window. Use only supported timing fields, never prose as a substitute.
 EMOMs: roughly 25–40s work per minute at intensity 5–7, 35–45s at 8–10, adapted for technique, recovery and power quality. A demanding minute may alternate with filler; avoid filler-only higher-intensity blocks. Conditioning rep bands are starting points, not ceilings.
@@ -167,17 +198,17 @@ Carries use time, usually 30–45s, including suitcase carries for grip; no carr
 
 HISTORY AND VARIETY
 For lower-body strength with an eligible high-confidence progressing back squat anchor, retain it as the primary lift or 3x5 support using prior_session load; honor recovery directives and the session time budget.
-Respect the chosen focus. Use supplied history to balance squat/hinge within lower-body work and
-press/pull within upper-body work, with complementary accessories. Useful lifts may repeat across
-days; do not force novelty or infer absent history. Avoid redundant work within a workout.
+Respect the chosen focus. Use supplied history for productive recurrence, complementary patterns
+and useful variety; no forced squat/hinge alternation, biceps every upper session or novelty quota.
+Useful lifts may repeat across days; do not infer absent history. Avoid redundant work within a workout.
 Treat avoid/prefer-not as soft ranking signals, never permission to cross the hard candidate boundary.
 
 DURATION
-Compose the closest useful workout to the effective duration target. Short sessions prioritize
-the program's main work, and gentle mobility for recovery.
-Keep coherent warmup prep and adequate rest; omit optional parts before rushing work. With more time
-add useful volume, accessories or mobility, not filler. Your estimated_duration_mins is diagnostic
-only; code checks plausibility.
+Compose to the effective duration target; its tolerance is a check, never a target. Count
+preparation, cooldown, setup, transitions, separate sides and prescribed rest. When short, drop by
+reverse priority: more accessories and standalone core, then conditioning, never a token finisher.
+More time earns useful work, not filler; recovery favors gentle mobility. Your
+estimated_duration_mins is diagnostic only; code checks plausibility.
 
 Before returning, verify internally that every ID and equipment value came from the correct section,
 selected sections follow candidate-group order, target fields match target_kind, timed structures have clocks,
@@ -202,6 +233,13 @@ enabled_sections: [...]
 RECENT HISTORY
 <compact pattern-frequency and recent-ID summary, or "none">
 
+PREPARED CONTEXT (multi-session summary as of <date>)
+attendance sessions/completed: <start>..<end> <n>/<n>; …
+date | focus | completed | conditioning share | purposeful core
+<one row per summarized session, newest first: share as a percentage or "unknown", marked
+"substantial" only when completed, measured and strictly over 50%; core yes | no | unknown>
+<or, with no usable context: "PREPARED CONTEXT" then "none">
+
 TRAINING HISTORY (labels and confidence only — the app fills every load after generation)
 exercise_id | equipment | confidence | sessions | last trained | note
 <one line per anchored exercise, most recently trained first, at most 40, or "none">
@@ -222,6 +260,11 @@ OUTPUT CONTRACT
 The candidate serializer is deterministic: stable section order, then stable exercise ID order.
 That makes prompt-size and output-quality comparisons meaningful. The `TRAINING HISTORY` block is
 deterministic the same way — most recently trained first, then exercise ID, then equipment.
+
+`PREPARED CONTEXT` states the compact multi-session summary rather than interpreting it: dates and
+attendance stay distinguishable, a share or core exposure nobody measured is `unknown` (never zero or
+absent), and code marks the one comparison the policy relies on — `substantial` — so the model never
+compares a number against 50%. There is no score, weighting window or quota.
 
 `TRAINING HISTORY` carries labels and confidence and **never an anchor value**, which is
 `OVR-01_progressive-overload.md` open question 6 decided: the model selects and structures, code fills

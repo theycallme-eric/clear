@@ -1,6 +1,9 @@
 # V4 additive contracts (workout v4 TASK-002, REQ-002)
 
-Status: shipped readers and storage; **no producer emits any of these shapes yet**. Owner of shared
+Status: shipped readers and storage. **One producer so far:** since V4 TASK-009, `generate-workout`
+emits Warm-up/Cooldown as saved `preparation_guide` sections only to a caller whose Accept names the
+4.3.0 reader (`supabase/functions/_shared/preparation-guides.ts`); the client still names 4.2.0, so
+nothing emits in practice until a later task switches it. No other shape is emitted yet. Owner of shared
 surface S1 (`supabase/migrations/`, generated `src/data/database.types.ts`, `src/state/schemas.ts`).
 Migration: `supabase/migrations/20261203000031_v4_additive_contracts.sql`. Readers:
 `src/state/v4-contracts.ts`. Tests: `src/state/v4-contracts.test.ts` (offline),

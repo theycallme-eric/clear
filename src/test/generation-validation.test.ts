@@ -660,7 +660,7 @@ const observationFor = (record: QualityRecord, check: SoftCheck) =>
   record.observations.find((observation) => observation.check === check)
 
 describe('the soft record', () => {
-  it('is §6’s four checks in §6’s order, then OVR-02’s two', () => {
+  it('is §6’s four checks in §6’s order, then OVR-02’s two, then V4 REQ-008’s composition priority', () => {
     const record = observeQuality(composed(), INPUT)
 
     expect(record.observations.map((observation) => observation.check)).toEqual([
@@ -670,6 +670,7 @@ describe('the soft record', () => {
       SoftCheck.REPETITION,
       SoftCheck.NARRATED_LOAD,
       SoftCheck.DIRECTIVE_COMPLIANCE,
+      SoftCheck.COMPOSITION_PRIORITY,
     ])
     expect(record.contractVersion).toBe(CONTRACT_VERSION)
   })
@@ -684,15 +685,18 @@ describe('the soft record', () => {
     const statuses = validated.value.quality.observations.map(
       (observation) => observation.status,
     )
-    // The last two are OVR-02's, and this workout is poor rather than chatty:
-    // it narrates no weight and was composed under no directive, so both are
+    // OVR-02's two follow, and this workout is poor rather than chatty: it
+    // narrates no weight and was composed under no directive, so both are
     // honestly `within`. Ratios only record mix without retired fixed bands;
-    // the remaining three composition observations are outside.
+    // the remaining three composition observations are outside. V4 REQ-008's
+    // composition priority is last: it kept every protected tier it was
+    // offered, so it is `within`.
     expect(statuses).toEqual([
       'within',
       'outside',
       'outside',
       'outside',
+      'within',
       'within',
       'within',
     ])
@@ -967,7 +971,7 @@ describe('validation inside the composer’s one retry', () => {
     if (!composition.ok) return
 
     expect(composition.value.attempts).toBe(1)
-    expect(composition.value.validation?.quality.observations).toHaveLength(6)
+    expect(composition.value.validation?.quality.observations).toHaveLength(7)
   })
 
   it('does not spend the retry on a Focus mismatch', async () => {
@@ -1145,7 +1149,8 @@ describe('introductory prose is accepted and never retried (REQ-010)', () => {
     heavy.sections[1].blocks[0].exercises[0].sets = 6
     const over = compliance(observeQuality(heavy, deload))
 
-    // Primary at intensity 8: ceiling 5 × 0.6 → 3, floor 2. Six sets is over.
+    // Primary's ordinary band (V4 REQ-008, whatever the intensity): ceiling
+    // 3 × 0.6 → 1, floor 2. Six sets is over.
     expect(over?.status).toBe('outside')
     expect(over?.detail).toEqual(['directive:deload', 'sets:back-squat:6'])
     expect(over?.metrics).not.toHaveProperty('capStated')
@@ -1166,7 +1171,11 @@ describe('introductory prose is accepted and never retried (REQ-010)', () => {
     expect(honoured?.detail).toEqual(['directive:deload'])
   })
 
-  it('validates at the effective intensity, so Recovery stays gentle whatever was requested (U27)', () => {
+  // Was "validates at the effective intensity, so Recovery stays gentle whatever
+  // was requested (U27)": V4 REQ-008 (prompt 5.6.0) removed intensity from the
+  // lifting set bands at their source, so the ceiling is the program's ordinary
+  // band whatever the intensity — Recovery stays gentle, and so does a high one.
+  it('validates set counts at the ordinary band whatever the intensity, so Recovery stays gentle (V4 REQ-008)', () => {
     const compliance = (record: QualityRecord) =>
       record.observations.find((observation) => observation.check === SoftCheck.DIRECTIVE_COMPLIANCE)
     const deloadFor = (goal: 'active_recovery' | 'strength', requested: number) =>
@@ -1179,20 +1188,23 @@ describe('introductory prose is accepted and never retried (REQ-010)', () => {
 
     for (const requested of [1, 3, 9, 10]) {
       const recovering = deloadFor('active_recovery', requested)
-      // The requested number reaches validation unchanged; the ceiling is Recovery's.
+      // The requested number reaches validation unchanged, clamped for Recovery.
       expect(recovering.request.requestedIntensity).toBe(requested)
       expect(recovering.request.effectiveIntensity).toBe(Math.min(requested, 3))
-      // Primary at effective ≤3: ceiling 3 × 0.6 → 1, floor 2. Three sets is over.
+      // Primary's ordinary band: ceiling 3 × 0.6 → 1, floor 2. Three sets is over.
       expect(compliance(observeQuality(threeSets, recovering))?.detail).toContain(
         'sets:back-squat:3',
       )
     }
 
-    // The same 9 under Strength is composed at 9: ceiling 6 × 0.6 → 3, so three sets is within.
-    const strength = deloadFor('strength', 9)
-    expect(strength.request.effectiveIntensity).toBe(9)
-    expect(compliance(observeQuality(threeSets, strength))?.detail).not.toContain(
-      'sets:back-squat:3',
-    )
+    // The same 9 for the Balanced program is composed at 9, and the ceiling does
+    // not move with it: three sets under a deload is over at every intensity.
+    for (const requested of [1, 5, 9, 10]) {
+      const balanced = deloadFor('strength', requested)
+      expect(balanced.request.effectiveIntensity).toBe(requested)
+      expect(compliance(observeQuality(threeSets, balanced))?.detail).toContain(
+        'sets:back-squat:3',
+      )
+    }
   })
 })

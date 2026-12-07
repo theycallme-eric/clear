@@ -56,6 +56,7 @@ import {
   type Result,
 } from '../../../src/state/errors.ts'
 import type { Logger } from '../../../src/state/logger.ts'
+import { readPreparedContext } from '../../../src/state/composition-policy.ts'
 import {
   programGoalOf,
   programOfSession,
@@ -69,6 +70,7 @@ import {
   sessionTransitionSchema,
   userConstraintRowSchema,
   type BlockSwapResult,
+  type CompactTrainingContext,
   type GenerationOutput,
   type LadderTiming,
   type Prescription,
@@ -270,6 +272,12 @@ export function swapPromptInput(
   constraints: readonly UserConstraint[],
   today: string,
   requestId: string,
+  /**
+   * V4 TASK-009: the same prepared multi-session context full generation is
+   * given, so a section or slot is composed under the same policy and context;
+   * absent is the ordinary baseline.
+   */
+  context: CompactTrainingContext | null = null,
 ): PromptInput {
   return {
     request: swapEffectiveRequest(scope, requestId),
@@ -288,6 +296,7 @@ export function swapPromptInput(
       notes: scope.session.generation_notes,
     },
     training: buildTrainingHistory({ anchors: [], today }),
+    context,
   }
 }
 
@@ -334,7 +343,13 @@ export function swapDirective(scope: SwapScope): string {
       : '- fit the same role in the block, and complement the exercises staying in it',
     `- keep the block's timing: ${blockContract(block)}`,
     '- be chosen from the candidates above, with equipment from that candidate',
-    `- suit intensity ${scope.session.effective_intensity}/10`,
+    // V4 TASK-009: the slot keeps its job under the shared BALANCED COMPOSITION
+    // policy, and nothing outside it is recomposed. Intensity is conditioning
+    // demand only, so only a conditioning slot is told it (REQ-008).
+    `- keep its ${section.section_type} role under BALANCED COMPOSITION; nothing outside the slot changes`,
+    ...(section.section_type === 'conditioning'
+      ? [`- suit conditioning intensity ${scope.session.effective_intensity}/10`]
+      : []),
     '',
     'RETURN SHAPE',
     `Return the contract object with exactly one section — ${section.section_type} — holding`,
@@ -582,6 +597,12 @@ export interface SwapDatabase {
     blockId: string,
     revisions: readonly BlockRevisionRequest[],
   ): Promise<Result<BlockSwapResult, AppError>>
+  /**
+   * V4 TASK-009: the same optional prepared-context lookup generation has
+   * (`GenerationDatabase.trainingContext`). Not wired yet: TASK-013 supplies the
+   * real one; without it the swap composes on the ordinary baseline.
+   */
+  trainingContext?(userId: string): Promise<Result<unknown, AppError>>
 }
 
 export function createSwapDatabase(config: SwapDatabaseConfig): SwapDatabase {
@@ -804,6 +825,10 @@ export async function performSwap(
     constraints.value,
     (deps.today ?? isoDate)(),
     requestId,
+    await readPreparedContext(deps.db.trainingContext?.bind(deps.db, context.userId), {
+      logger,
+      requestId,
+    }),
   )
 
   logger?.info('composing swap', {

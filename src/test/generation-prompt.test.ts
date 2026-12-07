@@ -84,11 +84,13 @@ describe('the system prompt against PROMPT_v4.md §2', () => {
   })
 
   it('carries composition judgment — the arc, the program, the structures', () => {
-    // V4 REQ-005: PROGRAM replaces GOAL SHAPES at the source.
+    // V4 REQ-005: PROGRAM replaced GOAL SHAPES at the source; V4 REQ-008
+    // (5.6.0) replaced PROGRAM with the one shared BALANCED COMPOSITION policy.
     expect(SYSTEM_PROMPT).not.toContain('GOAL SHAPES')
+    expect(SYSTEM_PROMPT).not.toMatch(/^PROGRAM$/m)
     for (const heading of [
       'PRIORITY',
-      'PROGRAM',
+      'BALANCED COMPOSITION',
       'STRUCTURES',
       'REP AND SET GUIDANCE',
       'LOAD GUIDANCE',
@@ -102,9 +104,11 @@ describe('the system prompt against PROMPT_v4.md §2', () => {
 
   it('restores a main-work theme without turning coaching purposes into mandatory sections', () => {
     expect(SYSTEM_PROMPT).toContain('coherent theme from chosen main work and focus: ramp → main work → support → descent')
-    expect(SYSTEM_PROMPT).toContain('These are purposes, not required sections.')
-    expect(SYSTEM_PROMPT).toContain('focal/supporting, contrasting/balancing,\nprep/recovery or general conditioning')
-    expect(SYSTEM_PROMPT).toContain("Encode their job and theme link with the schema's\nsession_function and anchor_relationship values.")
+    // V4 REQ-008 (5.6.0): the policy states it once — priorities, not required
+    // sections, in an execution order that suits the session.
+    expect(SYSTEM_PROMPT).toContain('These are priorities, not required sections; order\nexecution to suit the session.')
+    expect(SYSTEM_PROMPT).toContain('focal/supporting, contrasting/balancing, prep/recovery or general conditioning')
+    expect(SYSTEM_PROMPT).toContain("Encode\ntheir job and theme link with the schema's session_function and anchor_relationship values.")
     expect(SYSTEM_PROMPT).toContain("Prepare the main work's candidate components; protect rehearsal before heat-building.")
     expect(SYSTEM_PROMPT).toContain('targets muscles actually worked')
     expect(SYSTEM_PROMPT).toContain('its amount fits the available time')
@@ -115,18 +119,26 @@ describe('the system prompt against PROMPT_v4.md §2', () => {
     expect(SYSTEM_PROMPT).not.toMatch(/^- [a-z_]+: warmup →/m)
   })
 
-  it('balances supplied patterns softly without inventing history or forbidding useful repeated lifts', () => {
+  // Was "…balances squat/hinge within lower-body work and press/pull within
+  // upper-body work…": V4 REQ-008 (5.6.0) asks for productive recurrence and
+  // complementary patterns with no forced alternation or quota.
+  it('uses supplied history for recurrence and complementary patterns without forced alternation, quotas or invented history', () => {
     expect(SYSTEM_PROMPT).toContain('Respect the chosen focus.')
-    expect(SYSTEM_PROMPT).toContain('balance squat/hinge within lower-body work')
-    expect(SYSTEM_PROMPT).toContain('press/pull within upper-body work, with complementary accessories')
-    expect(SYSTEM_PROMPT).toContain('Useful lifts may repeat across\ndays; do not force novelty or infer absent history.')
+    expect(SYSTEM_PROMPT).toContain('Use supplied history for productive recurrence, complementary patterns\nand useful variety')
+    expect(SYSTEM_PROMPT).toContain('no forced squat/hinge alternation, biceps every upper session or novelty quota.')
+    expect(SYSTEM_PROMPT).toContain('Useful lifts may repeat across days; do not infer absent history.')
+    expect(SYSTEM_PROMPT).not.toContain('balance squat/hinge within lower-body work')
   })
 
   it('stamped 5.2.1 for the per-goal effective intensity without moving the contract (REQ-009)', () => {
     // History since 5.3.0 / 4.2.0: 5.2.1 shipped on the 4.1.0 contract.
     expect(LEGACY_CONTRACT_VERSION).toBe('4.1.0')
     expect(read(SPEC)).toMatch(/\*\*5\.2\.1 \(REQ-009, U27\):\*\*[\s\S]*?contract-version change\./)
-    expect(SYSTEM_PROMPT).toContain('Standard reps by effective_intensity:')
+    // V4 REQ-008 (5.6.0) removed the intensity-scaled lifting reps at their
+    // source; only conditioning reps still read the (effective) intensity.
+    expect(SYSTEM_PROMPT).not.toContain('Standard reps by effective_intensity:')
+    expect(SYSTEM_PROMPT).toContain('Lifting ignores intensity:')
+    expect(SYSTEM_PROMPT).toContain('Conditioning reps by intensity:')
     // The ranges the spec states are the table `effectiveIntensity` applies.
     for (const [goal, { min, max }] of Object.entries(INTENSITY_BY_GOAL)) {
       expect(read(SPEC)).toContain(`${goal.replace('_', ' ')} ${min}–${max}`)
@@ -148,12 +160,13 @@ describe('the system prompt against PROMPT_v4.md §2', () => {
     expect(read(SPEC)).toContain('**5.2.0 (REQ-010, U31):**')
   })
 
-  it('stamps V4 REQ-005 as5.5.0 over reviewed V3, with unchanged contract4.2.0 and readable4.1.0', () => {
-    expect(PROMPT_VERSION).toBe('5.5.0')
+  it('stamps V4 REQ-008 as 5.6.0 over V4 REQ-005, with unchanged contract 4.2.0 and readable 4.1.0', () => {
+    expect(PROMPT_VERSION).toBe('5.6.0')
     expect(CONTRACT_VERSION).toBe('4.2.0')
     expect(read(SPEC)).toContain('**5.3.0 (REQ-018, E03):**')
     expect(read(SPEC)).toContain('**5.4.0 (reviewed V3):**')
     expect(read(SPEC)).toContain('**5.5.0 (V4 TASK-005, REQ-005):**')
+    expect(read(SPEC)).toContain('**5.6.0 (V4 TASK-009, REQ-008):**')
     // Additive: sessions and favorites stamped before the key still restore.
     // 4.3.0 is TASK-002's V4 reader (optional keys only): the prompt still
     // stamps 4.2.0, and every older stamp reads through the same schema.
@@ -355,11 +368,12 @@ describe('available parts and time-aware composition instructions', () => {
   // model workouts. These prove what composition is asked, not what it produces.
   // V4 REQ-005: every Goal a request carries composes the one Balanced program;
   // only an explicit Recovery session changes what is asked.
+  // V4 REQ-008 (5.6.0): the one BALANCED COMPOSITION policy is the character.
   for (const { goal, focus, character } of [
-    { goal: 'strength', focus: 'upper_body', character: 'The program is balanced: coherent strength plus conditioning when time permits, not a checklist.' },
-    { goal: 'hypertrophy', focus: 'upper_body', character: 'The program is balanced: coherent strength plus conditioning when time permits, not a checklist.' },
-    { goal: 'conditioning', focus: 'full_body', character: 'The program is balanced: coherent strength plus conditioning when time permits, not a checklist.' },
-    { goal: 'balanced', focus: 'upper_body', character: 'The program is balanced: coherent strength plus conditioning when time permits, not a checklist.' },
+    { goal: 'strength', focus: 'upper_body', character: 'Compose useful Balanced training within the\neffective duration and candidates.' },
+    { goal: 'hypertrophy', focus: 'upper_body', character: 'Compose useful Balanced training within the\neffective duration and candidates.' },
+    { goal: 'conditioning', focus: 'full_body', character: 'Compose useful Balanced training within the\neffective duration and candidates.' },
+    { goal: 'balanced', focus: 'upper_body', character: 'Compose useful Balanced training within the\neffective duration and candidates.' },
     { goal: 'active_recovery', focus: 'full_body', character: 'recovery true: gentle mobility and recovery flow only.' },
   ] as const) {
     it.each([15, 60, 90])(`${goal} carries a %i-minute target and available choices without a required output count`, async (minutes) => {
@@ -378,11 +392,13 @@ describe('available parts and time-aware composition instructions', () => {
       expect(assembled.system).not.toContain('Goals set character')
       expect(assembled.system).toContain(character)
       expect(assembled.system).toContain('Choose a useful subset of enabled_sections; never a disabled section.')
-      expect(assembled.system).toContain('Short sessions prioritize\nthe program’s main work'.replace('’', "'"))
-      expect(assembled.system).toContain('and gentle mobility for recovery.')
-      expect(assembled.system).toContain('coherent warmup prep and adequate rest')
-      expect(assembled.system).toContain('omit optional parts before rushing work')
-      expect(assembled.system).toContain('With more time\nadd useful volume, accessories or mobility, not filler')
+      // V4 REQ-008 (5.6.0): DURATION drops work by reverse priority and keeps
+      // protected rest, rather than "prioritize the program's main work".
+      expect(assembled.system).toContain('When short, drop by\nreverse priority: more accessories and standalone core, then conditioning, never a token finisher.')
+      expect(assembled.system).toContain('recovery favors gentle mobility.')
+      expect(assembled.system).toContain('Never shorten prescribed rest.')
+      expect(assembled.system).toContain('its tolerance is a check, never a target.')
+      expect(assembled.system).toContain('More time earns useful work, not filler')
       // REQ-010 (U31): adjustments are no longer narrated anywhere.
       expect(assembled.system).not.toContain('Explain omissions or adjustments')
       expect(assembled.system).toContain('selected sections follow candidate-group order')

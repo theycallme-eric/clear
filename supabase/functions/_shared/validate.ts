@@ -417,6 +417,12 @@ export const SoftCheck = {
   DIRECTIVE_COMPLIANCE: 'directive_compliance',
   /** REQ-013: main work that shares no movement pattern with the requested Focus. */
   FOCUS_FIT: 'focus_fit',
+  /**
+   * V4 TASK-009 (REQ-008): what the composition kept of the allocation
+   * priority — preparation, anchor and first accessory grouping protected,
+   * conditioning usual, standalone core optional.
+   */
+  COMPOSITION_PRIORITY: 'composition_priority',
 } as const
 
 export type SoftCheck = (typeof SoftCheck)[keyof typeof SoftCheck]
@@ -809,8 +815,11 @@ function observeNarratedLoads(workout: GenerationOutput): SoftObservation {
 }
 
 /**
- * The working sets each session function is composed at, by intensity — the
- * system prompt's own REP AND SET GUIDANCE, as the band's upper bound.
+ * The working sets each session function is composed at — the system prompt's
+ * own REP AND SET GUIDANCE, as the band's upper bound. Since prompt 5.6.0 (V4
+ * TASK-009, REQ-008) lifting uses the accepted ordinary bands whatever the
+ * intensity — anchor about 3×5, accessories 2–3 sets, standalone core 2–3 sets
+ * — so the ceiling no longer reads the intensity at all.
  *
  * It is a copy of prompt text in code, which is worth naming. A soft
  * observation needs a number, the prompt states
@@ -818,21 +827,11 @@ function observeNarratedLoads(workout: GenerationOutput): SoftObservation {
  * directive at all. A function with no stated band answers `null` and is left
  * out of the observation rather than measured against a guess.
  */
-function normalSetCeiling(
-  sessionFunction: Prescription['session_function'],
-  intensity: number,
-): number | null {
+export function normalSetCeiling(sessionFunction: Prescription['session_function']): number | null {
   switch (sessionFunction) {
     case 'primary':
-      if (intensity <= 3) return 3
-      if (intensity <= 6) return 4
-      if (intensity <= 8) return 5
-      return 6
     case 'accessory':
     case 'balance':
-      if (intensity <= 3) return 2
-      if (intensity <= 8) return 3
-      return 4
     case 'core':
       return 3
     default:
@@ -868,7 +867,6 @@ function observeDirectiveCompliance(
   prescriptions: readonly PrescriptionEntry[],
 ): SoftObservation {
   const directive: SessionDirective = input.training.directive
-  const intensity = input.request.effectiveIntensity
 
   if (directive === 'normal') {
     return {
@@ -886,7 +884,7 @@ function observeDirectiveCompliance(
     const { sets } = entry.exercise
     if (sets === null) return false
 
-    const ceiling = normalSetCeiling(entry.exercise.session_function, intensity)
+    const ceiling = normalSetCeiling(entry.exercise.session_function)
     if (ceiling === null) return false
 
     if (directive === 'deload') {
@@ -916,6 +914,66 @@ function observeDirectiveCompliance(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// V4 REQ-008 — the allocation priority, as composed
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The tiers the Balanced allocation priority protects, as the sections that
+ * carry them: preparation, the anchor and the first accessory grouping.
+ */
+const PROTECTED_TIERS: readonly SectionType[] = ['warmup', 'primary_lift', 'accessory']
+
+/** The tiers the policy may leave out: usual conditioning and optional standalone core. */
+const OPTIONAL_TIERS: readonly SectionType[] = ['conditioning', 'core']
+
+/**
+ * Whether the composition kept the protected tiers it was offered, and what it
+ * did with the optional ones. Recorded, never gating: a very short request can
+ * honestly have no room for a first accessory grouping, and omitting
+ * conditioning is a legitimate outcome (an honest short budget, or prepared
+ * context showing recent substantial conditioning). `outside` notes only a
+ * protected tier that was offered and not composed — for example accessories
+ * dropped along with conditioning, which the policy never asks for.
+ */
+function observeCompositionPriority(
+  workout: GenerationOutput,
+  input: PromptInput,
+): SoftObservation {
+  const offered = new Set(input.request.effectiveSections)
+  const composed = new Set(workout.sections.map((section) => section.section_type))
+
+  if (input.request.recovery) {
+    return {
+      check: SoftCheck.COMPOSITION_PRIORITY,
+      status: 'within',
+      summary: 'explicit Recovery session; the Balanced allocation priority does not apply',
+      metrics: { protectedMissing: 0, conditioning: 0, standaloneCore: 0 },
+      detail: ['recovery'],
+    }
+  }
+
+  const missing = PROTECTED_TIERS.filter((tier) => offered.has(tier) && !composed.has(tier))
+  const optional = OPTIONAL_TIERS.map((tier) =>
+    composed.has(tier) ? `composed:${tier}` : offered.has(tier) ? `omitted:${tier}` : `unavailable:${tier}`,
+  )
+
+  return {
+    check: SoftCheck.COMPOSITION_PRIORITY,
+    status: missing.length === 0 ? 'within' : 'outside',
+    summary:
+      missing.length === 0
+        ? 'protected preparation, anchor and first accessory grouping composed where offered'
+        : `protected work offered and not composed: ${missing.join(', ')}`,
+    metrics: {
+      protectedMissing: missing.length,
+      conditioning: composed.has('conditioning') ? 1 : 0,
+      standaloneCore: composed.has('core') ? 1 : 0,
+    },
+    detail: [...missing.map((tier) => `missing:${tier}`), ...optional],
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // REQ-013 — the Focus the request asked for, against the main work composed
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -935,7 +993,7 @@ const FOCUS_EXEMPT_SECTIONS: ReadonlySet<SectionType> = new Set<SectionType>([
  * a Focus means. A candidate with no pattern is the focus-exempt row retrieval
  * keeps for its role, and is left out of the count rather than held against it.
  *
- * Returns `null` when there is nothing to note. Unlike the six above, this one is
+ * Returns `null` when there is nothing to note. Unlike the seven above, this one is
  * recorded only when it has something to say: one off-focus exercise among
  * matching ones is a composition choice, not a finding.
  */
@@ -971,8 +1029,8 @@ function observeFocusFit(
 }
 
 /**
- * The six observations, together, then REQ-013's Focus-fit note when there is a
- * mismatch to note. Pure, and deliberately called only after the
+ * The six observations and V4 REQ-008's composition-priority record, together,
+ * then REQ-013's Focus-fit note when there is a mismatch to note. Pure, and deliberately called only after the
  * hard verdict is already `ok`: nothing it returns can change that verdict
  * because the verdict was reached first.
  */
@@ -998,6 +1056,7 @@ export function observeQuality(
       observeRepetition(workout, input, prescriptions),
       observeNarratedLoads(workout),
       observeDirectiveCompliance(input, prescriptions),
+      observeCompositionPriority(workout, input),
       ...(focusFit === null ? [] : [focusFit]),
     ],
   }

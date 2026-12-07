@@ -13,7 +13,6 @@
 import {
   CANDIDATE_FLOOR,
   REFUSAL_DIAGNOSTICS_RPC,
-  emptySections,
   failuresOf,
   noCandidatesError,
   retrieveProgramCandidates,
@@ -34,11 +33,19 @@ import {
 import type { Logger } from '../../../src/state/logger.ts'
 import { conditioningDirectiveOf } from '../../../src/state/conditioning.ts'
 import {
+  COMPOSITION_POLICY_VERSION,
+  compositionContextOf,
+  readPreparedContext,
+  resolvePools,
+  supportsConditioningOmission,
+} from '../../../src/state/composition-policy.ts'
+import {
   programGoalOf,
   resolveProgramContext,
   type ProgramContext,
 } from '../../../src/state/program.ts'
 import {
+  CONTRACT_VERSION,
   conditioningHistorySchema,
   exerciseSetLogRowSchema,
   executionStatusSchema,
@@ -60,6 +67,7 @@ import {
 } from './claude.ts'
 import { hydrate, type CatalogReader } from './hydrate.ts'
 import { acceptanceFor } from './persist.ts'
+import { preparationFor } from './preparation-guides.ts'
 import {
   resolveEffectiveRequest,
   type PromptInput,
@@ -118,6 +126,13 @@ export interface GenerationDatabase {
   anchors(userId: string): Promise<Result<readonly AnchorHistory[], AppError>>
   /** OVR-03: the scored conditioning blocks the density directive is read over. */
   conditioning(userId: string): Promise<Result<readonly ConditioningHistoryRow[], AppError>>
+  /**
+   * V4 TASK-009: TASK-002's compact multi-session context, when a lookup is
+   * wired (TASK-013 supplies the real, bounded one). Optional: without it, or
+   * when it fails or answers something unreadable, composition keeps the
+   * ordinary Balanced baseline and the workout is never refused for it.
+   */
+  trainingContext?(userId: string): Promise<Result<unknown, AppError>>
 }
 
 /** PostgREST reads through the caller's JWT, so RLS remains the authority. */
@@ -182,28 +197,34 @@ export function createGenerationDatabase(config: GenerationDatabaseConfig): Gene
 
       if (sections.length === 0) return err(noCandidatesError(sections, null))
 
-      const empty = emptySections(sections)
-      if (empty.length > 0) {
+      // V4 TASK-009: the composition policy decides which empty pool refuses.
+      // Preparation, the anchor, the first accessory grouping and the cooldown
+      // are protected; an empty conditioning or standalone-core pool is left
+      // out of the composition rather than refusing the whole workout.
+      const pools = resolvePools(program, sections)
+      if (pools.refused.length > 0) {
         // GR-04: the refusal says whose it is to fix. One more read, made only
-        // for the sections that came back empty; if it cannot be made the
-        // refusal stands, typed, with the class left `undetermined`.
+        // for the protected sections that came back empty; if it cannot be made
+        // the refusal stands, typed, with the class left `undetermined`.
         const support = await requestJson(
           `/rpc/${REFUSAL_DIAGNOSTICS_RPC}`,
           {
             method: 'POST',
             body: JSON.stringify({
               p_user_id: userId,
-              p_sections: empty,
+              p_sections: pools.refused,
               p_location_id: program.locationId,
             }),
           },
           REFUSAL_DIAGNOSTICS_RPC,
         )
 
-        return err(noCandidatesError(sections, support.ok ? supportFromRows(support.value) : null))
+        return err(
+          noCandidatesError(pools.judged, support.ok ? supportFromRows(support.value) : null),
+        )
       }
 
-      return ok(sections)
+      return ok(pools.composable)
     },
 
     async constraints(userId) {
@@ -435,6 +456,12 @@ export interface GenerationContext {
   readonly logger?: Logger
   /** Injected in tests; `Date.now` otherwise. Only the elapsed time is logged. */
   readonly now?: () => number
+  /**
+   * TASK-002's reader the caller named (`EnvelopeContext.readerContract`).
+   * Warm-up and Cooldown are emitted as saved guides only to the 4.3.0 reader;
+   * omitted is the 4.2.0 reader every existing caller is.
+   */
+  readonly readerContract?: string
 }
 
 /** Candidates → context → prompt → model → validation → hydration → Review. */
@@ -451,14 +478,21 @@ export async function performGeneration(
   // its Recovery, place, time and focus. The profile is not read for it.
   const program = resolveProgramContext(request)
 
-  const [candidateResult, constraintResult, historyResult, anchorResult, conditioningResult] =
-    await Promise.all([
-      deps.db.candidates(program, userId),
-      deps.db.constraints(userId),
-      deps.db.recentHistory(userId),
-      deps.db.anchors(userId),
-      deps.db.conditioning(userId),
-    ])
+  const [
+    candidateResult,
+    constraintResult,
+    historyResult,
+    anchorResult,
+    conditioningResult,
+    trainingContext,
+  ] = await Promise.all([
+    deps.db.candidates(program, userId),
+    deps.db.constraints(userId),
+    deps.db.recentHistory(userId),
+    deps.db.anchors(userId),
+    deps.db.conditioning(userId),
+    readPreparedContext(deps.db.trainingContext?.bind(deps.db, userId), { logger, requestId }),
+  ])
 
   // Eligibility is settled before anything is composed (GR-04 / REQ-008): a
   // refusal returns here, above the prompt and above the composer.
@@ -516,6 +550,7 @@ export async function performGeneration(
       deload: request.deload,
       conditioningTrend: conditioning?.conditioning_trend ?? null,
     }),
+    context: trainingContext,
   }
 
   logger?.info('generation context resolved', {
@@ -532,6 +567,17 @@ export async function performGeneration(
     anchors: input.training.anchors.length,
     conditioningTrend: conditioning?.conditioning_trend ?? null,
     conditioningReason: conditioning?.reason ?? null,
+    // V4 TASK-009: the policy composed under, the optional pools left out for
+    // want of candidates, and whether the prepared context supports considering
+    // an occasional conditioning omission. Counts and flags only.
+    compositionPolicy: COMPOSITION_POLICY_VERSION,
+    omittedPools: program.sections.filter(
+      (section) => !input.sections.some((pool) => pool.section === section),
+    ),
+    preparedContext: trainingContext !== null,
+    conditioningOmissionSupported: supportsConditioningOmission(
+      compositionContextOf(trainingContext),
+    ),
     elapsedMs: now() - startedAt,
   })
 
@@ -561,6 +607,11 @@ export async function performGeneration(
   })
   if (!acceptance.ok) return err({ ...acceptance.error, requestId })
 
+  // V4 TASK-009: preparation in TASK-002's guide contract, for the reader that
+  // reads it; every other caller receives the 4.2.0 acceptance unchanged.
+  const delivered = preparationFor(acceptance.value, context.readerContract ?? CONTRACT_VERSION)
+  if (!delivered.ok) return err({ ...delivered.error, requestId })
+
   logger?.info('generation complete', {
     requestId,
     goal: acceptance.value.goal_preset,
@@ -576,5 +627,5 @@ export async function performGeneration(
     elapsedMs: now() - startedAt,
   })
 
-  return ok({ acceptance: acceptance.value })
+  return ok({ acceptance: delivered.value })
 }
