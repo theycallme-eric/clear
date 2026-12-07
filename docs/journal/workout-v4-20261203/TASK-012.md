@@ -1,7 +1,7 @@
 # TASK-012 — Durable prepared training context and affected-context refresh (#776)
 
-Body `clear-workout-v4-20261203`, attempt 1, base `eee3c07d`, integration branch
-`build/workout-v4-2026-12-03`. Task-owned progress note: the owner-approved exception that satisfies
+Body `clear-workout-v4-20261203`, attempt 1 (base `eee3c07d`) and attempt 2 (base `b54691d8`, see
+"Attempt 2" below), integration branch `build/workout-v4-2026-12-03`. Task-owned progress note: the owner-approved exception that satisfies
 the shared daily journal for this body. Only TASK-012 writes this file. (The issue body's older
 `docs/progress/clear-v4-workout-20261109/` path is superseded by this notes directory.)
 
@@ -484,7 +484,78 @@ No product code changed. No case, precondition or per-test timeout changed.
   other worktrees' suites. Both files then passed alone (21/21), and the next full `npm test` passed
   unchanged.
 
+## Attempt 2 (2026-12-07)
+
+**Why.** Attempt 1 (branch `v2/clear-workout-v4-20261203/task-012-a1`, head `6a8c2d46`) passed
+verification on the hosted backend (task check 28/28, `npm test` 6867/6867) and was accepted by the
+independent review on all five criteria. Delivery's rebase onto the integration head `b54691d8`
+(TASK-007 and TASK-016 merged) then conflicted in `src/state/README.md` only. The repair allowance
+was used up, so V2 issued attempt 2. The work is not redone.
+
+**Brought over.** Attempt 1's four commits, cherry-picked in order onto `b54691d8` (linear history,
+so a later rebase onto the same base is a no-op):
+
+| Attempt 1 | Attempt 2 | Commit |
+| --- | --- | --- |
+| `7c989895` | `d8efe622` | prepared training context refreshed in the saving call |
+| `91e9861d` | `7ec2d9fe` | repair 1: bounded, retried evidence reads |
+| `f2e89a0a` | `795bca90` | repair 2: one-request window read |
+| `6a8c2d46` | `7c56ace0` | repair 3: backend integration files run one at a time |
+
+Design, tests, `vite.config.ts` project split and migration 32 are unchanged. The migration is
+byte-identical: `supabase/migrations/20261207000032_prepared_context_refresh.sql` sha256
+`32fc8e7cb48cc17b41758c7905cb098043fdc405b606cde74fbbdf4156ac8543` (already applied to the hosted
+backend; not re-applied).
+
+**Resolved.** Only the first commit conflicted, only in `src/state/README.md`: TASK-016 and this task
+each appended a section after TASK-008's "Confirmed observation evidence". Both are kept, TASK-016's
+"Guides on Review and Workout, and section regeneration" first, then this task's "Prepared training
+context". No text in either was changed.
+
+**Auto-merged overlaps, checked by hand.**
+
+- `src/state/swap.ts`: TASK-016 added `swapInComposition` and the rehearsal move; this task only
+  exports `SECTION_FUNCTION`. Both present.
+- `src/state/schemas.ts`: TASK-016's section-regeneration schemas and TASK-007's
+  `historySessionRowSchema` sit beside this task's refresh schemas; no shared names.
+- `docs/specs/V4_ADDITIVE_CONTRACTS.md`: this task's "Producer (TASK-012, migration 32)" paragraph
+  sits beside TASK-007/016's edits.
+- `src/data/v4-program-resolution.test.ts`: TASK-007's edits (no intensity on a recommendation,
+  prompt 5.8.0) and this task's later-migration check are separate cases.
+
+**Interactions without a conflict, checked.**
+
+- TASK-007's history read now embeds `workout_sections(section_type)` and the reader's page rows
+  are `HistorySessionRow`. The refresh does not read through that page (its own window-tree read,
+  repair 2). TASK-008's reader still does, but it uses the page rows only to pick completed sessions
+  and to date the window, so the embedded section types change nothing there.
+- TASK-007 now saves `request_meaning` on V4 sessions, and TASK-016's block-less guide sections
+  carry `preparation_guide`. The window tree reads `*`, and both columns parse as
+  `storedV4Document` (`z.unknown().optional()`). A block-less section adds no blocks, so it adds no
+  evidence, pattern or core to a record or the summary.
+- TASK-007/016 changed nothing in `src/data/workout.ts`, `src/data/sessions.ts`,
+  `src/state/set-logging-provider.tsx` or `src/app/auth-client.ts`, the files this task's saving
+  path changes.
+- TASK-007/016 added no `*.integration.test.ts` file and no backend-reaching test. The backend
+  project in `vite.config.ts` still holds exactly the three files.
+
+**Verification (local, no backend credentials).**
+
+- `npm ci`: exit 0.
+- `npx vitest run src/data/v4-prepared-context.integration.test.ts --passWithNoTests=false`: exit 0,
+  14 passed, 14 skipped (28). The backend cases skip here; the controller runs them in verify.
+- `npx vitest run src/state/v4-prepared-context.test.ts`: exit 0, 24 passed.
+- `npm test`: exit 0, 296 files, 6869 passed, 32 skipped (6901), 80.74 s.
+- `npx tsc --noEmit`: exit 0.
+- `npm run lint`: exit 0, 0 errors, 175 warnings. None are in a file this task changes.
+- `npm run lint:ds`: exit 0.
+- `npm run build`: exit 0.
+- `npm run gen:types -- --check`: exit 0, `src/data/database.types.ts` is current.
+
+No older test was updated or deleted in attempt 2. The UAT list above is unchanged.
+
 ## Next action
 
-Controller: review migration 32, apply it to the disposable backend, then run the brief's commands
-(the 12 backend cases are the completion evidence) and the independent review.
+Controller: run the brief's commands with the backend credentials (the 14 backend cases are the
+completion evidence), then the independent review and delivery onto `b54691d8`. Migration 32 is
+already on the hosted backend and has not changed.
