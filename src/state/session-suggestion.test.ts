@@ -13,7 +13,6 @@ import { makeSessionRow } from '../test/factories'
 import { focusPatternMap } from '../test/seed-catalog'
 import {
   GENERATE_PATH,
-  generatePath,
   nextWorkoutPath,
   requestPrefillFrom,
 } from './generation-form'
@@ -30,7 +29,6 @@ import {
   readSuggestionDismissal,
   SESSION_FOCUSES,
   SUGGESTIBLE_PATTERNS,
-  suggestedIntensity,
   SUGGESTION_RECENCY_DAYS,
   suggestionDismissed,
   suggestionEligibility,
@@ -40,6 +38,7 @@ import {
   type SuggestionStorage,
 } from './session-suggestion'
 import type { WorkoutSessionRow } from './schemas'
+import * as suggestion from './session-suggestion'
 
 const NOW = new Date('2026-09-25T12:00:00.000Z')
 const OPTIONS = { now: NOW, timeZone: 'UTC' }
@@ -176,27 +175,22 @@ describe('patternStaleness', () => {
   })
 })
 
-describe('suggestedIntensity', () => {
-  it('averages the last three completed sessions and rounds', () => {
-    // 8, 7, 6 → 7. The fourth session is deliberately outside the window.
-    expect(suggestedIntensity([...upperBodyOnly(), session('2026-09-02', { effective_intensity: 1 })], OPTIONS)).toBe(7)
-  })
-
-  it('ignores a session that was never completed', () => {
-    const rows = [
-      ...upperBodyOnly(),
-      session('2026-09-24', {
-        effective_intensity: 2,
-        completed_at: null,
-        abandoned_at: '2026-09-24T09:30:00.000Z',
-      }),
-    ]
-
-    expect(suggestedIntensity(rows, OPTIONS)).toBe(7)
-  })
-
-  it('has nothing to average with no completed session', () => {
-    expect(suggestedIntensity([], OPTIONS)).toBeNull()
+// Was `describe('suggestedIntensity')` (averages the last three completed
+// sessions' prescribed intensity; ignores an uncompleted one; nothing with no
+// history). V4 TASK-007 (REQ-007): averaging old prescribed intensity is no
+// conditioning preference and no generation input, so the export is gone and
+// the suggestion carries a focus only.
+describe('no intensity from history (V4 TASK-007)', () => {
+  it('exports no intensity average and suggests the same thing whatever intensities history holds', () => {
+    expect(Object.keys(suggestion)).not.toContain('suggestedIntensity')
+    expect(Object.keys(suggestion)).not.toContain('INTENSITY_HISTORY_COUNT')
+    const at = (effective: number) =>
+      upperBodyOnly().map((row) => ({ ...row, effective_intensity: effective, requested_intensity: effective }))
+    const low = suggestionEligibility(at(1), OPTIONS)
+    const high = suggestionEligibility(at(10), OPTIONS)
+    expect(low).toEqual(high)
+    expect(low.status).toBe('recommended')
+    expect(JSON.stringify(low)).not.toMatch(/intensity/i)
   })
 })
 
@@ -219,20 +213,18 @@ describe('suggestionEligibility', () => {
     const rows = [session('2026-09-25', { session_focus: 'upper_body', effective_intensity: 6 })]
     const eligibility = suggestionEligibility(rows, OPTIONS)
 
-    expect(eligibility).toMatchObject({
+    // V4 TASK-007: a focus and its reason; no averaged intensity, no prefill.
+    expect(eligibility).toEqual({
       status: 'recommended',
       focus: 'lower_body',
+      focusLabel: 'Lower body',
+      focusStaleness: expect.anything(),
+      patternStaleness: expect.anything(),
       reason: 'No squat in the sessions you’ve logged.',
-      intensity: 6,
-      intensityReason: 'Your last 1 session averaged intensity 6.',
     })
     expect(hasEnoughHistory(rows, OPTIONS)).toBe(true)
     expect(suggestSessionFocus(rows, OPTIONS)).toBe('lower_body')
-    expect(suggestSession(rows, OPTIONS)).toMatchObject({
-      focus: 'lower_body',
-      intensity: 6,
-      path: '/generate?focus=lower_body&intensity=6',
-    })
+    expect(suggestSession(rows, OPTIONS)).toMatchObject({ focus: 'lower_body' })
   })
 
   it('is what suggestSession answers, less the status', () => {
@@ -272,10 +264,9 @@ describe('suggestionEligibility', () => {
   it('still recommends when the newest completed session is 21 days old', () => {
     const rows = [session('2026-09-04', { session_focus: 'upper_body', effective_intensity: 5 })]
 
-    expect(suggestionEligibility(rows, OPTIONS)).toMatchObject({
-      status: 'recommended',
-      intensity: 5,
-    })
+    // V4 TASK-007: the recommendation carries no averaged intensity.
+    expect(suggestionEligibility(rows, OPTIONS)).toMatchObject({ status: 'recommended' })
+    expect(suggestionEligibility(rows, OPTIONS)).not.toHaveProperty('intensity')
     expect(suggestSession(rows, OPTIONS)).not.toBeNull()
   })
 
@@ -287,7 +278,9 @@ describe('suggestionEligibility', () => {
 })
 
 describe('suggestSession', () => {
-  it('names the least-recently-trained focus with a pattern-level reason and a prefilled path', () => {
+  // Was "… and a prefilled path": V4 TASK-007 removed the averaged intensity
+  // and the `/generate?focus=…&intensity=…` prefill built from it.
+  it('names the least-recently-trained focus with a pattern-level reason', () => {
     const suggestion = suggestSession(
       [
         session('2026-09-14', { session_focus: 'upper_body', effective_intensity: 7 }),
@@ -301,7 +294,7 @@ describe('suggestSession', () => {
     expect(suggestion).not.toBeNull()
     expect(suggestion?.focus).toBe('lower_body')
     expect(suggestion?.focusLabel).toBe('Lower body')
-    expect(suggestion?.intensity).toBe(7)
+    expect(suggestion).not.toHaveProperty('intensity')
     expect(suggestion?.focusStaleness.daysSince).toBe(26)
     // The requirement's own sentence shape: a movement pattern and a number of
     // days, not a body region. Squat, hinge and unilateral were all last
@@ -310,10 +303,9 @@ describe('suggestSession', () => {
     // is the bound the module documents.
     expect(suggestion?.patternStaleness.value).toBe('squat')
     expect(suggestion?.reason).toBe('No squat in 26 days.')
-    expect(suggestion?.intensityReason).toBe('Your last 3 sessions averaged intensity 7.')
-    expect(suggestion?.prefill).toEqual({ focus: 'lower_body', intensity: 7 })
-    expect(suggestion?.path).toBe(generatePath({ focus: 'lower_body', intensity: 7 }))
-    expect(suggestion?.path).toBe('/generate?focus=lower_body&intensity=7')
+    expect(suggestion).not.toHaveProperty('intensityReason')
+    expect(suggestion).not.toHaveProperty('prefill')
+    expect(suggestion).not.toHaveProperty('path')
   })
 
   it('gives the reason as a pattern with a day count, never as a body region', () => {

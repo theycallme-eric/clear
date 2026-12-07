@@ -39,16 +39,16 @@
  *     set logs, and the next recomputation reads the same evidence it would
  *     have read.
  *
- * Three facts this module decides are also decided by OVR-02's post-generation
+ * Two facts this module decides are also decided by OVR-02's post-generation
  * fill (`supabase/functions/_shared/weight-fill.ts`): which session functions are
- * working sets, which rep target a load is inverted at, and the reps in reserve
- * an intensity implies. They are restated rather than imported because nothing
- * under `src/` may reach into the edge function's directory — that is the rule
- * that keeps prompts out of the browser bundle — and they are held to each other
- * by `src/state/load-suggestions.test.ts`, which runs both implementations over
- * the same workout and fails when they disagree. A duplicate with a test is a
- * duplicate that cannot drift; the alternative, on this side of the boundary, is
- * a duplicate nobody compares.
+ * working sets, and which rep target a load is inverted at. They are restated
+ * rather than imported because nothing under `src/` may reach into the edge
+ * function's directory — that is the rule that keeps prompts out of the browser
+ * bundle. The third, the reps in reserve a load is inverted at when the model
+ * stated none, is `LIFTING_TARGET_RIR`, which both import from
+ * `conditioning-intensity.ts`: V4 TASK-007 (REQ-007) took it off the intensity,
+ * so a Review suggestion, and the rep advance accepted with it, read the same
+ * at every intensity.
  *
  * Pure and React-free, like `review.ts` beside it. The reads are
  * `anchor-queries.ts`'s and the markup is `src/ui/load-suggestion.tsx`'s.
@@ -57,6 +57,7 @@
  * 2 and 3.
  */
 import { convertWeight, type WeightUnit } from './anchors'
+import { LIFTING_TARGET_RIR } from './conditioning-intensity'
 import { exerciseName } from './prescription'
 import { programGoalOf, programOfSession } from './program'
 import {
@@ -91,19 +92,6 @@ export const LOADED_SESSION_FUNCTIONS: readonly SessionFunction[] = [
   'balance',
   'core',
 ]
-
-/**
- * The target RPE each intensity band is composed at, and so the reps in reserve
- * a load is inverted at: `RIR = 10 − target RPE`. Index 0 is unused — intensity
- * is 1–10 and the database constrains it to that.
- */
-export const SUGGESTION_TARGET_RPE: readonly number[] = [0, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9]
-
-/** The reps in reserve an intensity implies, through the table above. */
-export function suggestionTargetRir(intensity: number): number {
-  const clamped = Math.min(Math.max(Math.round(intensity), 1), SUGGESTION_TARGET_RPE.length - 1)
-  return 10 - SUGGESTION_TARGET_RPE[clamped]
-}
 
 /**
  * The reps a load is inverted at, or `null` for a piece measured in time or
@@ -378,11 +366,12 @@ function suggestionFor(args: SuggestionArgs): LoadSuggestionView {
     equipment: exercise.equipment,
     targetReps,
     // A RIR the model stated is a prescription and not a weight, so it is
-    // honoured; otherwise the effective intensity's band decides.
+    // honoured; otherwise the ordinary lifting RIR. Never the intensity, which
+    // is conditioning demand only (V4 TASK-007).
     targetRir:
       exercise.load_type === 'rir' && exercise.load_value !== null
         ? exercise.load_value
-        : suggestionTargetRir(acceptance.effective_intensity),
+        : LIFTING_TARGET_RIR,
     // REQ-005: the composition's resolved program — Balanced, or Recovery's
     // hold — never a Goal snapshotted from a stored preference.
     goal: programGoalOf(programOfSession(acceptance)),

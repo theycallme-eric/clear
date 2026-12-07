@@ -160,14 +160,15 @@ describe('the system prompt against PROMPT_v4.md §2', () => {
     expect(read(SPEC)).toContain('**5.2.0 (REQ-010, U31):**')
   })
 
-  it('stamps V4 REQ-009 as 5.7.0 over V4 REQ-008 and REQ-005, with unchanged contract 4.2.0 and readable 4.1.0', () => {
-    expect(PROMPT_VERSION).toBe('5.7.0')
+  it('stamps V4 REQ-007 as 5.8.0 over V4 REQ-009, REQ-008 and REQ-005, with unchanged contract 4.2.0 and readable 4.1.0', () => {
+    expect(PROMPT_VERSION).toBe('5.8.0')
     expect(CONTRACT_VERSION).toBe('4.2.0')
     expect(read(SPEC)).toContain('**5.3.0 (REQ-018, E03):**')
     expect(read(SPEC)).toContain('**5.4.0 (reviewed V3):**')
     expect(read(SPEC)).toContain('**5.5.0 (V4 TASK-005, REQ-005):**')
     expect(read(SPEC)).toContain('**5.6.0 (V4 TASK-009, REQ-008):**')
     expect(read(SPEC)).toContain('**5.7.0 (V4 TASK-010, REQ-009):**')
+    expect(read(SPEC)).toContain('**5.8.0 (V4 TASK-007, REQ-007):**')
     // Additive: sessions and favorites stamped before the key still restore.
     // 4.3.0 is TASK-002's V4 reader (optional keys only): the prompt still
     // stamps 4.2.0, and every older stamp reads through the same schema.
@@ -237,8 +238,13 @@ describe('the active-recovery clamp', () => {
 
     const message = buildUserMessage(input)
 
+    // The clamp is applied to the request before assembly (and saved as the
+    // session's effective intensity). V4 TASK-007: Recovery composes no
+    // conditioning, so the directive says the slider applies to nothing.
+    expect(input.request.effectiveIntensity).toBe(ACTIVE_RECOVERY_INTENSITY_MAX)
     expect(message).toContain('requested_intensity: 9')
-    expect(message).toContain(`effective_intensity: ${ACTIVE_RECOVERY_INTENSITY_MAX}`)
+    expect(message).toContain('conditioning_directive: v1 none')
+    expect(message).not.toContain('effective_intensity:')
   })
 
   it('leaves an intensity already inside the range alone', () => {
@@ -257,6 +263,8 @@ describe('the active-recovery clamp', () => {
     expect(effectiveIntensity('balanced', 10)).toBe(10)
   })
 
+  // V4 TASK-007: the effective value travels in the versioned conditioning
+  // directive, where conditioning can be composed; this request offers none.
   it('carries every requested 1–10 unchanged into the message beside its effective value', () => {
     for (const goal of Object.keys(INTENSITY_BY_GOAL) as (keyof typeof INTENSITY_BY_GOAL)[]) {
       for (let requested = 1; requested <= 10; requested += 1) {
@@ -277,7 +285,13 @@ describe('the active-recovery clamp', () => {
         expect(request.requestedIntensity).toBe(requested)
         expect(request.effectiveIntensity).toBe(effective)
         expect(message).toContain(`requested_intensity: ${requested}\n`)
-        expect(message).toContain(`effective_intensity: ${effective}\n`)
+        expect(message).toContain('conditioning_directive: v1 none\n')
+        const withConditioning = buildUserMessage(promptInput({
+          request: { ...request, effectiveSections: [...request.effectiveSections, 'conditioning'] },
+        }))
+        if (!programFromGoal(goal).recovery) {
+          expect(withConditioning).toMatch(new RegExp(`conditioning_directive: v1 intensity ${effective} (lower|ordinary|higher) demand\n`))
+        }
       }
     }
   })
@@ -459,13 +473,15 @@ describe('the user message against PROMPT_v4.md §3', () => {
     ])
   })
 
-  it('states both intensities and the effective duration target', () => {
+  // Was "states both intensities…": V4 TASK-007 states the slider value and the
+  // versioned conditioning directive. This fixture offers no conditioning pool.
+  it('states the requested intensity, its conditioning directive and the effective duration target', () => {
     // The fixture request carries a strength Goal; it composes the program.
     expect(message).toContain('program: balanced\nrecovery: false\n')
     expect(message).not.toMatch(/^goal:/m)
     expect(message).toContain('focus: lower_body')
-    expect(message).toContain('requested_intensity: 8')
-    expect(message).toContain('effective_intensity: 8')
+    expect(message).toContain('requested_intensity: 8\nconditioning_directive: v1 none\n')
+    expect(message).not.toContain('effective_intensity:')
     expect(message).toContain('effective_duration_target_mins: 45')
   })
 

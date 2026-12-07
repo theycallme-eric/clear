@@ -1,9 +1,11 @@
 # V4 additive contracts (workout v4 TASK-002, REQ-002)
 
-Status: shipped readers and storage. **One producer so far:** since V4 TASK-009, `generate-workout`
-emits Warm-up/Cooldown as saved `preparation_guide` sections only to a caller whose Accept names the
-4.3.0 reader (`supabase/functions/_shared/preparation-guides.ts`); the client still names 4.2.0, so
-nothing emits in practice until a later task switches it. No other shape is emitted yet. Owner of shared
+Status: shipped readers and storage. **Two producers so far**, both in `generate-workout` and both
+only for a caller whose Accept names the 4.3.0 reader: since V4 TASK-009, Warm-up/Cooldown as saved
+`preparation_guide` sections (`supabase/functions/_shared/preparation-guides.ts`); since V4 TASK-007,
+the session's `request_meaning` (`supabase/functions/_shared/request-meaning.ts`), saved with the
+session on Start. Since TASK-007 the client names the 4.3.0 reader (`GENERATION_V4_ACCEPT`), so both
+are emitted once the functions are deployed. No other shape is emitted yet. Owner of shared
 surface S1 (`supabase/migrations/`, generated `src/data/database.types.ts`, `src/state/schemas.ts`).
 Migration: `supabase/migrations/20261203000031_v4_additive_contracts.sql`. Readers:
 `src/state/v4-contracts.ts`. Tests: `src/state/v4-contracts.test.ts` (offline),
@@ -106,6 +108,15 @@ stored, `recovery` as the legacy `active_recovery` goal and `requested_intensity
 meaning (`legacy_global`) — nothing is converted. The generation request is unchanged; the meaning is
 resolved and recorded by the producer (TASK-005/007).
 
+**Producer (TASK-007).** `generate-workout` adds the document to the acceptance for a 4.3.0 reader
+only: `program_source` from the profile's stored `goal_preset` and `program_defaults_version` (read
+for that reader only, as provenance; a failed read records `default`), `policy_version` =
+`COMPOSITION_POLICY_VERSION`. v1 — and its CHECK — has no other `intensity_meaning`, so "no applied
+conditioning effect" is read from the record as a whole: a V4 meaning whose saved composition holds
+no conditioning section (or whose `recovery` is true) had the requested Intensity applied to nothing
+(`intensityEffectOf` in `src/state/conditioning-intensity.ts`), and the workout then carries no
+Intensity label. A future explicit marker would be a v2 document and a CHECK change.
+
 ## 6. Version gating, stamps and rollback
 
 - `CONTRACT_VERSION` stays `4.2.0`. `V4_CONTRACT_VERSION = '4.3.0'` names a reader of the four keys.
@@ -124,6 +135,9 @@ resolved and recorded by the producer (TASK-005/007).
   in this task still sends `GENERATION_ERROR_ACCEPT`, because an older deployed function matches
   Accept exactly and would drop the error subtype for a new value. The task that first emits a V4
   shape switches `src/data/generation.ts` to `GENERATION_V4_ACCEPT` once the functions are deployed.
+  **Done in TASK-007**: the client names `GENERATION_V4_ACCEPT`, so a release must deploy the
+  functions before this client. From then on the saved guides flow too, so Workout's handling of a
+  block-less guide section (TASK-016) belongs in the same release.
 - **Rollback** to the then-current compatible client/prompt/readers/policy/schema set: the schema
   stays (additive). Old row schemas are non-strict and drop the new columns; a ranged row reads as
   `load_type 'none'` (no number, never a midpoint); a guide section reads as a section with no blocks;

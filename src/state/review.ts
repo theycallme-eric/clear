@@ -50,6 +50,7 @@
  * shape of module for HIST-01, one session later.
  */
 import type { Enums } from '../data/database.types'
+import { acceptanceIntensityEffect, intensityLabelOf } from './conditioning-intensity'
 import { formatFocus } from './history'
 import { ladderRoundReadings, type LadderRoundReading } from './ladder'
 import { prescriptionSiteKey } from './load-suggestions'
@@ -199,6 +200,8 @@ export interface ReviewBriefing {
    * Intensity, anchor, goal and duration, in that order and as one list — the
    * header renders four readings of the same kind, so it is given four of the
    * same shape rather than four named fields it would have to lay out itself.
+   * A V4 workout whose Intensity had no applied conditioning effect has no
+   * Intensity reading (V4 TASK-007), so the list then starts at the anchor.
    */
   readonly facts: readonly ReviewFact[]
   /**
@@ -428,10 +431,18 @@ export function reviewBriefing(
     reviewSection(section, index, weightUnit),
   )
 
+  // V4 TASK-007 (REQ-007): Intensity labels the workout only where it set the
+  // demand of conditioning this workout holds, or on a legacy session whose
+  // number keeps its old meaning. A V4 workout with no conditioning carries no
+  // Intensity reading: its slider value had no applied effect.
+  const intensity = intensityLabelOf(acceptanceIntensityEffect(acceptance))
+
   return {
     title: acceptance.workout.title,
     facts: [
-      { kind: 'intensity', label: INTENSITY_LABEL, value: briefingIntensity(acceptance.effective_intensity) },
+      ...(intensity === null
+        ? []
+        : [{ kind: 'intensity', label: INTENSITY_LABEL, value: briefingIntensity(intensity) } as const]),
       { kind: 'focus', label: ANCHOR_LABEL, value: formatFocus(acceptance.session_focus) },
       {
         kind: 'goal',

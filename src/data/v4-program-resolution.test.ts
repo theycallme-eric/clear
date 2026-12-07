@@ -564,7 +564,8 @@ describe('AC-V4-005-02 Experience is not sent and decides nothing', () => {
   })
 
   it('builds the Generate request with nothing about the athlete but the draft', () => {
-    const context: GenerationContext = { history: { status: 'recommended', focus: 'lower_body', intensity: 7, reason: 'x' } }
+    // V4 TASK-007: a recommendation carries no intensity.
+    const context: GenerationContext = { history: { status: 'recommended', focus: 'lower_body', reason: 'x' } }
     const request = requestFrom(initialDraft(LOCATION_ID), context, 'req_generate_same', false, TODAY)
     expect(request.ok && Object.keys(request.value).sort()).toEqual(Object.keys(generationRequestSchema.shape).sort())
     expect(Object.keys(context)).toEqual(['history'])
@@ -695,8 +696,9 @@ describe('AC-V4-005-04 superseded Goal and Experience instructions are gone at t
     expect(SYSTEM_PROMPT).toContain('recovery true: gentle mobility and recovery flow only.')
     // Nothing is appended after the prompt's own closing instruction.
     expect(SYSTEM_PROMPT.endsWith('and the JSON matches the schema. Return JSON only.')).toBe(true)
-    // V4 TASK-010 (REQ-009) is 5.7.0; the program checks here are unchanged.
-    expect(PROMPT_VERSION).toBe('5.7.0')
+    // V4 TASK-010 (REQ-009) was 5.7.0 and V4 TASK-007 (REQ-007) is 5.8.0; the
+    // program checks here are unchanged.
+    expect(PROMPT_VERSION).toBe('5.8.0')
     expect(CONTRACT_VERSION).toBe('4.2.0')
   })
 

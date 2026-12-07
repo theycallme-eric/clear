@@ -235,7 +235,8 @@ function SessionDetailBody({
     // A session nobody timed has no duration, and no term for one.
     ...(view.duration === null ? [] : [{ kind: 'duration', term: 'Duration', value: view.duration } as const]),
     { kind: 'focus', term: 'Focus', value: view.focus },
-    { kind: 'intensity', term: 'Intensity', value: String(view.intensity) },
+    // V4 TASK-007: no Intensity reading where it had no applied effect.
+    ...(view.intensity === null ? [] : [{ kind: 'intensity', term: 'Intensity', value: String(view.intensity) } as const]),
     { kind: 'date', term: 'Date', value: view.day },
     { kind: 'status', term: 'Status', value: view.stateLabel },
   ]

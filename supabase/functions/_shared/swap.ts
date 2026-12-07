@@ -58,6 +58,7 @@ import {
 import type { Logger } from '../../../src/state/logger.ts'
 import { readPreparedContext } from '../../../src/state/composition-policy.ts'
 import { keptModality, swapModalityViolations } from '../../../src/state/conditioning-modality.ts'
+import { CONDITIONING_DIRECTIVE_KEY } from '../../../src/state/conditioning-intensity.ts'
 import {
   programGoalOf,
   programOfSession,
@@ -345,11 +346,13 @@ export function swapDirective(scope: SwapScope): string {
     `- keep the block's timing: ${blockContract(block)}`,
     '- be chosen from the candidates above, with equipment from that candidate',
     // V4 TASK-009: the slot keeps its job under the shared BALANCED COMPOSITION
-    // policy, and nothing outside it is recomposed. Intensity is conditioning
-    // demand only, so only a conditioning slot is told it (REQ-008).
+    // policy, and nothing outside it is recomposed. V4 TASK-007: Intensity is
+    // conditioning demand only, stated once in the REQUEST block's versioned
+    // conditioning directive — the same line full generation is given — so only
+    // a conditioning slot is pointed at it, and no second number is restated.
     `- keep its ${section.section_type} role under BALANCED COMPOSITION; nothing outside the slot changes`,
     ...(section.section_type === 'conditioning'
-      ? [`- suit conditioning intensity ${scope.session.effective_intensity}/10`, modalityDirective(scope)]
+      ? [`- meet the REQUEST ${CONDITIONING_DIRECTIVE_KEY}`, modalityDirective(scope)]
       : []),
     '',
     'RETURN SHAPE',

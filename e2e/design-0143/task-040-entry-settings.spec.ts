@@ -564,7 +564,8 @@ backendTest('Generate: real session with named recent/stale history fixture and 
   await evidence.route('Generate', '/generate', 'history-recommended-focus', 'Generate', async () => {
     await visibleText(page, 'Focus: Lower body')
     await visibleText(page, /^No \w+ in 16 days\.$/)
-    await expect(page.getByRole('slider')).toHaveValue('7')
+    // V4 TASK-007: no average of past prescribed intensity; the Balanced program's start (5).
+    await expect(page.getByRole('slider')).toHaveValue('5')
   })
   await page.getByRole('button', { name: /^Focus:/ }).click()
   await page.getByRole('group', { name: 'Focus for this workout', exact: true })

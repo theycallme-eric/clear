@@ -158,6 +158,19 @@ accessory or cooldown pool still refuses it (`src/state/composition-policy.ts`).
 the `generate-section` swap compose under the same system prompt and its one `BALANCED COMPOSITION`
 policy. The output contract is unchanged (`4.2.0`).
 
+**V4 (TASK-007, REQ-007, prompt `5.8.0`):** Intensity is conditioning work/time demand only. The
+request states the slider value (`requested_intensity`) and one versioned compact
+`conditioning_directive` (`src/state/conditioning-intensity.ts`) in place of `effective_intensity`:
+`v1 intensity <effective> <lower|ordinary|higher> demand`, or `v1 none` under an explicit Recovery
+session or with no conditioning pool. Full generation and both `generate-section` swap modes
+serialize it with the same function, so a conditioning slot meets the same line and no number is
+restated. No lifting number reads intensity: weight filling and Review's load suggestion invert at
+`LIFTING_TARGET_RIR` (3, the lighter end of LOAD GUIDANCE's RIR 2–3) unless the model stated an RIR,
+and deload/re-entry caps apply independently. A `4.3.0` reader also receives the session's
+`request_meaning` (`_shared/request-meaning.ts`), saved with it on Start; a V4 session whose saved
+composition holds no conditioning had no applied conditioning effect and is not labelled with an
+Intensity. The output contract is unchanged (`4.2.0`).
+
 ---
 
 ## 5. What Claude returns

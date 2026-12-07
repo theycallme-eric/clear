@@ -48,6 +48,10 @@ import {
   type CompositionContext,
 } from '../../../src/state/composition-policy.ts'
 import {
+  conditioningDirectiveFor,
+  serializeConditioningDirective,
+} from '../../../src/state/conditioning-intensity.ts'
+import {
   ANCHOR_RELATIONSHIPS,
   CONTRACT_VERSION,
   LADDER_TIMING_MODES,
@@ -110,8 +114,17 @@ import {
  * `validate.ts` refuses the rest (`src/state/conditioning-modality.ts`). Minor:
  * the output contract is byte-identical — `distance` stays readable for legacy
  * sessions — so `CONTRACT_VERSION` stays 4.2.0.
+ * 5.8.0 is V4 TASK-007 (REQ-007): Intensity is conditioning demand only. The
+ * request's `effective_intensity` line is replaced by the one versioned
+ * `conditioning_directive` line (`src/state/conditioning-intensity.ts`) — the
+ * effective value with its lower/ordinary/higher demand, or `none` under an
+ * explicit Recovery session or with no conditioning pool — which full and both
+ * swap modes serialize identically. The slider value stays as
+ * `requested_intensity`. The system prompt is byte-identical; minor because the
+ * request block changed and no output field moved, so `CONTRACT_VERSION` stays
+ * 4.2.0.
  */
-export const PROMPT_VERSION = '5.7.0'
+export const PROMPT_VERSION = '5.8.0'
 
 export { CONTRACT_VERSION }
 
@@ -536,6 +549,13 @@ function serializeSection(section: SectionCandidates): string {
 
 const NONE = 'none'
 
+/**
+ * The request block. V4 TASK-007: the slider value is stated as it was set
+ * (`requested_intensity`), and what it means for this composition is the one
+ * versioned conditioning directive — the same function, and so the same line,
+ * for full generation and for both `generate-section` swap modes, which build
+ * their user message here too.
+ */
 function serializeRequest(request: EffectiveRequest): string {
   return [
     'REQUEST',
@@ -544,7 +564,7 @@ function serializeRequest(request: EffectiveRequest): string {
     `recovery: ${request.recovery}`,
     `focus: ${request.focus ?? NONE}`,
     `requested_intensity: ${request.requestedIntensity}`,
-    `effective_intensity: ${request.effectiveIntensity}`,
+    serializeConditioningDirective(conditioningDirectiveFor(request)),
     `effective_duration_target_mins: ${request.durationTargetMins}`,
     `enabled_sections: ${list(request.effectiveSections)}`,
   ].join('\n')

@@ -143,8 +143,9 @@ optional conditioning load range, accepted-recommendation provenance and the req
 plus the setup commit, the prepared training-context row and payloads, and the client capability
 (`GENERATION_V4_ACCEPT`, `generationAccept`, `shapesUnreadableBy`). `v4-contracts.ts` is how
 anything reads them: absent is the legacy shape, a known version is read, anything else is
-`unreadable` and never guessed. The one producer so far is the Warm-up/Cooldown guide, emitted by
-generation only to a 4.3.0 reader (TASK-009). Contract: `docs/specs/V4_ADDITIVE_CONTRACTS.md`.
+`unreadable` and never guessed. Two producers so far, both emitted by generation only to a 4.3.0
+reader: the Warm-up/Cooldown guide (TASK-009) and the request meaning (TASK-007); the client names
+that reader since TASK-007. Contract: `docs/specs/V4_ADDITIVE_CONTRACTS.md`.
 
 ## The V4 program (workout v4 TASK-005)
 
@@ -155,8 +156,7 @@ candidate pools are `PROGRAM_SECTIONS` (V4's setup defaults) or Recovery's three
 never read or sent. `programGoalOf` is the program in the legacy `goal_preset` vocabulary that the
 request, the session snapshot, the intensity range and the advisory load rules still read;
 `programOfSession` resolves a stored or reviewed session; `requestMeaningFor` maps the program onto
-the TASK-002 `request_meaning` document (not yet emitted; see
-`docs/journal/workout-v4-20261203/TASK-005.md`).
+the TASK-002 `request_meaning` document, which generation emits to a 4.3.0 reader since TASK-007.
 
 ## The Balanced composition policy (workout v4 TASK-009)
 
@@ -185,6 +185,19 @@ modality, and Review's swap offers only movements that can take the slot's presc
 (`takesPrescription`: no carry for a rep slot, nothing for a legacy distance slot). Nothing is
 rewritten or converted, and `distance` stays readable: its enum, readers, loggers and snapshots are
 unchanged.
+
+## Intensity is conditioning demand only (workout v4 TASK-007)
+
+`conditioning-intensity.ts` (pure, Deno-importable) is what the 1–10 slider means. Full, section and
+swap composition state one versioned compact directive (`conditioningDirectiveFor`,
+`serializeConditioningDirective`): the effective value and its lower/ordinary/higher demand, or
+`none` under an explicit Recovery session or with no conditioning pool. No lifting number reads
+intensity — `LIFTING_TARGET_RIR` is the RIR server weight filling and Review's load suggestion
+invert at when the model states none — and Home's suggestion no longer averages past prescribed
+intensity into Generate. `intensityEffectOf` reads a saved or reviewed session: a V4 meaning with
+conditioning in its composition set that demand; one without had no applied conditioning effect
+and carries no Intensity label (`intensityLabelOf`); a legacy session keeps its number. The slider
+value is a request, never measured exertion or Effort.
 
 ## Confirmed observation evidence (workout v4 TASK-008)
 

@@ -707,7 +707,10 @@ describe('AC-V4-008-07 one shared composition policy for full, section and swap,
     expect(messages).toHaveLength(2)
     expect(messages[0].system).toBe(SYSTEM_PROMPT)
     expect(messages[0].user).toContain(PREPARED_CONTEXT_BLOCK)
-    expect(messages[0].user).toContain('- suit conditioning intensity 8/10')
+    // V4 TASK-007: the conditioning slot meets the REQUEST block's versioned
+    // directive, which full generation states with the same line.
+    expect(messages[0].user).toContain('conditioning_directive: v1 intensity 8 higher demand')
+    expect(messages[0].user).toContain('- meet the REQUEST conditioning_directive')
     expect(messages[1].user).toContain('RETRY CORRECTION')
   })
 
@@ -737,9 +740,12 @@ describe('AC-V4-008-07 one shared composition policy for full, section and swap,
     expect(SYSTEM_PROMPT).toContain('Lifting load ignores intensity, even without conditioning:')
     expect(SYSTEM_PROMPT).toContain('4. Focus relevance and conditioning intensity')
     expect(SYSTEM_PROMPT).toContain('Conditioning reps by intensity:')
-    // The swap directive tells only a conditioning slot about intensity.
-    expect(swapDirective(scopeFor('primary_lift'))).not.toMatch(/intensity/)
-    expect(swapDirective(scopeFor('conditioning'))).toContain('- suit conditioning intensity 8/10')
+    // The swap directive tells only a conditioning slot about intensity — V4
+    // TASK-007: by pointing at the REQUEST's versioned conditioning directive,
+    // never by restating a number.
+    expect(swapDirective(scopeFor('primary_lift'))).not.toMatch(/intensity|conditioning_directive/)
+    expect(swapDirective(scopeFor('conditioning'))).toContain('- meet the REQUEST conditioning_directive')
+    expect(swapDirective(scopeFor('conditioning'))).not.toMatch(/intensity \d/)
   })
 
   it('observes the same set ceiling at every intensity, because lifting no longer scales with it', () => {
@@ -755,8 +761,9 @@ describe('AC-V4-008-07 one shared composition policy for full, section and swap,
   })
 
   it('leaves the request and output contracts as they were: contract 4.2.0, the same output contract, the same request keys', () => {
-    // V4 TASK-010 (REQ-009) moved the prompt to 5.7.0; the contracts below did not move.
-    expect(PROMPT_VERSION).toBe('5.7.0')
+    // V4 TASK-010 (REQ-009) moved the prompt to 5.7.0 and V4 TASK-007 (REQ-007)
+    // to 5.8.0; the contracts below did not move.
+    expect(PROMPT_VERSION).toBe('5.8.0')
     expect(CONTRACT_VERSION).toBe('4.2.0')
     // The 5.5.0 output contract, byte for byte (sha256 recorded before this change).
     expect(createHash('sha256').update(OUTPUT_CONTRACT).digest('hex')).toBe(

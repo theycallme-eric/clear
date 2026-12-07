@@ -36,7 +36,7 @@ import {
 } from '../state/errors'
 import {
   generationErrorResponseSchema,
-  GENERATION_ERROR_ACCEPT,
+  GENERATION_V4_ACCEPT,
   generationRequestSchema,
   generationSuccessSchema,
   parseBoundary,
@@ -387,7 +387,12 @@ export function createGenerationClient(config: GenerationClientConfig): Generati
           apikey: config.supabase.anonKey,
           authorization: `Bearer ${session.value.accessToken}`,
           'content-type': 'application/json',
-          accept: GENERATION_ERROR_ACCEPT,
+          // V4 TASK-007: this client reads the 4.3.0 shapes (TASK-002's
+          // readers), so it names that reader; the function then records what
+          // the request meant and sends Warm-up/Cooldown as saved guides. The same errors-2 capability as before. Release
+          // order: the functions are deployed before this client, because an
+          // older function matches Accept exactly.
+          accept: GENERATION_V4_ACCEPT,
           [REQUEST_ID_HEADER]: requestId,
         },
         body: JSON.stringify(body),

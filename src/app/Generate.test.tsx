@@ -566,15 +566,19 @@ function expectFourUnselected() {
   for (const chip of chips) expect(chip).toHaveAttribute('aria-pressed', 'false')
 }
 
-describe('REQ-004 — the recommended Focus and its intensity', () => {
-  it('opens on the recommended Focus and the history intensity, ready to generate', async () => {
+// V4 TASK-007 (REQ-007): the recommendation is a Focus only. Was "… and its
+// intensity": the slider no longer opens at recent sessions' averaged
+// prescribed intensity, which is no generation input; it opens at the
+// program's start.
+describe('REQ-004 — the recommended Focus, and the program’s starting intensity', () => {
+  it('opens on the recommended Focus and the program’s start intensity, ready to generate', async () => {
     const { user, generation } = renderGenerate({ history: lowerBodyDue(7) })
 
     expect(focusLine()).toHaveTextContent(/^Focus\s*Lower body$/)
     // B05-02.4: the recommendation's explanation is not shown; the Focus is.
     expect(screen.queryByText(LOWER_BODY_REASON)).not.toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Anchor' })).not.toBeInTheDocument()
-    expect(slider()).toHaveValue('7')
+    expect(slider()).toHaveValue(String(PROGRAM_START))
     expect(cta()).toBeEnabled()
 
     // Nothing is asked of the generation client until the athlete presses.
@@ -586,19 +590,20 @@ describe('REQ-004 — the recommended Focus and its intensity', () => {
     expect(generation.calls[0]).toMatchObject({
       goal: 'balanced',
       focus: 'lower_body',
-      requested_intensity: 7,
+      requested_intensity: PROGRAM_START,
     })
   })
 
-  // Was "…; hypertrophy composes it at %i": a stored hypertrophy Goal no
-  // longer narrows the intensity (V4 REQ-005); Balanced composes at 1–10.
-  it.each([10, 2])('requests a history averaging %i unchanged for a stored hypertrophy profile, with no note', async (average) => {
+  // Was "requests a history averaging %i unchanged for a stored hypertrophy
+  // profile, with no note" (the slider opened at, and sent, the average). V4
+  // TASK-007: no average of past prescribed intensity is a generation input.
+  it.each([10, 2])('takes no intensity from a history averaging %i: a stored hypertrophy profile opens on the program’s start, with no note', async (average) => {
     const { user, generation } = renderGenerate({
       goal: 'hypertrophy',
       history: lowerBodyDue(average),
     })
 
-    expect(slider()).toHaveValue(String(average))
+    expect(slider()).toHaveValue(String(PROGRAM_START))
     expect(screen.queryByText(/works at/)).not.toBeInTheDocument()
 
     await user.click(cta())
@@ -606,7 +611,7 @@ describe('REQ-004 — the recommended Focus and its intensity', () => {
     expect(generation.calls[0]).toMatchObject({
       goal: 'balanced',
       focus: 'lower_body',
-      requested_intensity: average,
+      requested_intensity: PROGRAM_START,
     })
   })
 
@@ -627,7 +632,8 @@ describe('REQ-004 — the recommended Focus and its intensity', () => {
     )
 
     expect(focusLine()).toHaveTextContent(/^Focus\s*Lower body$/)
-    expect(slider()).toHaveValue('7')
+    // Nor its intensity: the program's start (V4 TASK-007).
+    expect(slider()).toHaveValue(String(PROGRAM_START))
     expect(screen.queryByText(/prefilled/i)).not.toBeInTheDocument()
   })
 })
@@ -764,7 +770,8 @@ describe('REQ-006 — a history read that fails or is still in flight', () => {
     expect(calls.count).toBe(reads + 1)
     expect(focusControl().textContent).toBe('Lower body')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(slider()).toHaveValue('7')
+    // V4 TASK-007: the program's start, not the history average.
+    expect(slider()).toHaveValue(String(PROGRAM_START))
     expect(cta()).toBeEnabled()
   })
 
@@ -1595,7 +1602,8 @@ describe('REQ-008 — a Recovery session for this workout only', () => {
     expect(screen.getByText(PROGRAM)).toBeInTheDocument()
     expect(slider()).toHaveAttribute('min', '1')
     expect(slider()).toHaveAttribute('max', '10')
-    expect(slider()).toHaveValue('7')
+    // V4 TASK-007: Recovery's own start, not the history average.
+    expect(slider()).toHaveValue(String(INTENSITY_BY_GOAL.active_recovery.start))
     expect(screen.queryByText(/works at|composed as/)).not.toBeInTheDocument()
     expect(url()).toBe('/generate?recovery=1')
 
@@ -1604,7 +1612,7 @@ describe('REQ-008 — a Recovery session for this workout only', () => {
     expect(generation.calls[0]).toMatchObject({
       goal: 'active_recovery',
       focus: 'lower_body',
-      requested_intensity: 7,
+      requested_intensity: INTENSITY_BY_GOAL.active_recovery.start,
     })
   })
 
@@ -1703,7 +1711,8 @@ describe('REQ-008 — a Recovery session for this workout only', () => {
     expect(url()).toBe('/generate')
 
     await user.click(cta())
-    expect(generation.calls[0]).toMatchObject({ goal: 'balanced', requested_intensity: 7 })
+    // V4 TASK-007: the program's start, not the history average.
+    expect(generation.calls[0]).toMatchObject({ goal: 'balanced', requested_intensity: PROGRAM_START })
   })
 
   it('opens a fresh visit on the Balanced program, and never wrote the profile', async () => {
@@ -1771,7 +1780,8 @@ describe('REQ-009 — the same Goal and Focus however the draft is reached', () 
     expect(handedOff.generation.calls[0]).toMatchObject({
       goal: 'balanced',
       focus: 'lower_body',
-      requested_intensity: 7,
+      // V4 TASK-007: neither the handoff's intensity nor history's average.
+      requested_intensity: PROGRAM_START,
     })
   })
 
@@ -1817,7 +1827,8 @@ describe('REQ-009 — the same Goal and Focus however the draft is reached', () 
       expect.objectContaining({
         goal: 'balanced',
         focus: 'lower_body',
-        requested_intensity: 7,
+        // V4 TASK-007: the program's start, never a history average.
+        requested_intensity: PROGRAM_START,
         requested_duration_mins: 35,
         location_id: GYM.id,
       }),
@@ -2167,7 +2178,8 @@ describe('U29 — a recovery workout says briefly that it is lighter, and stays 
     expect(generation.calls[0]).toMatchObject({
       goal: 'active_recovery',
       focus: 'lower_body',
-      requested_intensity: 7,
+      // V4 TASK-007: Recovery's own start, not the history average.
+      requested_intensity: INTENSITY_BY_GOAL.active_recovery.start,
     })
   })
 
@@ -2421,7 +2433,8 @@ describe('TASK-024 — Generate hierarchy, focus interaction and exact copy', ()
     expect(focusControl().textContent).toBe('Full body')
     expect(slider()).toHaveAttribute('max', '10')
     await returning.user.click(cta())
-    expect(returning.generation.calls[0]).toMatchObject({ goal: 'balanced', focus: 'full_body', requested_intensity: 7 })
+    // V4 TASK-007: the program's start, not the history average.
+    expect(returning.generation.calls[0]).toMatchObject({ goal: 'balanced', focus: 'full_body', requested_intensity: PROGRAM_START })
     expect(returning.userData.preferenceWrites).toEqual([])
   })
 
@@ -2510,7 +2523,8 @@ describe('TASK-119 — a committed Recovery stays in view (owner decision 4, 202
 
     await user.click(cta())
     expect(generation.calls).toHaveLength(1)
-    expect(generation.calls[0]).toMatchObject({ goal: 'active_recovery', focus: 'lower_body', requested_intensity: 7 })
+    // V4 TASK-007: Recovery's own start, not the history average.
+    expect(generation.calls[0]).toMatchObject({ goal: 'active_recovery', focus: 'lower_body', requested_intensity: INTENSITY_BY_GOAL.active_recovery.start })
   })
 
   it('TASK-AC-8C58C464BAD0 a Recovery restored from its address stays in view, and turning it off in the dialog leaves the plain summary', async () => {

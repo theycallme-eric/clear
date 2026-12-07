@@ -89,7 +89,9 @@ describe('the generation call', () => {
     // The trace begins in the browser: the id on the wire is the id an error
     // screen shows, and the id the function logs.
     expect(headers['x-request-id']).toBe(REQUEST_ID)
-    expect(headers.accept).toBe('application/json; generation-errors=2')
+    // V4 TASK-007: the client names the 4.3.0 reader (with the same errors-2
+    // capability), so the function may record what the request meant.
+    expect(headers.accept).toBe('application/json; generation-errors=2; workout-contract=4.3.0')
 
     expect(JSON.parse(String(init.body))).toEqual({
       ...INPUT,
