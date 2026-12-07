@@ -670,7 +670,13 @@ describe('AC-V4-005-03 equipment, limitations and eligibility stay enforced inde
 
   it('adds no migration or second predicate: eligibility is still the candidate SQL', () => {
     const migrations = readdirSync(resolve(repoRoot, 'supabase/migrations')).filter((file) => file.endsWith('.sql')).sort()
-    expect(migrations.at(-1)).toBe('20261203000031_v4_additive_contracts.sql')
+    // TASK-005 added none. The only later one is V4 TASK-012's prepared-context
+    // saving calls, which define no eligibility predicate.
+    const after = migrations.slice(migrations.indexOf('20261203000031_v4_additive_contracts.sql') + 1)
+    expect(after).toEqual(['20261207000032_prepared_context_refresh.sql'])
+    for (const file of after) {
+      expect(read(`supabase/migrations/${file}`)).not.toMatch(/generation_(candidates|equipment|candidate_sets|sections)|equipment_tier|user_constraints/)
+    }
     const candidates = read('src/data/candidates.ts')
     expect(candidates).toContain("export const SECTION_CANDIDATES_RPC = 'generation_candidates'")
     expect(candidates).toContain("export const GENERATION_EQUIPMENT_RPC = 'generation_equipment'")

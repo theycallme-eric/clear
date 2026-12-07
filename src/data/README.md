@@ -92,3 +92,15 @@ Catalog access, Supabase clients, repositories, and persistence adapters belong 
   Proof: `v4-observation-reader.integration.test.ts` (offline binding to TASK-030's matrix and a
   rehearsal over the logging double; the disposable-backend cases run when `scripts/e2e/env.mjs`
   finds the backend).
+- `v4-prepared-context.ts` (workout v4 TASK-012, REQ-011) — computes the prepared training context
+  in the app's save path, before the one database call that saves: `forCompletion(sessionId)` (the
+  session as its completion leaves it, plus TASK-008's reader window, through TASK-011's engine) and
+  `forObservation(sessionId, mutation)` (a queued set reaching a completed session — a supported
+  late actual). The result travels inside `complete_session_with_context` /
+  `mutate_set_observation_with_context` (migration 32), which store it in the save's transaction.
+  Reads only (the reader window, the same page for attendance, the saving session's reconstruction,
+  the stored record states, the catalog's primary patterns); never fails the save — a failed or
+  slow computation is a `failed` document the database records. `records(userId)` reads the stored
+  records. `sessions.ts` sends the completion with it and falls back to `complete_session` on a
+  database without migration 32; `workout.ts` wires both saving paths when the app passes the
+  client (`src/app/auth-client.ts`). Proof: `v4-prepared-context.integration.test.ts`.

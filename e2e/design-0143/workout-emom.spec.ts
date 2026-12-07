@@ -185,12 +185,12 @@ async function publicPreviewWorld(page: Page) {
       if (name === 'workout_sessions') return reply([snapshot().session])
       if (name === 'exercise_definitions') return reply(catalog.map((e) => definitionFixture({ id: e.id })))
       if (name === 'workout_exercises') return reply(snapshot().sections.flatMap((s) => s.blocks.flatMap((b) => b.exercises.map((e) => e.exercise))))
-      if (['load_anchors', 'location_equipment', 'saved_workout_attempts', 'saved_workouts', 'rest_days'].includes(name)) return reply([])
+      if (['load_anchors', 'location_equipment', 'saved_workout_attempts', 'saved_workouts', 'rest_days', 'training_contexts', 'exercise_pattern_weights'].includes(name)) return reply([])
     }
     if (request.method() === 'POST' && url.pathname.includes('/rpc/')) {
       if (name === 'resume_session' || name === 'session_snapshot') return reply(snapshot())
       if (name === 'session_as_performed') return reply(reconstruction())
-      if (name === 'complete_session') {
+      if (name === 'complete_session' || name === 'complete_session_with_context') {
         completedAt = new Date().toISOString()
         return reply({ outcome: 'completed', state: 'completed', session: snapshot().session })
       }
