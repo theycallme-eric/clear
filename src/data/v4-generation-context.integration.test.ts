@@ -40,6 +40,7 @@ import { createSwapDatabase } from '../../supabase/functions/_shared/swap.ts'
 import type { CompactTrainingContext, TrainingContextRow } from '../state/schemas'
 import { PREPARED_CONTEXT_BOUND, compactTrainingContextFor, type PreparedContextScope } from '../state/v4-generation-context'
 import { promptInput, sectionFixture } from '../test/generation-prompt-fixtures'
+import { retryingAdminFetch } from '../test/retrying-admin-fetch'
 import {
   BRIDGE_KEY,
   DEADLIFT_KEY,
@@ -88,11 +89,17 @@ describe.skipIf(!env.hasBackend)('the bounded prepared-context lookup on the dis
   let users: Record<'a' | 'b', string>
   let tokens: Record<'a' | 'b', string>
 
-  /** The shipped lookup as `generate-workout` mounts it, with every request it sends recorded. */
+  /**
+   * The shipped lookup as `generate-workout` mounts it, with every request it
+   * sends recorded. Beneath the record, the transport retries a read through a
+   * cancelled statement, a gateway error or a dropped connection, as
+   * `read-retry.ts` does: one recorded request is one request the lookup sent.
+   */
   function lookupAs(accessToken: string) {
     const sent: { url: URL; status: number; rows: unknown[]; bytes: number }[] = []
+    const transport = retryingAdminFetch()
     const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
-      const response = await globalThis.fetch(input, init)
+      const response = await transport(input, init)
       const text = await response.clone().text()
       let rows: unknown[] = []
       try {
@@ -112,7 +119,9 @@ describe.skipIf(!env.hasBackend)('the bounded prepared-context lookup on the dis
   beforeAll(async () => {
     const { url, anonKey, serviceRoleKey } = env
     if (url === null || anonKey === null || serviceRoleKey === null) throw new Error(env.missingReason)
-    client = createAdminClient({ url, anonKey, serviceRoleKey })
+    // Raw reads (`selectAsService`) retry a cancelled statement, a gateway error
+    // or a dropped connection as the product's reads do; the seed's inserts go out once.
+    client = createAdminClient({ url, anonKey, serviceRoleKey, fetch: retryingAdminFetch() })
 
     for (const slot of ['a', 'b'] as const) expect(isHarnessEmail(email(slot))).toBe(true)
     const a = await client.ensureConfirmedUser(email('a'))

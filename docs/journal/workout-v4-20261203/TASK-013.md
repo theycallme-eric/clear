@@ -282,6 +282,53 @@ says the lookup makes Generate quicker.
 - TASK-014 should read records through `preparedMovementGuidance` / `compactTrainingContextFor`
   (one reading). Generation's acceptance does not carry the decision; that is TASK-014's.
 
+## Repair round 1 (2026-12-07, test-only)
+
+Verify `logs/TASK-013-a1-r0-8a3191d3-…-verify.log`: both task checks and this task's 5 backend cases
+passed on the hosted backend. `npm test` failed one case in TASK-008's
+`src/data/v4-observation-reader.integration.test.ts` ("isolates each user under RLS…", line 839). There, a raw
+`admin.rpcAs('session_as_performed', …)` call got 500 instead of 200.
+
+**Cause.** On the hosted backend, `session_as_performed` sometimes passes the `authenticated` role's
+8 s statement timeout (57014, answered 500). The product's reads retry this (`src/data/read-retry.ts`,
+TASK-012); the tests' own raw admin-client calls did not.
+
+**Fix (test code only; no product code, no assertion changed).**
+
+- New `src/test/retrying-admin-fetch.ts`: `retryingAdminFetch(readOnlyRpcs)`.
+  - `GET`/`HEAD` and `session_as_performed` go through `read-retry.ts`'s own `retryingReads`.
+  - Other read-only (`stable`) RPCs the caller names are retried the same way: up to 3 tries,
+    500/502/503/504 or a dropped connection, 500 ms then 1 s pauses.
+  - Writes, unnamed RPCs and any 4xx go out once.
+  - It retries any of those statuses, as `read-retry.ts` does, not only bodies carrying 57014.
+- `src/test/retrying-admin-fetch.test.ts`: 4 offline cases.
+  - Covered: retried reads, the three-try limit, a named RPC, writes and 4xx never retried, and the
+    real admin client using the transport.
+  - Mutation checks: no named RPCs (2 failed), every RPC retried (1 failed), retrying on any non-4xx
+    (1 failed).
+- Wired as the admin client's `fetch` in three files:
+  - `v4-observation-reader.integration.test.ts`: `selectAs`, both `rpcAs('session_as_performed')`
+    calls and `rpcAs('anchor_evidence')`. Writes go once.
+  - `v4-rls.integration.test.ts`: `selectAs`, `selectAsService` and `rpcAs('session_snapshot')`.
+    `persist_session`, inserts, updates and deletes go once.
+  - `v4-generation-context.integration.test.ts`: the admin client's `selectAsService`. The lookup's
+    recording transport also retries beneath the record, so one recorded request is still one lookup
+    request; the seed inserts go once.
+- Not changed: TASK-012's `v4-prepared-context.integration.test.ts` also has a raw
+  `rpcAs('session_as_performed')` (the equivalence case). It was outside this round's named files.
+
+**Verification (exact; no backend credentials here, so backend cases skip and are not proof).**
+
+- `npx vitest run src/data/v4-observation-reader.integration.test.ts --passWithNoTests=false`:
+  5 passed, 8 skipped.
+- `npx vitest run src/data/v4-generation-context.test.ts --passWithNoTests=false`: 23 passed.
+- `npx vitest run src/data/v4-generation-context-size.test.ts --passWithNoTests=false`: 6 passed.
+- `npx vitest run src/data/v4-rls.integration.test.ts src/data/v4-generation-context.integration.test.ts`:
+  1 passed, 15 skipped.
+- `npm test`: exit 0, 300 files (299 passed, 1 skipped), 6903 passed, 37 skipped.
+- `npx tsc --noEmit`: exit 0.
+- `npm run lint`: exit 0, 0 errors, 175 warnings (none in a changed file).
+
 ## Next action
 
 Controller: run the brief's commands with the backend credentials. The 5 backend cases in
