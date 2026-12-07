@@ -955,8 +955,11 @@ describe('AC-V4-002-02 readers, validators, reconstruction and History/favorite 
   // shape today". V4 TASK-009 added the first producer: generate-workout emits
   // Warm-up/Cooldown as saved guides, only to a 4.3.0 reader. V4 TASK-007 added
   // the second: what the request meant (`request_meaning`), only to the same
-  // reader, and the client now names that reader. Nothing else emits a V4 shape.
-  it('ships before any producer but the gated guide and request meaning: nothing else composes, persists or stamps a V4 shape today', () => {
+  // reader, and the client now names that reader. V4 TASK-014 added the third:
+  // the accepted target's provenance (`load_recommendation`), composed by the
+  // client at acceptance in one module (`v4-accepted-target.ts`) and saved by
+  // the existing `persist_session`. Nothing else emits a V4 shape.
+  it('ships before any producer but the gated guide, the request meaning and the accepted target: nothing else composes, persists or stamps a V4 shape today', () => {
     const guides = read('supabase/functions/_shared/preparation-guides.ts')
     expect(guides).toContain('readsV4Shapes(readerContract) ? withPreparationGuides(acceptance) : ok(acceptance)')
     expect(guides).not.toMatch(/load_range|load_recommendation|request_meaning|GENERATION_V4_ACCEPT/)
@@ -983,6 +986,10 @@ describe('AC-V4-002-02 readers, validators, reconstruction and History/favorite 
     ]) {
       expect(read(file), file).not.toMatch(/preparation_guide|load_range|load_recommendation|request_meaning|V4_CONTRACT_VERSION|GENERATION_V4_ACCEPT/)
     }
+    // The accepted target's provenance: composed in one place, and only that key.
+    const accepted = read('src/state/v4-accepted-target.ts')
+    expect(accepted).toContain('load_recommendation: recommendation')
+    expect(accepted).not.toMatch(/preparation_guide|load_range:|request_meaning|V4_CONTRACT_VERSION|GENERATION_V4_ACCEPT/)
     // The client names the 4.3.0 reader now that a producer's shape is true
     // (release order: the functions are deployed before this client).
     const client = read('src/data/generation.ts')

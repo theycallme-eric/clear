@@ -80,9 +80,15 @@ export const LOAD_GUIDANCE_SOURCES: readonly LoadGuidanceSource[] = [
   },
   {
     field: 'target.suggestion',
-    columns: ['load_anchors.anchor_value', 'load_anchors.unit'],
-    owner: { module: 'src/state/load-suggestions.ts', name: 'reviewLoadSuggestions' },
-    meaning: 'Review’s one suggested weight with its confidence (OVR-01c); a single number, never a range.',
+    columns: ['training_contexts.context_key', 'training_contexts.payload'],
+    owner: { module: 'src/state/v4-accepted-target.ts', name: 'preparedTargets' },
+    meaning: 'Review’s suggested starting load (V4 TASK-014): the stored prepared decision, or its held reference, read through the shared fallback; one number with its unit and per-hand meaning, never a range.',
+  },
+  {
+    field: 'target.accepted',
+    columns: ['workout_exercises.load_type', 'workout_exercises.load_value', 'workout_exercises.load_recommendation'],
+    owner: { module: 'src/state/v4-accepted-target.ts', name: 'acceptedTargetText' },
+    meaning: 'The target accepted with its provenance (V4 TASK-014), read from the saved row on Review, Workout and History; never a performed weight.',
   },
   {
     field: 'performed.set',

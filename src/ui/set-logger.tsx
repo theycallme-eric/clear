@@ -69,6 +69,8 @@ import { movementCountdownSeconds } from '../state/movement-countdown'
 import { useWorkoutExperiencePresentation } from './workout-experience-presentation'
 import { prescribedRestSeconds, useRestTimer } from '../state/rest'
 import { distinctLoadText, equipmentName, loadText } from '../state/review'
+import { acceptedTargetPrefill, acceptedTargetText } from '../state/v4-accepted-target'
+import type { AcceptedTargetSource } from '../state/v4-contracts'
 import {
   prefillFrom,
   useSetLogging,
@@ -210,7 +212,8 @@ export function ExerciseSetLogger({
   const title = ordinal === undefined ? name : `${ordinal} ${name}`
   const equipment = equipmentName(prescription.equipment_used)
   const guidance = presentation?.suggestedLoads?.[prescription.exercise_id]
-  const load = distinctLoadText(guidance === undefined ? (prescription.load_type === null ? null : loadText(prescription.load_type, prescription.load_value, weightUnit)) : guidance, equipment)
+  // V4 TASK-014: an accepted target reads as it was accepted (`25 lb per hand`).
+  const load = distinctLoadText(guidance === undefined ? (acceptedTargetText(prescription) ?? (prescription.load_type === null ? null : loadText(prescription.load_type, prescription.load_value, weightUnit))) : guidance, equipment)
 
   const unloaded = incrementFor(prescription.equipment_used, 'kg') === null
   const restOnEntry = prescribedRestSeconds(
@@ -229,7 +232,7 @@ export function ExerciseSetLogger({
   // The entry being made. It outlives the sheet, so a collapse and a reopen
   // hand back exactly what was typed; it starts over only when the shell's set
   // list moves the set number on.
-  const prefill = prefillFrom(logged)
+  const prefill = entryPrefill(logged, prescription)
   const fresh = newDraft(setNumber, prefill, prescription)
   const [draft, setDraft] = useState<SetDraft>(fresh)
   const entry = draft.key === fresh.key ? draft : fresh
@@ -694,6 +697,23 @@ interface SetDraft {
   readonly chosenUnit?: WeightUnit
   /** This set's own effort answer; `null` is unanswered, never a middle choice. */
   readonly effort: SetEffort | null
+}
+
+/**
+ * What the next entry starts from: the last set actually performed, else —
+ * V4 TASK-014 — the accepted target, as the first set's editable starting
+ * weight in its own unit. Neither is an observation until the athlete presses
+ * Log set; with neither (no guidance, nothing logged) the weight starts blank.
+ * The accepted target is never written by this, and a different weight logged
+ * is that set's own actual.
+ */
+function entryPrefill(logged: readonly LoggedSet[], prescription: AcceptedTargetSource): SetPrefill | null {
+  const performed = prefillFrom(logged)
+  if (performed !== null) return performed
+  const target = acceptedTargetPrefill(prescription)
+  return target === null
+    ? null
+    : { weight: target.weight, weightUnit: target.unit, reps: null, durationSeconds: null, distance: null }
 }
 
 /**
@@ -1166,7 +1186,7 @@ export function SupersetRoundSheet({
 
   const parts = movements.map(({ exercise, ordinal }) => {
     const prescription = exercise.prescription
-    const prefill = prefillFrom(loggedSets(exercise.exerciseId))
+    const prefill = entryPrefill(loggedSets(exercise.exerciseId), prescription)
     const prefilledWeight = prefill !== null && prefill.weight !== null
     const unloaded = incrementFor(prescription.equipment_used, 'kg') === null
     return {

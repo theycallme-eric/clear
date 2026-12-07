@@ -20,6 +20,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Route, Routes } from 'react-router-dom'
 
 import type { AnchorsClient } from '../data/anchors'
+import type { TrainingContextsClient } from '../data/training-contexts'
 import { createCandidatesClient, type Candidate, type CandidatesClient, type SectionCandidates } from '../data/candidates'
 import type { UserConstraintRow } from '../data/constraints'
 import type { GenerationInput } from '../data/generation'
@@ -27,32 +28,23 @@ import { regenerationInput } from '../state/review-handoff'
 import { Constants } from '../data/database.types'
 import type { SessionsClient } from '../data/sessions'
 import { createError, ErrorCode, err, ok, type Result } from '../state/errors'
-import {
-  LOW_CONFIDENCE_LABEL,
-  OVERRIDE_SCOPE_NOTE,
-  reviewLoadSuggestions,
-  sessionCountText,
-  weightText,
-} from '../state/load-suggestions'
+import { OVERRIDE_SCOPE_NOTE } from '../state/load-suggestions'
 import type {
-  AnchorEvidenceRow,
-  LoadAnchorRow,
+  MovementContextPayload,
   SessionAcceptance,
   SessionSnapshot,
+  TrainingContextRow,
 } from '../state/schemas'
 import { QueryClient } from '../state/query'
 import { activeSessionQueryKey } from '../state/workout-queries'
 import { makeSessionAcceptance, makeStructureSpectrumWorkout } from '../test/factories'
-import {
-  anchorRow,
-  evidenceRows,
-  suggestionAcceptance,
-} from '../test/load-suggestion-fixtures'
+import { suggestionAcceptance } from '../test/load-suggestion-fixtures'
+import { rowPayload, targetContextRow } from '../test/v4-target-fixtures'
+import { ADVISORY_POLICY_VERSION } from '../state/v4-prepared-versions'
 import {
   APPLY_OVERRIDE_LABEL,
   SUGGESTIONS_ERROR_TITLE,
   SUGGESTIONS_LOADING_LABEL,
-  WHY_TITLE,
 } from '../ui/load-suggestion'
 import { createWarmQueryClient, renderWithProviders, signedIn } from '../test/render'
 import { createCandidatesDouble, type DoubleProfile } from '../test/candidates-double'
@@ -121,10 +113,11 @@ interface HarnessOptions {
   startFails?: boolean
   /** Hold `accept` open, so the in-flight state can be observed. */
   holdAccept?: boolean
-  /** OVR-01c: the stored anchors and the working sets behind them. */
-  anchorRows?: readonly LoadAnchorRow[]
-  anchorEvidence?: readonly AnchorEvidenceRow[]
-  /** Overrides for the anchors client, for the reads that fail or hang. */
+  /** V4 TASK-014: the athlete's stored prepared movement records. */
+  contextRows?: readonly TrainingContextRow[]
+  /** Overrides for that read, for the reads that fail or hang. */
+  trainingContexts?: Partial<TrainingContextsClient>
+  /** The anchors client, to show Review asks it for nothing. */
   anchors?: Partial<AnchorsClient>
   /** Lets a handoff assertion inspect the same cache the screen publishes. */
   queryClient?: QueryClient
@@ -170,8 +163,8 @@ function renderReview(
   const workout = createWorkoutDouble({
     session: null,
     sessions: sessionsDouble(recorder, options),
-    anchorRows: options.anchorRows,
-    anchorEvidence: options.anchorEvidence,
+    contextRows: options.contextRows,
+    trainingContexts: options.trainingContexts,
     anchors: options.anchors,
     candidates: options.candidates,
     candidateSets: options.candidateSets,
@@ -1040,8 +1033,8 @@ describe('swapping a movement happens in Review, under the original constraints 
   it('does not carry the previous movement’s manual load override into a swap', async () => {
     const user = userEvent.setup()
     const acceptance = suggestionAcceptance()
-    const { recorder } = renderReview({ acceptance, anchorRows: [anchorRow()], anchorEvidence: evidenceRows(), candidateSets: CANDIDATE_SETS })
-    await user.click(await screen.findByRole('button', { name: /^(Suggested|No suggested weight)/ }))
+    const { recorder } = renderReview({ acceptance, contextRows: [squatRecord()], candidateSets: CANDIDATE_SETS })
+    await user.click(await screen.findByRole('button', { name: /^Suggested/ }))
     const dialog = await screen.findByRole('dialog')
     await user.type(within(dialog).getByRole('spinbutton'), '205')
     await user.click(within(dialog).getByRole('button', { name: APPLY_OVERRIDE_LABEL }))
@@ -1304,51 +1297,67 @@ describe('Start hands off to SES-01', () => {
 })
 
 /**
- * OVR-01c. The acceptance here has two primary lifts: back squat, which has an
- * anchor and three sets of evidence behind it, and bench press, which has
- * neither. The expected number is always the one `reviewLoadSuggestions`
- * answers for the same inputs, so the screen is held to the rule table rather
- * than to a figure restated in the test.
+ * The squat's stored prepared record (TASK-012), as Review reads it: a ready
+ * hold of 85 kg in its own comparable context — back squat, barbell, Primary
+ * lift, a standard block, kilograms, a fixed 8.
  */
-describe('the suggested load, its confidence, and why', () => {
-  const SQUAT_DAY = suggestionAcceptance()
-  /** The affordance, in any of its three readings. */
-  const SUGGESTION_NAME = /^(Suggested|No suggested weight|Your weight)/
+function squatRecord(overrides: Partial<TrainingContextRow> = {}): TrainingContextRow {
+  const contextKey = 'movement|back-squat|barbell|primary_lift|standard|kg|fixed:8'
+  const load = { value: 85, unit: 'kg' as const, per_hand: false }
+  return targetContextRow('a0000001-0000-4000-8000-000000000000', {
+    context_key: contextKey,
+    exercise_id: 'back-squat',
+    equipment_used: 'barbell',
+    payload: rowPayload({
+      role: 'primary',
+      reference: { load, reps: 8, date: '2026-09-15' },
+      decision: {
+        rule_version: ADVISORY_POLICY_VERSION, kind: 'hold', suggested: load,
+        evidence: { context_key: contextKey, source_revision: 3, digest: null },
+      },
+    }),
+    ...overrides,
+  })
+}
 
-  function expectedSuggestion(anchors: readonly LoadAnchorRow[] = [anchorRow()]) {
-    const [view] = [
-      ...reviewLoadSuggestions({
-        acceptance: SQUAT_DAY,
-        anchors,
-        evidence: evidenceRows(),
-      }).values(),
-    ]
-    if (view?.weight == null) throw new Error('expected a weighted suggestion')
-    return { ...view, weight: view.weight }
-  }
+/**
+ * V4 TASK-014 (REQ-014, AC-V4-014-01/-02/-05). The acceptance has two primary
+ * lifts: back squat, whose prepared record holds 85 kg, and bench press, which
+ * has none. Replaced OVR-01c's anchor-only cases (the rule table's weight, its
+ * session count and confidence, "why this number" and the rep advance): that
+ * path is gone and the prepared decision is shown in the movement's own row.
+ */
+describe('the prepared target in the movement row (V4 TASK-014)', () => {
+  const SQUAT_DAY = suggestionAcceptance()
+  /** The action, in either of its readings. */
+  const SUGGESTION_NAME = /^(Suggested|Your weight)/
 
   function renderSquatDay(options: HarnessOptions = {}) {
-    return renderReview({
-      acceptance: SQUAT_DAY,
-      anchorRows: [anchorRow()],
-      anchorEvidence: evidenceRows(),
-      ...options,
-    })
+    return renderReview({ acceptance: SQUAT_DAY, contextRows: [squatRecord()], ...options })
   }
 
-  it('shows the rule table’s weight with its session-count confidence', async () => {
-    renderSquatDay()
-    const expected = expectedSuggestion()
+  /** One movement's MovementIdentity: its prescription and its load slot. */
+  function targetRow(name: string) {
+    const identity = [...document.querySelectorAll<HTMLElement>('main .clr-movement-identity')]
+      .find((node) => node.querySelector('.clr-movement-identity__name')?.textContent?.includes(name))
+    if (identity === undefined) throw new Error(`no row for ${name}`)
+    const detail = identity.querySelector('[data-movement-detail]')
+    return { prescription: detail?.children[0]?.textContent ?? null, load: detail?.children[1]?.textContent ?? null }
+  }
 
-    const suggestion = await screen.findByRole('button', { name: SUGGESTION_NAME })
-    expect(suggestion).toHaveTextContent(weightText(expected.weight, 'kg'))
-    expect(suggestion).toHaveTextContent(sessionCountText(4))
+  it('shows the prepared decision in the squat’s own target row, beside its set/rep scheme', async () => {
+    renderSquatDay()
+    await screen.findByRole('button', { name: SUGGESTION_NAME })
+
+    expect(targetRow('back squat')).toEqual({ prescription: '3 × 8 reps', load: '85 kg' })
+    // The lift with no record keeps its composed guidance and shows no weight.
+    expect(targetRow('bench press')).toEqual({ prescription: '3 × 8 reps', load: '2 RIR' })
   })
 
-  it('offers the suggestion as a text action inside its section’s card', async () => {
+  it('offers the suggestion’s action as a text action inside its section’s card', async () => {
     renderSquatDay()
 
-    const suggestion = await screen.findByRole('button', { name: SUGGESTION_NAME })
+    const suggestion = await screen.findByRole('button', { name: 'Suggested 85 kg' })
     expect(suggestion).toHaveClass('clr-text-action')
     expect(suggestion).not.toHaveClass('clr-btn')
     expect(suggestion.closest('.clr-chamfer')).toBe(suggestion.closest('.clr-card__body'))
@@ -1362,53 +1371,43 @@ describe('the suggested load, its confidence, and why', () => {
     expect(screen.getByRole('button', { name: START_LABEL })).toHaveClass('clr-btn--primary')
   })
 
-  it('shows no suggestion, and no zero, where there is no anchor', async () => {
+  it('shows no number where guidance is unsupported, and no action', async () => {
     renderSquatDay()
     await screen.findByRole('button', { name: SUGGESTION_NAME })
 
-    // One anchored lift, one suggestion: bench press has none at all.
+    // One supported lift, one action: bench press has none at all.
     expect(screen.getAllByRole('button', { name: SUGGESTION_NAME })).toHaveLength(1)
     expect(briefingText()).toContain('bench press')
     expect(briefingText()).not.toMatch(/\b0 kg\b/)
   })
 
-  it('renders nothing for a user with no anchors, rather than a state of zero', async () => {
-    renderSquatDay({ anchorRows: [], anchorEvidence: [] })
-    await screen.findByRole('heading', { level: 1, name: 'Squat day' })
-
-    await waitFor(() =>
-      expect(screen.queryByText(new RegExp(SUGGESTIONS_LOADING_LABEL))).not.toBeInTheDocument(),
-    )
-    expect(screen.queryByRole('button', { name: SUGGESTION_NAME })).not.toBeInTheDocument()
+  it('renders no target for an athlete with no supported record, rather than a state of zero', async () => {
+    for (const contextRows of [[], [squatRecord({ status: 'pending', payload: null, processed_at: null })]]) {
+      const view = renderSquatDay({ contextRows })
+      await screen.findByRole('heading', { level: 1, name: 'Squat day' })
+      await waitFor(() =>
+        expect(screen.queryByText(new RegExp(SUGGESTIONS_LOADING_LABEL))).not.toBeInTheDocument(),
+      )
+      expect(screen.queryByRole('button', { name: SUGGESTION_NAME })).not.toBeInTheDocument()
+      expect(targetRow('back squat').load).toBe('2 RIR')
+      view.unmount()
+    }
   })
 
-  it('reads a one-session anchor as low confidence, before the number', async () => {
-    renderSquatDay({ anchorRows: [anchorRow({ session_count: 1, confidence: 'low' })] })
-
-    const suggestion = await screen.findByRole('button', { name: SUGGESTION_NAME })
-    expect(suggestion).toHaveAccessibleName(expect.stringContaining(LOW_CONFIDENCE_LABEL))
-    const text = suggestion.textContent ?? ''
-    expect(text.indexOf(LOW_CONFIDENCE_LABEL)).toBe(0)
-    expect(suggestion).toHaveTextContent(sessionCountText(1))
-  })
-
-  it('opens a Dialog with last session’s sets, the RPE recorded and the rule', async () => {
+  it('opens the optional override for this session, with no rule, last session or confidence', async () => {
     const user = userEvent.setup()
     renderSquatDay()
-    const expected = expectedSuggestion()
 
     await user.click(await screen.findByRole('button', { name: SUGGESTION_NAME }))
 
-    const dialog = await screen.findByRole('dialog', { name: new RegExp(WHY_TITLE) })
-    expect(within(dialog).getAllByRole('listitem')).toHaveLength(3)
-    expect(dialog).toHaveTextContent('Set 1 · 8 of 8 reps · 85 kg · RPE 7.5')
-    expect(dialog).toHaveTextContent('RPE 7.5 median across 3 sets')
-    expect(dialog).toHaveTextContent(expected.reason)
-    expect(dialog).toHaveTextContent('all reps completed → +1 increment')
+    const dialog = await screen.findByRole('dialog', { name: 'Your weight · back squat' })
+    expect(dialog).toHaveTextContent('Suggested 85 kg')
     expect(dialog).toHaveTextContent(OVERRIDE_SCOPE_NOTE)
+    expect(within(dialog).queryAllByRole('listitem')).toHaveLength(0)
+    expect(dialog).not.toHaveTextContent(/RPE|confidence|increment/i)
   })
 
-  it('applies an override to this session’s prescription and never to the anchor', async () => {
+  it('accepts the athlete’s explicit override with its provenance, and never touches an anchor', async () => {
     const user = userEvent.setup()
     let recomputed = 0
     const { recorder } = renderSquatDay({
@@ -1422,46 +1421,32 @@ describe('the suggested load, its confidence, and why', () => {
 
     await user.click(await screen.findByRole('button', { name: SUGGESTION_NAME }))
     const dialog = await screen.findByRole('dialog')
-    await user.type(within(dialog).getByRole('spinbutton'), '205')
+    await user.type(within(dialog).getByRole('spinbutton'), '90')
     await user.click(within(dialog).getByRole('button', { name: APPLY_OVERRIDE_LABEL }))
 
-    expect(await screen.findByRole('button', { name: /^Your weight 205 kg/ })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Your weight 90 kg · suggested 85 kg' })).toBeInTheDocument()
+    // The row shows the number Start will accept.
+    expect(targetRow('back squat').load).toBe('90 kg')
 
     await user.click(screen.getByRole('button', { name: START_LABEL }))
     await screen.findByText(WORKOUT_MARKER)
 
     const [squat, bench] = recorder.accepted[0].acceptance.workout.sections[0].blocks[0].exercises
-    expect(squat).toMatchObject({ load_type: 'absolute', load_value: 205 })
-    // The lift that was not overridden keeps the prescription generation gave it.
+    expect(squat).toMatchObject({ load_type: 'absolute', load_value: 90, target_value: 8 })
+    expect(squat.load_recommendation).toEqual({
+      version: 1,
+      // The decision shown, exactly as stored.
+      decision: (squatRecord().payload as MovementContextPayload).decision,
+      accepted: { source: 'override', load: { value: 90, unit: 'kg', per_hand: false } },
+    })
+    // The lift with no target keeps the prescription generation gave it.
     expect(bench).toMatchObject({ load_type: 'rir', load_value: 2 })
+    expect(bench.load_recommendation).toBeUndefined()
     // Nothing on this screen asks for the anchors to be rewritten.
     expect(recomputed).toBe(0)
   })
 
-  it('shows an existing rep increase before Start and accepts that same target once', async () => {
-    const user = userEvent.setup()
-    const acceptance = suggestionAcceptance()
-    // V4 REQ-005: the rep lever is the Balanced program's, for accessory work —
-    // no longer a stored hypertrophy Goal's, for every lift.
-    acceptance.goal_preset = 'balanced'
-    const squatSlot = acceptance.workout.sections[0].blocks[0].exercises
-    squatSlot[0] = { ...squatSlot[0], session_function: 'accessory' }
-    const { recorder } = renderReview({
-      acceptance,
-      anchorRows: [anchorRow()],
-      anchorEvidence: evidenceRows(),
-    })
-    await screen.findByRole('button', { name: SUGGESTION_NAME })
-    expect(await screen.findByText('3 × 9 reps')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: START_LABEL }))
-    await screen.findByText(WORKOUT_MARKER)
-    const [squat, companion] = recorder.accepted[0].acceptance.workout.sections[0].blocks[0].exercises
-    expect(squat).toMatchObject({ target_kind: 'fixed', target_value: 9 })
-    expect(companion).toMatchObject({ target_kind: 'fixed', target_value: 8 })
-    expect(acceptance.workout.sections[0].blocks[0].exercises[0].target_value).toBe(8)
-  })
-
-  it('accepts exactly the composed workout when nothing was overridden', async () => {
+  it('accepts the displayed suggestion with its provenance when nothing was overridden, and keeps the rep target', async () => {
     const user = userEvent.setup()
     const { recorder } = renderSquatDay()
     await screen.findByRole('button', { name: SUGGESTION_NAME })
@@ -1469,14 +1454,20 @@ describe('the suggested load, its confidence, and why', () => {
     await user.click(screen.getByRole('button', { name: START_LABEL }))
     await screen.findByText(WORKOUT_MARKER)
 
-    expect(recorder.accepted[0].acceptance).toBe(SQUAT_DAY)
+    const accepted = recorder.accepted[0].acceptance
+    const [squat, bench] = accepted.workout.sections[0].blocks[0].exercises
+    expect(squat).toMatchObject({ load_type: 'absolute', load_value: 85, target_kind: 'fixed', target_value: 8 })
+    expect(squat.load_recommendation?.accepted).toEqual({ source: 'suggestion', load: { value: 85, unit: 'kg', per_hand: false } })
+    expect(bench).toEqual(SQUAT_DAY.workout.sections[0].blocks[0].exercises[1])
+    // Nothing else of the composition moved.
+    expect({ ...accepted, workout: { ...accepted.workout, sections: [] } }).toEqual({ ...SQUAT_DAY, workout: { ...SQUAT_DAY.workout, sections: [] } })
   })
 
   it('shows loading in the suggestion surface while the briefing renders and starts', async () => {
     const user = userEvent.setup()
     const { recorder } = renderSquatDay({
-      anchors: {
-        list: () => new Promise(() => undefined),
+      trainingContexts: {
+        movements: () => new Promise(() => undefined),
       },
     })
 
@@ -1489,12 +1480,14 @@ describe('the suggested load, its confidence, and why', () => {
     await user.click(screen.getByRole('button', { name: START_LABEL }))
     await screen.findByText(WORKOUT_MARKER)
     expect(recorder.accepted).toHaveLength(1)
+    // Nothing was displayed, so nothing is accepted in its place.
+    expect(recorder.accepted[0].acceptance).toBe(SQUAT_DAY)
   })
 
-  it('shows a failed anchor read in the suggestion surface and keeps the briefing', async () => {
+  it('shows a failed read in the suggestion surface and keeps the briefing', async () => {
     renderSquatDay({
-      anchors: {
-        async list() {
+      trainingContexts: {
+        async movements() {
           return err(createError(ErrorCode.PERSISTENCE_READ_FAILED))
         },
       },
@@ -1511,16 +1504,16 @@ describe('the suggested load, its confidence, and why', () => {
     expect(screen.getByRole('button', { name: START_LABEL })).toBeEnabled()
   })
 
-  it('shows a failed evidence read the same way, and recovers on retry', async () => {
+  it('recovers on retry', async () => {
     const user = userEvent.setup()
     let calls = 0
     renderSquatDay({
-      anchors: {
-        async evidence() {
+      trainingContexts: {
+        async movements() {
           calls += 1
           return calls === 1
             ? err(createError(ErrorCode.PERSISTENCE_READ_FAILED))
-            : ok(evidenceRows())
+            : ok([squatRecord()])
         },
       },
     })
@@ -1531,5 +1524,6 @@ describe('the suggested load, its confidence, and why', () => {
     await user.click(within(alert).getByRole('button', { name: 'Retry' }))
 
     expect(await screen.findByRole('button', { name: SUGGESTION_NAME })).toBeInTheDocument()
+    expect(targetRow('back squat').load).toBe('85 kg')
   })
 })

@@ -40,11 +40,10 @@ import { GalleryRefinements } from '../dev/gallery-refinements'
 import { createError, ErrorCode, err, ok, type Result } from '../state/errors'
 import { loadText } from '../state/review'
 import { reviewHandoff } from '../state/review-handoff'
-import type { AnchorEvidenceRow, LoadAnchorRow, SessionAcceptance, SessionSnapshot } from '../state/schemas'
+import type { SessionAcceptance, SessionSnapshot, TrainingContextRow } from '../state/schemas'
 import { structureDetailText, structureIdentity } from '../state/workout-progress'
 import {
-  circuitAnchorEvidence,
-  circuitAnchors,
+  circuitContexts,
   FORMAT_BADGES,
   FORMAT_DETAILS,
   FORMAT_KEYS,
@@ -99,8 +98,8 @@ function declared(element: Element, property: string): string {
 
 interface JourneyOptions {
   acceptFails?: boolean
-  anchorRows?: readonly LoadAnchorRow[]
-  anchorEvidence?: readonly AnchorEvidenceRow[]
+  /** V4 TASK-014: the stored prepared records Review reads for its targets. */
+  contextRows?: readonly TrainingContextRow[]
 }
 
 function journeyDouble(acceptance: SessionAcceptance, options: JourneyOptions = {}) {
@@ -131,8 +130,7 @@ function journeyDouble(acceptance: SessionAcceptance, options: JourneyOptions = 
   const double = createWorkoutDouble({
     session: null,
     sessions,
-    anchorRows: options.anchorRows,
-    anchorEvidence: options.anchorEvidence,
+    contextRows: options.contextRows,
   })
   return { double, calls }
 }
@@ -493,34 +491,29 @@ describe('TASK-003 consistent format badges and truthful prescribed load', () =>
 
   it('AC-R003-04 offers no Review Change weight control on the verified circuit and keeps its actual weight entry in the optional logger', { timeout: HEAVY }, async () => {
     const user = userEvent.setup()
-    const { router } = await openReview({ anchorRows: circuitAnchors(), anchorEvidence: circuitAnchorEvidence() })
+    // V4 TASK-014 (REQ-014): Review's weight change belongs to a supported
+    // prepared target, and TASK-011's engine decides no conditioning format,
+    // so the circuit's stored record (as if one had been written) yields none.
+    const { router } = await openReview({ contextRows: circuitContexts() })
     const suggestion = (index: number) =>
-      within(cards('review')[index]).findByRole('button', { name: /^(Suggested|No suggested weight)/ })
+      within(cards('review')[index]).findByRole('button', { name: /^(Suggested|Your weight)/ })
 
-    // The circuit's suggestion still explains its number…
-    await user.click(await suggestion(2))
-    let dialog = within(await screen.findByRole('dialog'))
-    expect(dialog.getByText('Why this number · kb swing')).toBeInTheDocument()
-    // …but offers no way to change the weight in Review.
-    expect(dialog.queryByRole('spinbutton')).toBeNull()
-    expect(dialog.queryByLabelText(/Your weight/)).toBeNull()
-    expect(dialog.queryByRole('button', { name: 'Use this weight' })).toBeNull()
-    expect(dialog.queryByRole('button', { name: 'Use the suggestion' })).toBeNull()
-    await user.click(dialog.getByRole('button', { name: 'Close' }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    // No other weight control anywhere on the circuit card.
-    const circuitCard = cards('review')[2]
-    expect(within(circuitCard).queryByRole('spinbutton')).toBeNull()
-    expect(within(circuitCard).queryAllByRole('button').map((button) => button.textContent))
-      .not.toContain('Change weight')
-
-    // The storage proof is the circuit's alone: a standard lift keeps its override.
+    // The standard lift's target is offered and can be overridden for this session…
     await user.click(await suggestion(0))
-    dialog = within(await screen.findByRole('dialog'))
+    const dialog = within(await screen.findByRole('dialog'))
     expect(dialog.getByRole('spinbutton')).toBeInTheDocument()
     expect(dialog.getByRole('button', { name: 'Use this weight' })).toBeInTheDocument()
     await user.click(dialog.getByRole('button', { name: 'Close' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    // …but the circuit offers no way to change the weight in Review: no target,
+    // no action, no field, and its row shows its own prescribed load.
+    const circuitCard = cards('review')[2]
+    expect(within(circuitCard).queryByRole('button', { name: /^(Suggested|Your weight)/ })).toBeNull()
+    expect(within(circuitCard).queryByRole('spinbutton')).toBeNull()
+    expect(within(circuitCard).queryAllByRole('button').map((button) => button.textContent))
+      .not.toContain('Change weight')
+    expect(within(circuitCard).getAllByText('24 kg').length).toBeGreaterThan(0)
 
     // Workout: the circuit's existing optional logger is where its actual weight goes.
     await startWorkout(router)

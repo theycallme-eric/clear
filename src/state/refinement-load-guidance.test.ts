@@ -3,7 +3,7 @@
  * source and the actual-versus-target contract.
  *
  * Every reading is held to its existing owner (`loadText`, `equipmentName`,
- * `reviewLoadSuggestions`, the logged rows History reads) and to the contract
+ * `preparedTargets` since V4 TASK-014, the logged rows History reads) and to the contract
  * `docs/specs/LOAD_GUIDANCE_CONTRACT.md`. The repeated circuit criterion is
  * consumed from TASK-003's receipts, not re-implemented.
  *
@@ -44,7 +44,9 @@ import { loadApplies, movementActualFromDraft } from '../data/refinement-logging
 import { makeGenerationOutput, makePrescription, makeSessionAcceptance, makeWorkoutBlock } from '../test/factories'
 import { reconstructionFixture } from '../test/workout-double'
 import { liveMovementReadings, prescribedLoadReading } from '../ui/refinements/movement-readings'
-import { reviewLoadSuggestions } from './load-suggestions'
+import { preparedTargets } from './v4-accepted-target'
+import { ADVISORY_POLICY_VERSION } from './v4-prepared-versions'
+import { rowPayload, targetContextRow } from '../test/v4-target-fixtures'
 import { EQUIPMENT_INCREMENTS, incrementFor } from './progression'
 import {
   LOAD_DEFINITION_DEPENDENCIES,
@@ -54,7 +56,7 @@ import {
   prescribedLoad,
 } from './refinement-load-guidance'
 import { equipmentName, loadText } from './review'
-import type { LoadAnchorRow, SessionAcceptance, WorkoutBlock } from './schemas'
+import type { SessionAcceptance, WorkoutBlock } from './schemas'
 import { loggedSet } from './session-detail'
 
 const ROOT = resolve(import.meta.dirname, '../..')
@@ -253,8 +255,14 @@ describe('TASK-036 load-guidance source and actual-versus-target contract', () =
     expect(contract).toContain(expected['check-02'].split(' > ')[1])
   })
 
-  it('AC-R036-02 removes the Review weight change for the circuit only and does not extrapolate that storage proof to other formats', () => {
-    const anchored = makePrescription({ exercise_id: 'kb-swing', equipment: 'kettlebell', session_function: 'accessory', load_type: 'absolute', load_value: 24 })
+  // V4 TASK-014 (REQ-014, AC-V4-014-05) replaced the anchor-only Review
+  // suggestion this case read: Review's weight change now belongs to a
+  // supported prepared target, which TASK-011's engine decides only for
+  // ordinary standard and superset work. So the circuit still has none (the
+  // receipt this case consumes), and — a V4 consequence, recorded for UAT —
+  // neither have EMOM, AMRAP and For Time, which have no prepared decision.
+  it('AC-R036-02 keeps the circuit without a Review weight change; since V4 TASK-014 only a supported prepared target offers one', () => {
+    const lifted = makePrescription({ exercise_id: 'kb-swing', equipment: 'kettlebell', session_function: 'accessory', load_type: 'rir', load_value: 2 })
     const structures: readonly WorkoutBlock['structure_type'][] = ['standard', 'superset', 'circuit', 'emom', 'amrap', 'for_time']
     const blocks = structures.map((structure_type) =>
       makeWorkoutBlock({
@@ -262,27 +270,32 @@ describe('TASK-036 load-guidance source and actual-versus-target contract', () =
         rounds: structure_type === 'circuit' || structure_type === 'superset' ? 2 : null,
         timer_type: structure_type === 'emom' ? 'per_minute' : structure_type === 'amrap' || structure_type === 'for_time' ? 'countdown' : 'none',
         timer_seconds: structure_type === 'emom' || structure_type === 'amrap' || structure_type === 'for_time' ? 600 : null,
-        exercises: [anchored],
+        exercises: [lifted],
       }),
     )
     const acceptance: SessionAcceptance = makeSessionAcceptance({
-      workout: makeGenerationOutput({ sections: [{ section_type: 'conditioning', section_title: 'Conditioning', section_notes: null, blocks }] }),
+      workout: makeGenerationOutput({ sections: [{ section_type: 'accessory', section_title: 'Accessory', section_notes: null, blocks }] }),
     })
-    const anchor: LoadAnchorRow = {
-      user_id: 'a0000001-0000-4000-8000-000000000000', exercise_id: 'kb-swing', equipment_used: 'kettlebell',
-      anchor_value: 28, unit: 'kg', confidence: 'high', session_count: 4, last_session_date: '2026-09-20',
-      updated_at: '2026-09-20T18:00:00.000Z',
-    }
-    const suggestions = reviewLoadSuggestions({ acceptance, anchors: [anchor], evidence: [], weightUnit: 'kg' })
-    const adjustable = structures.map((_, blockIndex) =>
-      suggestions.get(`section-0-block-${blockIndex}-exercise-0`)?.adjustable)
-    expect(adjustable).toEqual([true, true, false, true, true, true])
-    // The circuit still explains its suggestion, and its movement still takes
-    // an actual weight in the optional logger (a loaded implement).
-    expect(suggestions.get('section-0-block-2-exercise-0')?.weight).not.toBeUndefined()
+    // A stored record for every format's context, as if each had been decided.
+    const contexts = structures.map((format) => {
+      const contextKey = `movement|kb-swing|kettlebell|accessory|${format}|kg|fixed:15`
+      const load = { value: 24, unit: 'kg' as const, per_hand: true }
+      return targetContextRow('a0000001-0000-4000-8000-000000000000', {
+        context_key: contextKey, exercise_id: 'kb-swing', equipment_used: 'kettlebell',
+        payload: rowPayload({
+          structure_type: format,
+          reference: { load, reps: 15, date: '2026-09-20' },
+          decision: { rule_version: ADVISORY_POLICY_VERSION, kind: 'hold', suggested: load, evidence: { context_key: contextKey, source_revision: 1, digest: null } },
+        }),
+      })
+    })
+    const targets = preparedTargets({ acceptance, contexts, weightUnit: 'kg' })
+    const offered = structures.map((_, blockIndex) => targets.has(`section-0-block-${blockIndex}-exercise-0`))
+    expect(offered).toEqual([true, true, false, false, false, false])
+    // The circuit's movement still takes an actual weight in the optional logger (a loaded implement).
     expect(loadApplies({ equipment_used: 'kettlebell' })).toBe(true)
-    // The decision is TASK-003's, in one place; this task did not re-edit it.
-    expect(read('src/state/load-suggestions.ts')).toMatch(/adjustable: block\.structure_type !== 'circuit'/)
+    // The rule is the engine's own context scope, in one place.
+    expect(read('src/state/v4-accepted-target.ts')).toMatch(/contextExclusions\(context\)\.length === 0/)
   })
 
   it('AC-R036-03 records each definition dependency the source cannot establish, with its owner and what continues meanwhile', () => {

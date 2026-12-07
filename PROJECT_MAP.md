@@ -650,7 +650,8 @@ prescription. `src/ui/load-suggestion.tsx` renders that view: the affordance, th
 `Dialog`, and the reads' inline loading and error states, which never gate the briefing. A
 per-session override exists only as Review state until Start, when `applyLoadOverrides` writes it
 into the acceptance payload as that prescription's `absolute` load. Nothing on Review writes an
-anchor.
+anchor. (Superseded on Review by Workout v4 TASK-014, below: Review no longer reads anchors or
+evidence, and `reviewLoadSuggestions` / `applyLoadOverrides` are gone.)
 
 Workout v4 TASK-008 adds the evidence V4's prepared training context reads, beside the anchor read
 rather than inside it. `src/data/v4-observation-reader.ts` is read-only and made of existing reads:
@@ -682,6 +683,17 @@ candidates are known) and `generate-section` send one bounded `GET training_cont
 request's `PREPARED CONTEXT` block, held to `PREPARED_CONTEXT_BOUND`. No history, evidence or engine
 is read on Generate, and a lookup failure is the ordinary baseline. Generation logs the lookup's
 latency and the bytes it adds (`preparedContextCost`) apart from the end-to-end `elapsedMs`.
+
+Workout v4 TASK-014 is Review's read of the same records and the accepted target it becomes. Review
+reads the athlete's movement records once per user (`src/data/training-contexts.ts`,
+`useTrainingContextsQuery` in `src/state/training-context-queries.ts`; Finish resets the key) and
+`preparedTargets` (`src/state/v4-accepted-target.ts`) picks each composed prescription's record by
+TASK-011's context key and reads it through `preparedMovementGuidance`. `acceptTargets` turns the
+composition into what Start persists — the shown suggestion or the athlete's override as the
+prescription's `absolute` load, with TASK-002's `load_recommendation` provenance — and Review renders
+its briefing from that same acceptance. `/workout`'s loggers and `/history/:id` read the accepted
+target from the saved row (`acceptedTargetText`); the first set's optional weight starts at it
+(`acceptedTargetPrefill`), and a logged weight stays that set's own actual.
 
 One thing genuinely cannot follow a token, and that is why `src/app/favicon.ts` exists: a favicon
 reads no stylesheet. The mark is therefore committed once per skin under `public/icons/`, outside

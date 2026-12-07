@@ -33,12 +33,17 @@
  * Start and got a screen that did not move has to be told why before they
  * press it again.
  *
- * **The one read is OVR-01c's, and it qualifies the briefing rather than
- * gating it.** The stored anchors and their evidence feed a per-prescription
- * suggested weight (`src/ui/load-suggestion.tsx`); while they load or after
- * they fail, the suggestion surface says so inline and everything else renders
- * and starts as normal. An override is folded into the payload `accept`
- * persists, through `applyLoadOverrides`, and no anchor is written here.
+ * **The one read is the prepared context's, and it qualifies the briefing
+ * rather than gating it.** V4 TASK-014 (REQ-014): the athlete's stored
+ * prepared movement records (TASK-012) give each prescription its supported
+ * starting load through the one shared reading generation uses
+ * (`preparedTargets`, `src/state/v4-accepted-target.ts`); it is shown in the
+ * movement's own target row. While the records load or after the read fails,
+ * the suggestion surface says so inline and everything else renders and starts
+ * as normal. What the briefing shows is the acceptance `acceptTargets`
+ * produces — the suggestion, or the athlete's explicit override, with its
+ * provenance — and Start persists exactly that. Nothing is written here
+ * before Start, and no prepared record is ever written from this screen.
  *
  * Atmosphere is `full` and is the route's, not this screen's: `/review` is
  * already in `SCREEN_ATMOSPHERE`, so `RootLayout` resolves it from the pathname
@@ -54,7 +59,6 @@ import {
   RefreshCw,
   Rest,
 } from '../design-system/index'
-import { useAnchorEvidenceQuery, useLoadAnchorsQuery } from '../state/anchor-queries'
 import { useAuth } from '../state/auth-context'
 import { createError, ErrorCode, isErr, type AppError } from '../state/errors'
 import { GenerationClientContext } from '../state/generation'
@@ -69,19 +73,18 @@ import {
   type ReviewSectionView,
 } from '../state/review'
 import {
-  applyLoadOverrides,
   prescriptionSiteKey,
-  reviewLoadSuggestions,
   type LoadOverride,
   type LoadOverrides,
-  type LoadSuggestions,
 } from '../state/load-suggestions'
 import { useQueryClient } from '../state/query'
 import type { SessionAcceptance, SessionSnapshot } from '../state/schemas'
 import { isRegenerableSection, withSection } from '../state/section-regeneration'
 import { ReviewSwapProvider } from '../state/swap-provider'
 import { toastQueue } from '../state/toasts'
+import { useTrainingContextsQuery } from '../state/training-context-queries'
 import { useProfileQuery } from '../state/user-queries'
+import { acceptTargets, NO_TARGETS, preparedTargets, type PreparedTargets } from '../state/v4-accepted-target'
 import { activeSessionQueryKey, useWorkoutClients } from '../state/workout-queries'
 import { ErrorDialog, ConfirmDialog } from '../ui/blocking-dialog'
 import { Card } from '../ui/card'
@@ -166,41 +169,31 @@ export function Review({
   const weightUnit =
     profile.state.status === 'ready' ? (profile.state.data?.weight_unit ?? null) : null
 
-  // OVR-01c. The two anchor reads feed the suggestion surface and nothing
-  // else: while either is settling or has failed, the briefing renders and
-  // Start works exactly as it would for a user with no history at all. The
-  // numbers are `reviewLoadSuggestions`' — this screen does no arithmetic.
-  const anchorsQuery = useLoadAnchorsQuery()
-  const evidenceQuery = useAnchorEvidenceQuery()
-  const anchorsState = anchorsQuery.state
-  const evidenceState = evidenceQuery.state
-  const suggestions: LoadSuggestions =
-    anchorsState.status === 'ready' && evidenceState.status === 'ready'
-      ? reviewLoadSuggestions({
-          acceptance: composition,
-          anchors: anchorsState.data,
-          evidence: evidenceState.data,
-          weightUnit,
-        })
-      : NO_SUGGESTIONS
-  const suggestionsLoading =
-    anchorsState.status === 'loading' || evidenceState.status === 'loading'
-  const suggestionsError =
-    anchorsState.status === 'error'
-      ? anchorsState.error
-      : evidenceState.status === 'error'
-        ? evidenceState.error
-        : null
+  // V4 TASK-014 (REQ-014). The prepared records feed the target rows and
+  // nothing else: while the read is settling or has failed, the briefing
+  // renders and Start works exactly as it would for an athlete with no
+  // history. The numbers are the stored decisions' — read through the shared
+  // fallback by `preparedTargets`; this screen does no arithmetic.
+  const contextsQuery = useTrainingContextsQuery()
+  const contextsState = contextsQuery.state
+  const targets: PreparedTargets =
+    contextsState.status === 'ready'
+      ? preparedTargets({ acceptance: composition, contexts: contextsState.data, weightUnit })
+      : NO_TARGETS
+  const suggestionsLoading = contextsState.status === 'loading'
+  const suggestionsError = contextsState.status === 'error' ? contextsState.error : null
 
   // Overrides live here and only here, until `accept` persists them as this
-  // session's prescription. No anchor is written from this screen.
+  // session's accepted target. Nothing else is written from this screen.
   const [overrides, setOverrides] = useState<LoadOverrides>(() => new Map())
-  // Display and persist the same supported rep targets. Always derive from the
-  // original composition so re-rendering/retrying never stacks the increase.
-  const personalizedAcceptance = applyLoadOverrides(composition, NO_OVERRIDES, suggestions)
-  const briefing = reviewBriefing(personalizedAcceptance, weightUnit)
+  // What the briefing shows is what Start persists: the composition with every
+  // supported target accepted — the suggestion, or the explicit override —
+  // and its provenance. Always derived from the composition, so a re-render
+  // or a retried Start accepts the same targets once.
+  const accepted = acceptTargets(composition, targets, overrides)
+  const briefing = reviewBriefing(accepted, weightUnit)
   const [explaining, setExplaining] = useState<string | null>(null)
-  const explained = explaining === null ? undefined : suggestions.get(explaining)
+  const explained = explaining === null ? undefined : targets.get(explaining)
 
   function setOverride(key: string, override: LoadOverride | null) {
     setOverrides((current) => {
@@ -284,14 +277,14 @@ export function Review({
     // start until acceptance has written one. A failure of either leaves the
     // user on this screen with the workout still in front of them — the
     // composition is in memory and is not lost by a write that did not land.
-    const accepted = await sessions.accept(userId, applyLoadOverrides(personalizedAcceptance, overrides))
-    if (isErr(accepted)) {
+    const saved = await sessions.accept(userId, accepted)
+    if (isErr(saved)) {
       setStarting(false)
-      setFailure(accepted.error)
+      setFailure(saved.error)
       return
     }
 
-    const started = await sessions.start(accepted.value.session.id)
+    const started = await sessions.start(saved.value.session.id)
     if (isErr(started)) {
       setStarting(false)
       setFailure(started.error)
@@ -305,7 +298,7 @@ export function Review({
     // `start_session` returned; this is the complete active snapshot Workout
     // needs, with no redundant round trip and no stale-cache race.
     const running: SessionSnapshot = {
-      ...accepted.value,
+      ...saved.value,
       session: started.value.session,
       state: started.value.state,
     }
@@ -373,10 +366,7 @@ export function Review({
           <LoadSuggestionsStatus
             status="error"
             error={suggestionsError}
-            onRetry={() => {
-              if (anchorsState.status === 'error') anchorsQuery.refetch()
-              if (evidenceState.status === 'error') evidenceQuery.refetch()
-            }}
+            onRetry={() => contextsQuery.refetch()}
           />
         ) : null}
 
@@ -386,13 +376,13 @@ export function Review({
           // TASK-034 from the composition Start persists (a swap reads in
           // place) — never the gallery's sample and never its blocks'
           // prescriptions. Every other section is its blocks, as before.
-          const composed = personalizedAcceptance.workout.sections[index]
+          const composed = accepted.workout.sections[index]
           const guide = composed === undefined ? null : composedPreparationGuide(composed)
           return guide === null ? (
             <ReviewSectionCard
               key={section.key}
               section={section}
-              suggestions={suggestions}
+              suggestions={targets}
               overrides={overrides}
               onExplain={setExplaining}
               action={
@@ -436,7 +426,7 @@ export function Review({
       {explained !== undefined && (
         <LoadSuggestionDialog
           open
-          suggestion={explained}
+          target={explained}
           override={overrides.get(explained.key) ?? null}
           onClose={() => setExplaining(null)}
           onOverride={(override) => setOverride(explained.key, override)}
@@ -477,13 +467,9 @@ export function Review({
   )
 }
 
-/** One stable empty map, for a briefing whose anchor reads have not answered. */
-const NO_SUGGESTIONS: LoadSuggestions = new Map()
-const NO_OVERRIDES: LoadOverrides = new Map()
-
 /** What a section threads down to each prescription row. */
 interface SuggestionProps {
-  suggestions: LoadSuggestions
+  suggestions: PreparedTargets
   overrides: LoadOverrides
   onExplain: (key: string) => void
 }

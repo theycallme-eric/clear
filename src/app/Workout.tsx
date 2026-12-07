@@ -52,6 +52,7 @@ import { useSectionCompletion } from '../state/block-completion'
 import { useFlushSetLogs } from '../state/set-logging'
 import { BlockCompletionProvider } from '../state/block-completion-provider'
 import { conditioningHistoryQueryKey } from '../state/conditioning-queries'
+import { trainingContextsQueryKey } from '../state/training-context-queries'
 import { PreparationClockProvider } from '../state/preparation-clock-provider'
 import { isPreparationSection, persistedPreparationReading } from '../state/preparation-guide'
 import { RestTimerProvider } from '../state/rest-provider'
@@ -438,6 +439,10 @@ function WorkoutShell({
       // The blocks just scored are the next repeat's previous attempt, and
       // the density read generation takes next.
       cache.invalidate(conditioningHistoryQueryKey(user.id))
+      // V4 TASK-014: the completion refreshed the prepared records in its own
+      // saving call (TASK-012); the next Review reads them afresh. This
+      // session's accepted targets are its own rows and are not re-read.
+      cache.invalidate(trainingContextsQueryKey(user.id))
     }
     onSessionEnded(null)
     depart(COMPLETION_ROUTE)

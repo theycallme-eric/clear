@@ -17,6 +17,7 @@ import type {
   ExerciseDefinitionRow,
   ExerciseSetLogRow,
   LoadAnchorRow,
+  TrainingContextRow,
   ReconstructionKind,
   SessionReconstruction,
   SavedWorkoutAttemptRow,
@@ -28,6 +29,7 @@ import type {
   WorkoutSessionRow,
 } from '../state/schemas'
 import type { AnchorsClient } from '../data/anchors'
+import type { TrainingContextsClient } from '../data/training-contexts'
 import type { CandidatesClient, SectionCandidates } from '../data/candidates'
 import type { Enums } from '../data/database.types'
 import type { BlockCompletion } from '../state/block-completion'
@@ -457,6 +459,14 @@ export interface WorkoutDoubleOptions {
   anchors?: Partial<AnchorsClient>
   anchorRows?: readonly LoadAnchorRow[]
   anchorEvidence?: readonly AnchorEvidenceRow[]
+  /**
+   * V4 TASK-014: the athlete's stored prepared movement records, as Review
+   * reads them. Empty by default: a user with no confirmed working sets has
+   * none, and every row shows its composed prescription.
+   */
+  contextRows?: readonly TrainingContextRow[]
+  /** Overrides for that read, for the tests about its loading and failure. */
+  trainingContexts?: Partial<TrainingContextsClient>
   /** FAV-01's favorites the user already keeps, newest first. */
   favorites?: readonly SavedWorkoutRow[]
   /** FAV-02: attempts already made at those favorites, completed or not. */
@@ -911,6 +921,13 @@ export function createWorkoutDouble(options: WorkoutDoubleOptions = {}): Workout
     ...options.anchors,
   }
 
+  const trainingContexts: TrainingContextsClient = {
+    async movements() {
+      return ok([...(options.contextRows ?? [])])
+    },
+    ...options.trainingContexts,
+  }
+
   const candidates: CandidatesClient = {
     async retrieve() {
       return ok([...(options.candidateSets ?? [])])
@@ -1029,6 +1046,7 @@ export function createWorkoutDouble(options: WorkoutDoubleOptions = {}): Workout
       conditioning,
       candidates,
       anchors,
+      trainingContexts,
       favorites,
     },
     favorites: () => [...favoriteRows],

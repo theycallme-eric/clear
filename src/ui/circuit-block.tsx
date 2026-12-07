@@ -98,6 +98,7 @@ import {
 import { exerciseName, targetText } from '../state/prescription'
 import { movementCountdownSeconds, useMovementCountdown } from '../state/movement-countdown'
 import { distinctLoadText, equipmentName, loadText } from '../state/review'
+import { acceptedTargetText } from '../state/v4-accepted-target'
 import { useSetLogging } from '../state/set-logging'
 import { formatElapsed, spokenElapsed, useElapsedSeconds } from '../state/workout-clock'
 import {
@@ -527,7 +528,8 @@ function CircuitMovement({ exercise }: { exercise: ExerciseProgress }) {
   const name = exerciseName(prescription.exercise_id)
   const equipment = equipmentName(prescription.equipment_used)
   const guidance = presentation?.suggestedLoads?.[prescription.exercise_id]
-  const load = distinctLoadText(guidance === undefined ? (prescription.load_type === null ? null : loadText(prescription.load_type, prescription.load_value, weightUnit)) : guidance, equipment)
+  // V4 TASK-014: an accepted target reads as it was accepted, as everywhere else.
+  const load = distinctLoadText(guidance === undefined ? (acceptedTargetText(prescription) ?? (prescription.load_type === null ? null : loadText(prescription.load_type, prescription.load_value, weightUnit))) : guidance, equipment)
 
   const sets = loggedSets(exercise.exerciseId)
   const logged = sets.length

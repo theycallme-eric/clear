@@ -25,6 +25,8 @@
  */
 
 import {
+  loadRangeSchema,
+  loadRecommendationSchema,
   preparationGuideSchema,
   requestMeaningSchema,
   type BlockResultRow,
@@ -43,7 +45,7 @@ import {
  * so a legacy payload builds exactly the row it always did.
  */
 function v4Document(
-  key: 'request_meaning' | 'preparation_guide',
+  key: 'request_meaning' | 'preparation_guide' | 'load_range' | 'load_recommendation',
   value: unknown,
   schema: { safeParse(input: unknown): { success: boolean } },
 ): Record<string, unknown> {
@@ -307,6 +309,17 @@ export function createSessionDouble(options: SessionDoubleOptions): SessionDoubl
       throw new CheckViolation('workout_exercises_equipment_not_blank')
     }
 
+    // V4 TASK-014: the accepted target and its provenance, stored as sent and
+    // held to `workout_exercises_load_recommendation_matches_target` (an
+    // accepted target is the row's own absolute load_value) — and the range
+    // beside it, for completeness. A legacy payload adds neither key.
+    const recommendation = v4Document('load_recommendation', prescription.load_recommendation, loadRecommendationSchema)
+    const accepted = (recommendation.load_recommendation as { accepted?: { load: { value: number } } | null } | undefined)?.accepted
+    if (accepted !== undefined && accepted !== null &&
+      (prescription.load_type !== 'absolute' || prescription.load_value !== accepted.load.value)) {
+      throw new CheckViolation('workout_exercises_load_recommendation_matches_target')
+    }
+
     return {
       id: id('e'),
       block_id: lineage.block_id,
@@ -327,6 +340,8 @@ export function createSessionDouble(options: SessionDoubleOptions): SessionDoubl
       load_type: (prescription.load_type ?? null) as WorkoutExerciseRow['load_type'],
       load_value: (prescription.load_value ?? null) as number | null,
       equipment_used: equipment,
+      ...v4Document('load_range', prescription.load_range, loadRangeSchema),
+      ...recommendation,
       is_interval_exercise: prescription.is_interval_exercise === true,
       slot_id: lineage.slot_id,
       replaces_id: lineage.replaces_id,
