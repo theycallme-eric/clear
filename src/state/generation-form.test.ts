@@ -75,12 +75,23 @@ const MANUAL_HISTORIES: readonly FocusHistory[] = [
   { status: 'history-error' },
 ]
 
+/**
+ * The resolver's context for a profile that stored `storedGoal`. V4 (REQ-005):
+ * the stored Goal is a hidden legacy value and is not part of the context, so
+ * every profile below resolves the same Balanced program.
+ */
 function contextFor(
-  goalPreset: GenerationContext['goalPreset'],
+  storedGoal: StandingGoal | 'active_recovery' | null,
   history: FocusHistory = { status: 'no-completed-history' },
 ): GenerationContext {
-  return { goalPreset, history }
+  void storedGoal
+  return { history }
 }
+
+/** The one program every stored Goal resolves to (REQ-005). */
+const BALANCED = { program: 'balanced', recovery: false } as const
+const RECOVERY = { program: 'balanced', recovery: true } as const
+const BALANCED_START = INTENSITY_BY_GOAL.balanced.start
 
 /** A strength profile with nothing completed: the athlete chooses the Focus. */
 const STRENGTH = contextFor('strength')
@@ -169,8 +180,8 @@ describe('the standing Goal (REQ-001)', () => {
   })
 })
 
-describe('the resolver (REQ-001, REQ-004, REQ-005)', () => {
-  describe.each(STANDING_GOALS)('a %s profile', (goal) => {
+describe('the resolver (REQ-001, REQ-004, REQ-005; V4 REQ-005: one Balanced program)', () => {
+  describe.each(STANDING_GOALS)('a %s profile, resolved to the Balanced program', (goal) => {
     it('takes the recommended Focus and its reason with no choice made', () => {
       const resolved = resolveGeneration(
         initialDraft(LOCATION),
@@ -179,7 +190,8 @@ describe('the resolver (REQ-001, REQ-004, REQ-005)', () => {
 
       expect(resolved).toEqual({
         status: 'ready',
-        goal,
+        program: BALANCED,
+        goal: 'balanced',
         focus: 'lower_body',
         focusSource: 'recommended',
         reason: REASON,
@@ -187,15 +199,16 @@ describe('the resolver (REQ-001, REQ-004, REQ-005)', () => {
       })
     })
 
-    it.each(MANUAL_HISTORIES)('needs a Focus with $status, at the goal’s start', (history) => {
+    it.each(MANUAL_HISTORIES)('needs a Focus with $status, at the program’s start', (history) => {
       const resolved = resolveGeneration(initialDraft(LOCATION), contextFor(goal, history))
 
       expect(resolved).toEqual({
         status: 'needs-focus',
-        goal,
+        program: BALANCED,
+        goal: 'balanced',
         focus: null,
         why: history.status,
-        intensity: INTENSITY_BY_GOAL[goal].start,
+        intensity: BALANCED_START,
       })
     })
 
@@ -204,28 +217,34 @@ describe('the resolver (REQ-001, REQ-004, REQ-005)', () => {
 
       expect(resolveGeneration(draft, contextFor(goal, history))).toEqual({
         status: 'ready',
-        goal,
+        program: BALANCED,
+        goal: 'balanced',
         focus: 'full_body',
         focusSource: 'manual',
         reason: null,
-        intensity: INTENSITY_BY_GOAL[goal].start,
+        intensity: BALANCED_START,
       })
     })
   })
 
+  // Was "needs Settings": V4 hides the Goal chooser (TASK-004) and no stored
+  // Goal decides the program (REQ-005), so a missing or legacy one stops nothing.
   describe.each([null, 'active_recovery'] as const)('a profile whose goal is %s', (goalPreset) => {
     it.each([recommended(7), ...MANUAL_HISTORIES])(
-      'needs Settings with $status, whatever the draft holds',
+      'resolves the Balanced program with $status, and never sends to Settings',
       (history) => {
-        const needsSettings = { status: 'needs-settings', goal: null, focus: null, intensity: null }
         const context = contextFor(goalPreset, history)
 
-        expect(resolveGeneration(initialDraft(LOCATION), context)).toEqual(needsSettings)
-        expect(resolveGeneration(completeDraft({ intensity: 6 }), context)).toEqual(needsSettings)
-        expect(resolveGeneration(withRecovery(completeDraft(), true), context)).toEqual(
-          needsSettings,
-        )
-        expect(canGenerate(completeDraft(), context)).toBe(false)
+        expect(resolveGeneration(initialDraft(LOCATION), context)).toMatchObject({
+          program: BALANCED, goal: 'balanced',
+        })
+        expect(resolveGeneration(completeDraft({ intensity: 6 }), context)).toMatchObject({
+          status: 'ready', program: BALANCED, goal: 'balanced', intensity: 6,
+        })
+        expect(resolveGeneration(withRecovery(completeDraft(), true), context)).toMatchObject({
+          status: 'ready', program: RECOVERY, goal: 'active_recovery',
+        })
+        expect(canGenerate(completeDraft(), context)).toBe(true)
       },
     )
   })
@@ -306,11 +325,11 @@ describe('intensity (REQ-004, REQ-009 U27, v3 delta §2.2)', () => {
     }
   })
 
-  it('starts on the Goal’s own start with no recommendation', () => {
+  it('starts on the program’s own start with no recommendation, whatever Goal is stored', () => {
     for (const goal of STANDING_GOALS) {
       for (const history of MANUAL_HISTORIES) {
         expect(resolveGeneration(initialDraft(LOCATION), contextFor(goal, history)).intensity).toBe(
-          INTENSITY_BY_GOAL[goal].start,
+          BALANCED_START,
         )
       }
     }
@@ -420,11 +439,11 @@ describe('Recovery for one workout (v3 delta §2.3)', () => {
     }
   })
 
-  it('resolves the goal to Recovery without touching the standing one', () => {
+  it('resolves the goal to Recovery for this workout, and back to the Balanced program', () => {
     const resolved = resolveGeneration(withRecovery(completeDraft(), true), STRENGTH)
 
-    expect(resolved).toMatchObject({ status: 'ready', goal: 'active_recovery' })
-    expect(resolveGeneration(completeDraft(), STRENGTH).goal).toBe('strength')
+    expect(resolved).toMatchObject({ status: 'ready', program: RECOVERY, goal: 'active_recovery' })
+    expect(resolveGeneration(completeDraft(), STRENGTH).goal).toBe('balanced')
   })
 
   it('leaves the anchor blank rather than substituting one when Power is dropped', () => {
@@ -523,7 +542,7 @@ describe('one-workout intent in the URL (REQ-007, REQ-008)', () => {
     }
 
     expect(resolveGeneration(reloaded(override), LOWER)).toMatchObject({
-      goal: 'strength',
+      goal: 'balanced',
       focus: 'upper_body',
       focusSource: 'override',
     })
@@ -604,9 +623,9 @@ describe('one-workout intent in the URL (REQ-007, REQ-008)', () => {
     const recovering = withRecovery(withOverride(initialDraft(LOCATION), 'power'), true)
 
     expect(recovering.anchor).toBeNull()
-    // Switching Recovery off returns to the standing Goal and the recommendation.
+    // Switching Recovery off returns to the Balanced program and the recommendation.
     expect(resolveGeneration(withRecovery(recovering, false), LOWER)).toMatchObject({
-      goal: 'strength',
+      goal: 'balanced',
       focus: 'lower_body',
       focusSource: 'recommended',
       intensity: 7,
@@ -616,7 +635,7 @@ describe('one-workout intent in the URL (REQ-007, REQ-008)', () => {
 
 describe('the resolver’s sources (REQ-009)', () => {
   const GOAL_SOURCES = [
-    { name: 'standing', recovery: false, goal: 'strength' },
+    { name: 'Balanced program', recovery: false, goal: 'balanced' },
     { name: 'Recovery', recovery: true, goal: 'active_recovery' },
   ] as const
 
@@ -739,7 +758,8 @@ describe('purity', () => {
     const runtime = imports.filter((match) => match[1] === undefined).map((match) => match[2])
 
     // Everything it runs is the state layer's own: no client, no query, no store.
-    expect(runtime.sort()).toEqual(['./errors', './intensity', './onboarding', './schemas'])
+    // `./program` is the V4 program resolver (REQ-005), pure like the rest.
+    expect(runtime.sort()).toEqual(['./errors', './intensity', './onboarding', './program', './schemas'])
     expect(source).not.toMatch(/localStorage|sessionStorage|indexedDB|supabase\s*[.(]|fetch\(/)
   })
 
@@ -757,7 +777,7 @@ describe('purity', () => {
       const request = requestFrom(draft, context, REQUEST_ID)
       if (isOk(request)) draftFromRequest(request.value, context)
     }).not.toThrow()
-    expect(context.goalPreset).toBe('strength')
+    expect(context).toEqual({ history: recommended(7) })
   })
 })
 
@@ -796,7 +816,7 @@ describe('the payload (CORE-03 §1)', () => {
     if (!isOk(request)) return
     expect(request.value).toEqual({
       request_id: REQUEST_ID,
-      goal: 'strength',
+      goal: 'balanced',
       date: new Date().toISOString().slice(0, 10),
       focus: 'upper_body',
       requested_intensity: 7,
@@ -809,7 +829,7 @@ describe('the payload (CORE-03 §1)', () => {
     })
   })
 
-  it('sends the standing Goal, the recommended Focus and the history intensity untouched', () => {
+  it('sends the Balanced program, the recommended Focus and the history intensity untouched', () => {
     const request = requestFrom(
       initialDraft(LOCATION),
       contextFor('hypertrophy', recommended(10)),
@@ -819,13 +839,14 @@ describe('the payload (CORE-03 §1)', () => {
     expect(isOk(request)).toBe(true)
     if (!isOk(request)) return
     expect(generationRequestSchema.safeParse(request.value).success).toBe(true)
+    // A stored hypertrophy Goal is a hidden legacy value (REQ-005).
     expect(request.value).toMatchObject({
-      goal: 'hypertrophy',
+      goal: 'balanced',
       focus: 'lower_body',
       requested_intensity: 10,
     })
-    // Hypertrophy's 3–9 is applied downstream, to the effective intensity.
-    expect(effectiveIntensity('hypertrophy', request.value.requested_intensity)).toBe(9)
+    // Balanced composes at the requested 1–10 unchanged downstream.
+    expect(effectiveIntensity('balanced', request.value.requested_intensity)).toBe(10)
   })
 
   it('takes goal and focus from the resolver in every state it is ready', () => {
@@ -864,25 +885,29 @@ describe('the payload (CORE-03 §1)', () => {
     }
   })
 
-  it('refuses a profile that needs Settings, naming goal and focus', () => {
+  // Was "refuses a profile that needs Settings" and "says a missing Goal is
+  // Settings' to fix": a missing or legacy stored Goal now refuses nothing
+  // (V4 REQ-005), and no refusal points at a Settings control that is gone.
+  it('sends the Balanced program for a profile with a missing or legacy Goal', () => {
     for (const goalPreset of [null, 'active_recovery'] as const) {
       for (const history of [recommended(7), ...MANUAL_HISTORIES]) {
-        const paths = refusedPaths(completeDraft(), contextFor(goalPreset, history))
+        const request = requestFrom(completeDraft(), contextFor(goalPreset, history), REQUEST_ID)
 
-        expect(paths).toContain('goal')
-        expect(paths).toContain('focus')
+        expect(refusedPaths(completeDraft(), contextFor(goalPreset, history))).toEqual([])
+        expect(isOk(request) && request.value.goal).toBe('balanced')
       }
     }
   })
 
-  it('says a missing Goal is Settings’ to fix', () => {
-    const request = requestFrom(completeDraft(), contextFor(null), REQUEST_ID)
+  it('says nothing about Settings in any refusal it can give', () => {
+    const request = requestFrom(initialDraft(LOCATION), contextFor(null), REQUEST_ID)
 
     expect(isErr(request)).toBe(true)
     if (!isErr(request)) return
     const refusal = refusalFrom(request.error)
     expect(refusal.message).toBe(REFUSAL_SUMMARY)
-    expect(refusal.fields.goal).toMatch(/Settings/)
+    expect(refusal.fields).toEqual({ focus: 'Choose an anchor.' })
+    expect(JSON.stringify(refusal)).not.toMatch(/Settings/)
   })
 
   it('refuses a time target that is not a whole number of minutes', () => {
@@ -936,9 +961,9 @@ describe('the payload (CORE-03 §1)', () => {
     expect(isOk(request)).toBe(true)
     if (!isOk(request)) return
     expect(inputFrom(request.value)).toEqual({
-      goal: 'strength',
+      goal: 'balanced',
       focus: 'upper_body',
-      requested_intensity: INTENSITY_BY_GOAL.strength.start,
+      requested_intensity: BALANCED_START,
       requested_duration_mins: DEFAULT_DURATION_MINS,
       location_id: LOCATION,
       notes: null,

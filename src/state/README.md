@@ -146,6 +146,18 @@ anything reads them: absent is the legacy shape, a known version is read, anythi
 `unreadable` and never guessed. No producer emits them yet. Contract:
 `docs/specs/V4_ADDITIVE_CONTRACTS.md`.
 
+## The V4 program (workout v4 TASK-005)
+
+`program.ts` resolves the one effective program full, section and swap generation compose: always
+Balanced, and Recovery only for an explicit one-workout Recovery session (on the wire still the
+`active_recovery` goal). A stored Goal, section toggle or Experience level decides nothing — the
+candidate pools are `PROGRAM_SECTIONS` (V4's setup defaults) or Recovery's three, and Experience is
+never read or sent. `programGoalOf` is the program in the legacy `goal_preset` vocabulary that the
+request, the session snapshot, the intensity range and the advisory load rules still read;
+`programOfSession` resolves a stored or reviewed session; `requestMeaningFor` maps the program onto
+the TASK-002 `request_meaning` document (not yet emitted; see
+`docs/journal/workout-v4-20261203/TASK-005.md`).
+
 ## Confirmed observation evidence (workout v4 TASK-008)
 
 `v4-observation-evidence.ts` derives, purely, the evidence a `session_as_performed` payload holds

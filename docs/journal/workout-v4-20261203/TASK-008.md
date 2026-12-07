@@ -143,6 +143,21 @@ sessions → 1 (after asserting no reconstruction request for an active session)
 - The window is N+1 reads (one page, one reconstruction per completed session, one rest-day read),
   bounded at 60 sessions; lookup latency is measured by the generation-lookup task, not here.
 
+## Repair round 1 — merge of TASK-005 (2026-12-07)
+
+Review accepted the candidate (4/4; verify ran the backend cases, 13/13 passed). Delivery's rebase
+conflicted because TASK-005 (PR #790) merged first, so `origin/build/workout-v4-2026-12-03`
+(`4b5f25b7`) was merged in (a merge, not a rebase). The one conflict, `src/state/README.md`, keeps
+both entries (TASK-005's program section, then this task's). Interaction check: the reader never
+read a stored Goal or Experience. Its Recovery detection now calls TASK-005's `programOfSession`
+(request meaning's `recovery`, else the legacy `active_recovery` snapshot) instead of a parallel
+rule; the result is the same. Results on the merged tree:
+- the integration test: 5 passed, 8 skipped (no credentials here);
+- `src/state/v4-observation-evidence.test.ts`: 23 passed;
+- `npx tsc --noEmit`, `npm run build`, `npm run lint:ds`, `npm run gen:types -- --check`: exit 0;
+- `npm run lint`: exit 0, 175 warnings, none in changed files;
+- `npm test`: exit 0, 285 files, 6617 passed, 18 skipped.
+
 ## Next action
 
 Controller: run the brief's commands with the backend credentials; the eight backend cases are the

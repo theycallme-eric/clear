@@ -259,34 +259,17 @@ describe('authenticated generation recent-history reader', () => {
   })
 })
 
-describe('saved experience reader and real prompt wiring', () => {
-  it.each(['new', 'some', 'confident'])('reads only the saved known %s value', async (experience) => {
-    const { db, calls } = reader({ profiles: [{ experience_level: experience }] })
-    expect(await db.experience?.(USER)).toEqual({ ok: true, value: experience })
-    expect(calls).toHaveLength(1)
-    expect(calls[0].url.pathname).toBe('/rest/v1/profiles')
-    expect(calls[0].url.searchParams.get('id')).toBe(`eq.${USER}`)
-    expect(calls[0].url.searchParams.get('select')).toBe('experience_level')
-    expect(calls[0].url.searchParams.get('limit')).toBe('1')
+// Was "saved experience reader and real prompt wiring": V4 TASK-005 (REQ-005)
+// removed athlete Experience from generation. The reader has no Experience read,
+// a profile answer of any shape is never asked for, and the prompt carries no
+// level. The real-reader history wiring the block also proved is kept below.
+describe('no saved experience reader; real prompt wiring (V4 REQ-005)', () => {
+  it('has no Experience read to call, and never asks for a profile', async () => {
+    const { db, calls } = reader()
+    expect('experience' in db).toBe(false)
+    await db.recentHistory(USER)
+    expect(calls.map(({ url }) => url.pathname)).not.toContain('/rest/v1/profiles')
   })
-
-  it.each([{ profiles: [] }, { profiles: [{ experience_level: null }] }])('does not invent experience for %j', async ({ profiles }) => {
-    expect(await reader({ profiles }).db.experience?.(USER)).toEqual({ ok: true, value: null })
-  })
-
-  it.each([
-    { profiles: {} },
-    { profiles: [{ experience_level: 'expert' }] },
-    { profiles: [{}] },
-    { profiles: [null] },
-    { profiles: [{ experience_level: 'new' }, { experience_level: 'some' }] },
-  ])(
-    'refuses malformed saved experience %j', async ({ profiles }) => {
-      expect(await reader({ profiles }).db.experience?.(USER)).toMatchObject({
-        ok: false, error: { code: ErrorCode.PERSISTENCE_READ_FAILED },
-      })
-    },
-  )
 
   const request: GenerationRequest = {
     request_id: REQUEST_ID, goal: 'strength', focus: 'lower_body', date: '2026-10-03',
@@ -313,67 +296,39 @@ describe('saved experience reader and real prompt wiring', () => {
     return { inputs, lines, result }
   }
 
-  it('carries authenticated real-reader experience and observed history into the existing prompt', async () => {
-    const { db } = reader()
+  it('carries authenticated real-reader observed history into the existing prompt, and no level', async () => {
+    const { db, calls } = reader()
     const { inputs, lines } = await observedInput(db)
     expect(inputs).toHaveLength(1)
     const [input] = inputs
-    expect(input.experience).toBe('some')
+    expect(input).not.toHaveProperty('experience')
     const prompt = buildUserMessage(input)
-    expect(prompt).toContain('experience: some')
+    expect(prompt).not.toMatch(/experience|beginner|advanced|novice/i)
     expect(prompt).toContain('patterns: squat(2) hinge(1) press(1)')
     expect(prompt).toContain('recent_exercise_ids: back-squat, deadlift, bench-press')
     // Historical IDs are preferences, not additions to the eligible set.
     expect(input.sections).toEqual([sectionFixture('primary_lift', ['back-squat'])])
+    expect(calls.map(({ url }) => url.pathname)).not.toContain('/rest/v1/profiles')
     expect(lines.join('\n')).not.toContain('back-squat')
     expect(lines.join('\n')).not.toContain('experience')
     expect(lines.join('\n')).not.toContain('reader-only-test-token')
   })
 
-  it('does not compose after a malformed saved experience read', async () => {
-    const { result, inputs } = await observedInput(reader({ profiles: [{ experience_level: 'invented' }] }).db)
-    expect(result).toMatchObject({ ok: false, error: { code: ErrorCode.PERSISTENCE_READ_FAILED } })
-    expect(inputs).toEqual([])
-  })
-
   it.each([
-    { label: 'network exception', reply: new Error('private experience transport'), code: ErrorCode.NETWORK_SERVER_ERROR },
-    { label: 'HTTP 503', reply: Response.json({ message: 'private experience body' }, { status: 503 }), code: ErrorCode.PERSISTENCE_READ_FAILED },
-  ])('omits unknown experience after $label without inventing a default', async ({ reply, code }) => {
-    const { inputs, lines } = await observedInput(reader({ profiles: reply }).db)
-    expect(inputs).toHaveLength(1)
-    expect(inputs[0]).not.toHaveProperty('experience')
-    expect(buildUserMessage(inputs[0])).not.toContain('experience:')
-    expect(inputs[0].history.focuses).toEqual(['lower_body', 'upper_body'])
-    const warnings = lines.map((line) => JSON.parse(line) as Record<string, unknown>)
+    { label: 'a saved level', profiles: [{ experience_level: 'confident' }] },
+    { label: 'an invented level', profiles: [{ experience_level: 'invented' }] },
+    { label: 'a network exception', profiles: new Error('private experience transport') },
+    { label: 'HTTP 503', profiles: Response.json({ message: 'private experience body' }, { status: 503 }) },
+    { label: 'HTTP 403', profiles: Response.json({ message: 'private experience rejection' }, { status: 403 }) },
+  ])('composes the same input whatever a profile read would answer: $label', async ({ profiles }) => {
+    const baseline = await observedInput(reader({ profiles: [] }).db)
+    const run = await observedInput(reader({ profiles }).db)
+
+    expect(run.inputs).toEqual(baseline.inputs)
+    expect(run.result).toEqual(baseline.result)
+    const warnings = run.lines.map((line) => JSON.parse(line) as Record<string, unknown>)
       .filter((line) => line.level === 'warn')
-    expect(warnings).toEqual([{
-      source: 'profiles', code, scope: 'generation-test', level: 'warn',
-      msg: 'generation saved experience unavailable; omitting unknown context', time: expect.any(String),
-    }])
-    for (const privateValue of ['private', USER, 'back-squat', 'reader-only-test-token', 'public-reader-key']) {
-      expect(JSON.stringify(warnings)).not.toContain(privateValue)
-    }
-  })
-
-  it.each([400, 401, 403, 404, 408, 429])('does not compose around saved-experience HTTP %s', async (status) => {
-    const { result, inputs, lines } = await observedInput(reader({
-      profiles: Response.json({ message: 'private experience rejection' }, { status }),
-    }).db)
-    expect(result).toMatchObject({
-      ok: false, error: { code: ErrorCode.PERSISTENCE_READ_FAILED, details: { source: 'profiles', status } },
-    })
-    expect(inputs).toEqual([])
-    expect(lines).toEqual([])
-  })
-
-  it('keeps older injected readers compatible without defaulting their experience', async () => {
-    const db = reader({ workout_sessions: [] }).db
-    const older = { ...db }
-    delete older.experience
-    const { inputs } = await observedInput(older)
-    expect(inputs).toHaveLength(1)
-    expect(inputs[0].experience).toBeNull()
-    expect(buildUserMessage(inputs[0])).not.toContain('experience:')
+    expect(warnings).toEqual([])
   })
 })
+

@@ -232,14 +232,18 @@ describe('the release journey is gated, single and retained (REQ-024)', () => {
   it('waits for onboarding commit navigation before unchanged authenticated context checks', () => {
     const finish = spec.indexOf("await page.getByRole('button', { name: 'Save setup', exact: true }).click()")
     const home = spec.indexOf("await expectScreen('Home', routeOf('Home'), 'Today')", finish)
-    const experience = spec.indexOf("expect(await contextReader.experience?.(contextUser.id)).toEqual({ ok: true, value: null })")
+    // V4 TASK-005 (REQ-005): the context check proves the reader has no
+    // Experience read; V4 TASK-003's no-stored-Experience check follows it.
+    const experience = spec.indexOf("expect('experience' in contextReader).toBe(false)")
+    const stored = spec.indexOf('expect(setupProfile.body).toEqual([{ experience_level: null }])')
     const history = spec.indexOf('expect(await contextReader.recentHistory(contextUser.id)).toEqual({')
     const generate = spec.indexOf("await page.getByRole('button', { name: 'Generate workout', exact: true }).click()", home)
 
     expect(finish).toBeGreaterThan(-1)
     expect(home).toBeGreaterThan(finish)
     expect(experience).toBeGreaterThan(home)
-    expect(history).toBeGreaterThan(experience)
+    expect(stored).toBeGreaterThan(experience)
+    expect(history).toBeGreaterThan(stored)
     expect(generate).toBeGreaterThan(history)
   })
 

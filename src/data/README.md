@@ -31,7 +31,10 @@ Catalog access, Supabase clients, repositories, and persistence adapters belong 
   `GENERATION_NO_CANDIDATES`, naming the sections that resolved to nothing and the failure class of
   each (`catalog_defect`, `athlete_constraint`, `missing_equipment`, `empty_profile`; GR-04). One RPC
   per request, a second (`generation_refusal_diagnostics`) only to classify a refusal, and no model
-  call anywhere in the path.
+  call anywhere in the path. V4 TASK-005: `retrieveProgramCandidates` reads exactly the resolved
+  program's pools — the goal-scoped set read, plus `generation_equipment` and
+  `generation_candidates` (the set read's own functions) for a pool the profile's hidden toggles
+  omit — so stored toggles change round trips, never the answer.
 - `viability.ts` (REQ-010) — whether a *proposed* Goal, section toggles, exclusions and location
   equipment can generate at all, read back from `generation_viability`
   (`supabase/migrations/20261001000021_generation_viability.sql`). The proposal is the arguments;

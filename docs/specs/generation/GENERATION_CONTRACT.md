@@ -146,6 +146,11 @@ CANDIDATES — accessory
 
 Candidates are grouped by section, carry only what composition needs, and never include coaching cues or regressions — those are hydrated later and would be output tokens spent reproducing data already stored.
 
+**V4 (TASK-005, REQ-005, prompt `5.5.0`):** the illustration above predates V4. The request now
+states `program: balanced` and `recovery: true|false` in place of a Goal, carries no athlete
+Experience, and its candidate pools are the resolved program's (`src/state/program.ts`), not the
+profile's stored Goal or section toggles. The exact assembly is `PROMPT_v4.md` §3.
+
 ---
 
 ## 5. What Claude returns

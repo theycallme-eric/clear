@@ -12,6 +12,7 @@ import { assemblePrompt, type PromptInput } from '../../supabase/functions/_shar
 import type { Candidate } from '../data/candidates'
 import { ok } from '../state/errors'
 import { createLogger, type LogSink } from '../state/logger'
+import { programFromGoal, programGoalOf } from '../state/program'
 import type { GenerationRequest, SessionAcceptance } from '../state/schemas'
 import { CANDIDATE_LIBRARY, catalogRowFixture } from './generation-prompt-fixtures'
 import { claudeResponse } from './generation-response-fixtures'
@@ -20,6 +21,11 @@ import { claudeResponse } from './generation-response-fixtures'
 // the candidate RPC's arguments, the REQUEST block of the user message, the
 // `PromptInput.request` the validator is handed, and the acceptance payload
 // Review persists — and every one of them has to be the request's own value.
+//
+// V4 TASK-005 (REQ-005): the request's goal is resolved to the one Balanced
+// program first — `balanced`, or `active_recovery` for an explicit Recovery
+// session — and it is that resolved value every seam must carry unchanged. The
+// prompt states it as `program:` and `recovery:` lines.
 //
 // The database and the composer are the real modules over a stubbed `fetch`,
 // so what is observed is what actually crosses each boundary: the JSON body
@@ -66,7 +72,11 @@ function requestFor(goal: Goal, focus: Focus): GenerationRequest {
   }
 }
 
-/** The sections the goal-scoped RPC resolves for each goal under test. */
+/**
+ * The sections the goal-scoped RPC answers for each goal under test: a
+ * profile stored under the conditioning preset, and Recovery's fixed three.
+ * The program reads the pools those toggles omit on their own (REQ-005).
+ */
 const GOAL_SECTIONS: Partial<Record<Goal, readonly string[]>> = {
   conditioning: ['warmup', 'conditioning', 'core', 'cooldown'],
   active_recovery: ['warmup', 'mobility', 'cooldown'],
@@ -75,10 +85,15 @@ const GOAL_SECTIONS: Partial<Record<Goal, readonly string[]>> = {
 const SECTION_CANDIDATES: Record<string, readonly string[]> = {
   warmup: ['cat-cow', 'worlds-greatest-stretch', '90-90-stretch'],
   mobility: ['90-90-stretch', 'worlds-greatest-stretch'],
+  primary_lift: ['back-squat', 'front-squat'],
+  accessory: ['air-squat', 'walking-lunges'],
   core: ['glute-bridge', 'cat-cow'],
   conditioning: ['walking-lunges', 'glute-bridge', 'bulgarian-split-squat'],
   cooldown: ['90-90-stretch', 'cat-cow'],
 }
+
+/** The value every seam must carry for a request: its resolved program's. */
+const resolvedGoal = (request: GenerationRequest) => programGoalOf(programFromGoal(request.goal))
 
 /** A candidate as the RPC's `candidates` jsonb column carries it. */
 function candidateJson(candidate: Candidate) {
@@ -208,6 +223,16 @@ async function generate(request: GenerationRequest, tamper: Tamper = {}) {
       rpcBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
       return Response.json(candidateRows(request.goal))
     }
+    // A program pool the stored toggles omit, read on its own (REQ-005).
+    if (String(url).endsWith('/rpc/generation_equipment')) {
+      return Response.json(['barbell', 'bodyweight', 'dumbbells'])
+    }
+    if (String(url).endsWith('/rpc/generation_candidates')) {
+      const body = JSON.parse(String(init?.body)) as { p_section: string }
+      return Response.json(
+        (SECTION_CANDIDATES[body.p_section] ?? []).map((id) => candidateJson(CANDIDATE_LIBRARY[id])),
+      )
+    }
     // Constraints, recent history, anchors and conditioning: none on record.
     return Response.json([])
   }) as typeof globalThis.fetch
@@ -268,10 +293,10 @@ async function generate(request: GenerationRequest, tamper: Tamper = {}) {
   const seams: Record<Seam, Intent> = {
     retrieval: { goal: text(rpc?.p_goal), focus: text(rpc?.p_focus) },
     prompt: {
-      goal: message.match(/^goal: (.+)$/m)?.[1] ?? null,
+      goal: promptGoal(message),
       focus: message.match(/^focus: (.+)$/m)?.[1] ?? null,
     },
-    validation: { goal: checked?.goal ?? null, focus: checked?.focus ?? null },
+    validation: { goal: checked ? programGoalOf(checked) : null, focus: checked?.focus ?? null },
     persistence: {
       goal: acceptance?.goal_preset ?? null,
       focus: acceptance?.session_focus ?? null,
@@ -291,10 +316,18 @@ async function generate(request: GenerationRequest, tamper: Tamper = {}) {
 
 const text = (value: unknown) => (typeof value === 'string' ? value : null)
 
+/** The program the REQUEST block states, as the goal value it resolves to. */
+function promptGoal(message: string): string | null {
+  const program = message.match(/^program: (.+)$/m)?.[1]
+  const recovery = message.match(/^recovery: (.+)$/m)?.[1]
+  if (program === undefined || recovery === undefined) return null
+  return recovery === 'true' ? 'active_recovery' : program
+}
+
 /** The seams whose goal or focus is not the request's own. Empty is the contract. */
 function divergentSeams(request: GenerationRequest, seams: Record<Seam, Intent>): Seam[] {
   return SEAMS.filter(
-    (seam) => seams[seam].goal !== request.goal || seams[seam].focus !== request.focus,
+    (seam) => seams[seam].goal !== resolvedGoal(request) || seams[seam].focus !== request.focus,
   )
 }
 
@@ -312,8 +345,8 @@ const withFocus = (input: PromptInput, focus: Focus): PromptInput => ({
 // 1. The contract
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('one request’s goal and focus reach every backend seam unchanged', () => {
-  it('holds for a conditioning, lower_body request', async () => {
+describe('one request’s resolved program and focus reach every backend seam unchanged', () => {
+  it('holds for a conditioning-Goal, lower_body request, resolved to the Balanced program', async () => {
     const request = requestFor('conditioning', 'lower_body')
     const run = await generate(request)
 
@@ -322,18 +355,19 @@ describe('one request’s goal and focus reach every backend seam unchanged', ()
     expect(run.rpcBodies).toHaveLength(1)
     expect(run.rpcBodies[0]).toMatchObject({
       p_user_id: USER_ID,
-      p_goal: 'conditioning',
+      p_goal: 'balanced',
       p_focus: 'lower_body',
       p_location_id: LOCATION_ID,
     })
 
-    expect(run.message).toContain('goal: conditioning')
+    expect(run.message).toContain('program: balanced\nrecovery: false')
+    expect(run.message).not.toMatch(/^goal:/m)
     expect(run.message).toContain('focus: lower_body')
 
-    expect(run.seams.validation).toEqual({ goal: 'conditioning', focus: 'lower_body' })
+    expect(run.seams.validation).toEqual({ goal: 'balanced', focus: 'lower_body' })
 
     expect(run.acceptance).toMatchObject({
-      goal_preset: 'conditioning',
+      goal_preset: 'balanced',
       session_focus: 'lower_body',
     })
     expect(run.acceptance?.workout.sections.map((entry) => entry.section_type)).toEqual([
@@ -353,7 +387,7 @@ describe('one request’s goal and focus reach every backend seam unchanged', ()
     expect(run.result.ok).toBe(true)
 
     expect(run.rpcBodies[0]).toMatchObject({ p_goal: 'active_recovery', p_focus: 'full_body' })
-    expect(run.message).toContain('goal: active_recovery')
+    expect(run.message).toContain('program: balanced\nrecovery: true')
     expect(run.message).toContain('focus: full_body')
     expect(run.seams.validation).toEqual({ goal: 'active_recovery', focus: 'full_body' })
     expect(run.acceptance).toMatchObject({
@@ -436,18 +470,21 @@ describe('generation logs name the resolved intent without sensitive data', () =
   const entry = (entries: readonly LogEntry[], msg: string) =>
     entries.find((candidate) => candidate.msg === msg)
 
-  it('logs goal, focus and candidate count once the context is resolved', async () => {
+  it('logs the resolved program, focus and candidate count once the context is resolved', async () => {
     const { entries } = await generate(request)
     const resolved = entry(entries, 'generation context resolved')
 
     expect(resolved).toMatchObject({
       requestId: request.request_id,
-      goal: 'conditioning',
+      program: 'balanced',
+      recovery: false,
       focus: 'lower_body',
-      sections: 4,
-      // Three warmup, three conditioning, two core and two cooldown candidates.
-      candidates: 10,
+      // The program's six pools: the four stored toggles, then the two read on their own.
+      sections: 6,
+      // Three warmup, two primary, two accessory, two core, three conditioning, two cooldown.
+      candidates: 14,
     })
+    expect(resolved).not.toHaveProperty('goal')
   })
 
   it('logs promptBytes, token usage and the attempt number from the composer', async () => {
@@ -478,7 +515,7 @@ describe('generation logs name the resolved intent without sensitive data', () =
     expect(entry(entries, 'generation context resolved')).toMatchObject({ elapsedMs: 7 })
     expect(entry(entries, 'generation complete')).toMatchObject({
       requestId: request.request_id,
-      goal: 'conditioning',
+      goal: 'balanced',
       focus: 'lower_body',
       attempts: 1,
       elapsedMs: 14,

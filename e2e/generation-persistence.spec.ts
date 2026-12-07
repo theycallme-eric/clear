@@ -160,7 +160,8 @@ test.describe('live generation → persistence → reconstruction', () => {
       date: '2026-09-27',
       location_id: locationId,
       session_focus: 'full_body',
-      goal_preset: 'strength',
+      // V4 REQ-005: a request's strength Goal composes the Balanced program.
+      goal_preset: 'balanced',
       requested_duration_mins: 30,
       requested_intensity: 6,
       is_deload: false,
@@ -187,7 +188,7 @@ test.describe('live generation → persistence → reconstruction', () => {
     )
 
     sessionId = persisted.session.id
-    expect(persisted.session.goal_preset).toBe('strength')
+    expect(persisted.session.goal_preset).toBe('balanced')
     expect(persisted.session.prompt_version).toBe(acceptance?.prompt_version)
     expect(persisted.sections.length).toBeGreaterThan(0)
 
@@ -206,7 +207,7 @@ test.describe('live generation → persistence → reconstruction', () => {
 
     expect(reconstructed.reconstruction).toBe('generated')
     expect(reconstructed.session.id).toBe(sessionId)
-    expect(reconstructed.session.goal_preset).toBe('strength')
+    expect(reconstructed.session.goal_preset).toBe('balanced')
     expect(reconstructed.sections.length).toBeGreaterThan(0)
   })
 })

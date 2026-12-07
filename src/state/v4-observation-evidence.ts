@@ -49,6 +49,7 @@
 import type { Enums } from '../data/database.types'
 import { loadApplies } from '../data/refinement-logging-rules'
 import { isLadderScheme } from './ladder'
+import { programOfSession } from './program'
 import type {
   BlockMovementResultRow,
   BlockResultRow,
@@ -250,7 +251,7 @@ export type EvidenceExclusion =
   | 'superseded_prescription'
   /** A deliberately lighter session (OVR-04). */
   | 'deload_session'
-  /** A recovery session: legacy `active_recovery`, or V4's explicit Recovery. */
+  /** A Recovery session, as TASK-005's `programOfSession` resolves it. */
   | 'recovery_session'
   // ── working capacity, but not ordinary single-load resistance ──
   /** Time or distance: no rep count to compare. */
@@ -541,8 +542,9 @@ export function observationEvidence(input: ObservationEvidenceInput): Observatio
 export function sessionEvidence(reconstruction: PerformedEvidence): SessionEvidence {
   const { session } = reconstruction
   const request = requestMeaningOf(session)
-  const recovery =
-    request.kind === 'v4' ? request.meaning.recovery : request.kind === 'legacy' ? request.recovery : session.goal_preset === 'active_recovery'
+  // TASK-005's one resolver: a V4 session's own Recovery, else the legacy
+  // `active_recovery` snapshot. A stored Goal or Experience decides nothing.
+  const { recovery } = programOfSession(session)
   const context: SessionContext = { deload: session.is_deload, recovery }
 
   const blocks = reconstruction.sections.flatMap(({ section, blocks: entries }) =>

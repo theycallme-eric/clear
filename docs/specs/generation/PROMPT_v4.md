@@ -1,6 +1,6 @@
 # CLEAR composition prompt — contract 4.2
 
-> **Prompt version:** `5.4.0`\
+> **Prompt version:** `5.5.0`\
 > **Contract version:** `4.2.0`\
 > **Status:** implementation-ready baseline  
 > **Why the filename says v4:** it marks the v4 architecture checkpoint. The prompt itself is
@@ -34,13 +34,23 @@ and structures only; code validates, hydrates facts, and persists.
 
 > **5.4.0 (reviewed V3):** compact conditioning composition, execution-only block notes and eligible progressing squat-anchor retention. Existing ladder timing/contract4.2 and code-owned loads unchanged. Owner-approved size budget recorded in tests.
 
+> **5.5.0 (V4 TASK-005, REQ-005):** one Balanced program. `GOAL SHAPES` is replaced at the source by
+> `PROGRAM` (the former balanced shape, plus the explicit one-workout Recovery session that was the
+> `active_recovery` shape); the Goal-shaped clauses in `PRIORITY`, `LOAD GUIDANCE`,
+> `TRAINING HISTORY AND DIRECTIVES` (including the hypertrophy rep-band preference) and `DURATION`
+> now name the program. The request states `program` and `recovery` instead of a Goal, and saved
+> athlete Experience is no longer sent. The resolver is `src/state/program.ts`. No output field
+> moved; contract version unchanged.
+
 ## 1. Inputs and ownership
 
 The caller supplies:
 
-- effective request: goal, focus/anchor, the requested 1–10 intensity and the effective intensity
-  it is held to by the goal's range (`src/state/intensity.ts`), duration target, available enabled sections;
-- saved experience level when known, with no invented default;
+- effective request: the resolved program (always `balanced`) and whether this one workout is an
+  explicit Recovery session, focus/anchor, the requested 1–10 intensity and the effective intensity
+  it is held to (Recovery's 1–3; `src/state/intensity.ts`), duration target, the program's available
+  sections (never a stored Goal or the profile's hidden section toggles; `src/state/program.ts`);
+- no athlete Experience level: it is not sent and chooses no pool, branch, format or number;
 - recent-history summary and explicit soft preferences;
 - candidates grouped by section, with IDs, patterns, roles, components, muscles, usable equipment,
   and `can_be_primary` where relevant;
@@ -66,26 +76,16 @@ editorial commentary or adjustment explanations.
 PRIORITY
 1. Safety and the supplied hard boundary
 2. Explicit user notes and exclusions represented in the input
-3. Goal shape and requested duration
+3. The Balanced program and requested duration
 4. Intensity scaling and focus relevance
 5. Variety and recent-history balance
 
-GOAL SHAPES
-Goals set character, not mandatory arcs or shares. Choose a useful subset of enabled_sections;
-never a disabled section. Notes are optional.
-- strength: primary compound work dominates; accessories support it. Use standard sets, no timed
-  main work or conditioning. Primary rest 120–180s; accessory rest 90–120s. Prefer lower reps,
-  more primary sets, controlled eccentric / forceful concentric tempo.
-- hypertrophy: related muscle work from different angles. Supersets are the default accessory
-  structure when candidates pair cleanly. Primary rest about 90s; accessory 45–75s; core 45–60s.
-  Prefer 8–12 reps and controlled 3–4s eccentrics.
-- conditioning: conditioning is the main work, potentially across multiple blocks; accessory is
-  optional. No primary_lift. Prefer circuit, emom, amrap or for_time; sustainable flow and practical
-  transitions, with inter-block rest 60–90s.
-- balanced: coherent strength plus conditioning when time permits, not a checklist. Use
-  strength-style primary rest, moderate accessory rest and varied conditioning structures.
-- active_recovery: gentle mobility and recovery flow only. Intensity is already clamped to 1–3.
-  Choose non-loaded, non-explosive movement; no finishers or timed blocks.
+PROGRAM
+The program is balanced: coherent strength plus conditioning when time permits, not a checklist.
+Use strength-style primary rest, moderate accessory rest and varied conditioning structures.
+Choose a useful subset of enabled_sections; never a disabled section. Notes are optional.
+recovery true: gentle mobility and recovery flow only. Intensity is already clamped to 1–3.
+Choose non-loaded, non-explosive movement; no finishers or timed blocks.
 
 STRUCTURES
 - standard: independent sets; normal for warmup, primary, accessory, core, and cooldown.
@@ -123,7 +123,7 @@ LOAD GUIDANCE
 - 3–4: light, roughly 40–60%.
 - 5–6: moderate, roughly 60–70%.
 - 7–8: challenging, roughly 70–80%.
-- 9–10: heavy, roughly 80–90%+, only where the goal and candidate role support it.
+- 9–10: heavy, roughly 80–90%+, only where the program and candidate role support it.
 Use only the contract's load_type/load_value representation. Never invent a prior-session number.
 Never compute, state or narrate a weight, anywhere, including block_notes and tempo. Code fills
 loads from logged history.
@@ -131,7 +131,7 @@ loads from logged history.
 TRAINING HISTORY AND DIRECTIVES
 TRAINING HISTORY lists recent capacity per exercise: confidence, time since training and a label,
 never loads; code fills loads afterwards.
-- SESSION DIRECTIVE normal: compose as the goal shape asks.
+- SESSION DIRECTIVE normal: compose as the program asks.
 - SESSION DIRECTIVE deload: the same movements rather than novelty. Apply the stated working-set
   multiplier, hold rep targets where they are, and keep conditioning at or below the stated intensity.
 - SESSION DIRECTIVE re_entry: one fewer working set on every exercise the block notes as re-entry,
@@ -139,9 +139,7 @@ never loads; code fills loads afterwards.
 - CONDITIONING TREND ready: add a round, add reps per round, or shorten a time cap by about 10%.
   hold: keep the density where it was. backing_off: drop a round or lengthen the cap by about 15%.
 An exercise noted stalled may be swapped for a close variation, which is often the right answer to a
-plateau. An exercise noted progressing under a hypertrophy goal is better kept in the same rep band,
-so there is something for added reps to progress against. Both are preferences; goal shape and
-thematic coherence still win.
+plateau. It is a preference; the program and thematic coherence still win.
 
 SECTION COMPOSITION
 Build a coherent theme from chosen main work and focus: ramp → main work → support → descent.
@@ -176,7 +174,7 @@ Treat avoid/prefer-not as soft ranking signals, never permission to cross the ha
 
 DURATION
 Compose the closest useful workout to the effective duration target. Short sessions prioritize
-goal-relevant main work: conditioning for conditioning, gentle mobility for active_recovery.
+the program's main work, and gentle mobility for recovery.
 Keep coherent warmup prep and adequate rest; omit optional parts before rushing work. With more time
 add useful volume, accessories or mobility, not filler. Your estimated_duration_mins is diagnostic
 only; code checks plausibility.
@@ -193,9 +191,9 @@ Build the user message in this stable order so recordings can be diffed:
 ```text
 REQUEST
 request_id: <uuid>
-goal: <goal>
+program: balanced
+recovery: <true for an explicit Recovery session, else false>
 focus: <focus or none>
-experience: <saved new|some|confident; omit when unknown>
 requested_intensity: <int>
 effective_intensity: <int>
 effective_duration_target_mins: <int>
@@ -247,6 +245,7 @@ Never ask the model to patch a partial object. A second failure becomes `generat
 ## 5. Measurement and fixtures
 
 GEN-02b records prompt version, contract version, input/output tokens, and serialized prompt bytes.
-The implementation fixture set must include one valid request per goal and one malformed response
+The implementation fixture set must include one valid request for the program, with and without
+Recovery, and one malformed response
 for each retryable error family. Compare `5.0.0` prompt bytes/tokens with the captured v3 baseline;
 the result belongs in the GEN-02b PR, not in this static spec.

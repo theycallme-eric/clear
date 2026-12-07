@@ -10,20 +10,19 @@
  *
  * Three decisions this module makes, none of them obvious:
  *
- *   * **Goal and Focus are resolved, not asked.** The Goal is the profile's
- *     standing `goal_preset` — chosen in onboarding, changed in Settings — and
- *     the Focus is the one recent history recommends. `resolveGeneration` is the
- *     only place either is decided: it reads the standing Goal, the shared
- *     eligibility rule's answer and the draft's own choices, and says what would
- *     be sent. A Focus is asked for only when history cannot recommend one, and
- *     a missing or legacy standing Goal is `needs-settings` — corrected in
- *     Settings, never guessed here. The draft holds no Goal at all, only whether
- *     this one workout is a Recovery session.
- *   * **Intensity is a value the goal constrains, not one the goal owns.** It
- *     starts where recent history averaged, or at the Goal's own start when
- *     there is no recommendation, and is always clamped to the effective Goal's
- *     range (§2.2). A number the athlete set is kept and snapped into the range
- *     rather than reset, so switching Recovery on and off discards nothing.
+ *   * **The program and Focus are resolved, not asked.** The program is the one
+ *     V4 program, Balanced (`program.ts`, REQ-005), and the Focus is the one
+ *     recent history recommends. `resolveGeneration` is the only place either is
+ *     decided: it reads the shared eligibility rule's answer and the draft's own
+ *     choices, and says what would be sent. A Focus is asked for only when
+ *     history cannot recommend one. The profile's stored Goal is not read: a
+ *     missing or legacy one stays stored and changes nothing here. The draft
+ *     holds no Goal at all, only whether this one workout is a Recovery session.
+ *   * **Intensity is a value the program constrains, not one it owns.** It
+ *     starts where recent history averaged, or at the program's own start when
+ *     there is no recommendation, and is applied downstream at the program's
+ *     range — Recovery's 1–3 (§2.2). A number the athlete set is kept rather
+ *     than reset, so switching Recovery on and off discards nothing.
  *   * **A draft is never partially valid.** `requestFrom` either answers a
  *     parsed `GenerationRequest` or an `AppError` carrying the field paths
  *     CORE-03 named. There is no third answer where a screen sends something it
@@ -49,6 +48,12 @@ import {
   type IntensityRange,
 } from './intensity'
 import { GOALS, type Option } from './onboarding'
+import {
+  programGoalOf,
+  programIntensityStart,
+  resolveProgram,
+  type ResolvedProgram,
+} from './program'
 import {
   generationRequestSchema,
   parseBoundary,
@@ -425,9 +430,8 @@ export type StandingGoal = Exclude<GoalPreset, 'active_recovery'>
 
 /**
  * The profile's `goal_preset` as a standing Goal, or `null` when it cannot be
- * one: absent, or a legacy `active_recovery`. Recovery is a way to train one
- * workout, not a preference to store, so a profile holding it is corrected in
- * Settings rather than generated from.
+ * one: absent, or a legacy `active_recovery`. A legacy reader only: generation
+ * no longer reads the stored Goal (REQ-005), so neither answer stops a workout.
  */
 export function standingGoalFrom(
   goalPreset: GoalPreset | null | undefined,
@@ -453,24 +457,27 @@ export type FocusHistory =
   | { readonly status: 'stale-history' }
   | { readonly status: 'history-error' }
 
-/** What the resolver is given besides the draft: the profile and the history. */
+/**
+ * What the resolver is given besides the draft: the history. The profile's
+ * stored Goal, section toggles and Experience are not among it (REQ-005).
+ */
 export interface GenerationContext {
-  /** The loaded profile's `goal_preset`, exactly as stored. */
-  readonly goalPreset: GoalPreset | null
   readonly history: FocusHistory
 }
 
 /**
- * What a draft resolves to.
+ * What a draft resolves to. Both carry the resolved program and the `goal`
+ * value the request sends for it — `balanced`, or `active_recovery` for a
+ * Recovery session.
  *
- *   * `ready` — a Goal and a Focus, so a request can be built.
- *   * `needs-focus` — a Goal, and no Focus until the athlete chooses one. `why`
- *     is the reason there is none to offer, so a screen can say it truthfully.
- *   * `needs-settings` — no usable standing Goal. Nothing can be sent.
+ *   * `ready` — a Focus too, so a request can be built.
+ *   * `needs-focus` — no Focus until the athlete chooses one. `why` is the
+ *     reason there is none to offer, so a screen can say it truthfully.
  */
 export type GenerationResolution =
   | {
       readonly status: 'ready'
+      readonly program: ResolvedProgram
       readonly goal: GoalPreset
       readonly focus: SessionFocus
       /**
@@ -484,56 +491,49 @@ export type GenerationResolution =
     }
   | {
       readonly status: 'needs-focus'
+      readonly program: ResolvedProgram
       readonly goal: GoalPreset
       readonly focus: null
       readonly why: FocusHistory['status'] | 'power-refused'
       readonly intensity: number
     }
-  | {
-      readonly status: 'needs-settings'
-      readonly goal: null
-      readonly focus: null
-      readonly intensity: null
-    }
 
 /**
- * The one place Goal, Focus and intensity are decided.
+ * The one place the program, Focus and intensity are decided.
  *
- * The Goal is the standing one, or Recovery when the draft asks for it for this
- * workout. The Focus is the athlete's own choice when they made one and the
- * recommendation otherwise; Power under Recovery is refused rather than
- * swapped for another Focus (§2.3). The intensity is the athlete's requested
- * number, else the history-derived one, else the Goal's start — held to 1–10
- * and otherwise unchanged (U27). The Goal's range, Recovery's 1–3 included, is
- * applied downstream as the effective intensity, never to this number.
+ * The program is Balanced, as a Recovery session when the draft asks for one
+ * for this workout (REQ-005); no stored Goal can stop or change it. The Focus is
+ * the athlete's own choice when they made one and the recommendation
+ * otherwise; Power under Recovery is refused rather than swapped for another
+ * Focus (§2.3). The intensity is the athlete's requested number, else the
+ * history-derived one, else the program's start — held to 1–10 and otherwise
+ * unchanged (U27). Recovery's 1–3 is applied downstream as the effective
+ * intensity, never to this number.
  */
 export function resolveGeneration(
   draft: GenerationDraft,
   context: GenerationContext,
 ): GenerationResolution {
-  const standing = standingGoalFrom(context.goalPreset)
-  if (standing === null) {
-    return { status: 'needs-settings', goal: null, focus: null, intensity: null }
-  }
-
   const { history } = context
-  const goal: GoalPreset = draft.recovery ? 'active_recovery' : standing
+  const program = resolveProgram(draft.recovery)
+  const goal = programGoalOf(program)
   const recommended = history.status === 'recommended' ? history : null
   const intensity = requestedIntensity(
-    draft.intensity ?? recommended?.intensity ?? INTENSITY_BY_GOAL[goal].start,
+    draft.intensity ?? recommended?.intensity ?? programIntensityStart(program),
   )
 
   const focus = draft.anchor ?? recommended?.focus ?? null
   if (focus === null) {
-    return { status: 'needs-focus', goal, focus: null, why: history.status, intensity }
+    return { status: 'needs-focus', program, goal, focus: null, why: history.status, intensity }
   }
   if (!anchorAllowed(goal, focus)) {
-    return { status: 'needs-focus', goal, focus: null, why: 'power-refused', intensity }
+    return { status: 'needs-focus', program, goal, focus: null, why: 'power-refused', intensity }
   }
 
   const chosen = draft.anchor !== null
   return {
     status: 'ready',
+    program,
     goal,
     focus,
     focusSource: !chosen ? 'recommended' : recommended === null ? 'manual' : 'override',
@@ -629,8 +629,7 @@ export function withNotes(draft: GenerationDraft, notes: string): GenerationDraf
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * The CTA's enabled state: a valid standing Goal and an effective Focus, both
- * as the resolver sees them. The time target opens on 45; the place prefills.
+ * The CTA's enabled state: an effective Focus, as the resolver sees it. The time target opens on 45; the place prefills.
  * Anything else wrong with the draft is a refusal with a sentence, not a
  * disabled button — a control that is disabled for an unexplained reason is the
  * failure mode this avoids.
@@ -654,9 +653,9 @@ function minutesFrom(text: string): number | null {
  * the bounds that matter are `workout_sessions`' CHECK constraints, and a
  * second copy of them in a screen is a second contract that can disagree with
  * the row. Goal, focus and intensity are the resolver's and nothing else's, so
- * a draft that resolved to `needs-settings` or `needs-focus` hands the schema
- * the nulls it resolved to. A missing Goal, an unchosen anchor, a blank time
- * target and a note over its ceiling therefore all refuse the same way — with
+ * a draft that resolved to `needs-focus` hands the schema the null it resolved
+ * to. An unchosen anchor, a blank time target and a note over its ceiling
+ * therefore all refuse the same way — with
  * the field path the schema named — and the screen shows that path rather than
  * a sentence of its own invention.
  *
@@ -709,8 +708,8 @@ export type AcceptedRequest = Pick<
  * Loading back to the form.
  *
  * Recovery is read off the request's Goal, since `active_recovery` is only ever
- * sent by a Recovery draft; any other Goal was the standing one and is the
- * resolver's to supply again. The Focus is held as a choice only where it is
+ * sent by a Recovery draft; any other Goal is the Balanced program, which the
+ * resolver supplies again. The Focus is held as a choice only where it is
  * not what history recommends now — a recommendation that was simply accepted
  * comes back as the recommendation, without an override marker it never had.
  */
@@ -748,9 +747,8 @@ export function draftFromRequest(
  * the error's own message rather than being swallowed.
  */
 const FIELD_REFUSALS: Record<string, string> = {
-  goal: 'Set your goal in Settings.',
   focus: 'Choose an anchor.',
-  requested_intensity: 'Set your goal in Settings — it sets the intensity.',
+  requested_intensity: 'Choose an intensity from 1 to 10.',
   requested_duration_mins: 'Give the time available as a whole number of minutes.',
   location_id: 'Choose where you are training.',
   notes: `Keep notes under ${NOTES_MAX_LENGTH} characters.`,

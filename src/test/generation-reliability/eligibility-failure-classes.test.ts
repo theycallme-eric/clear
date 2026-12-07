@@ -325,6 +325,12 @@ async function mounted(options: Mounted) {
     if (path === '/rpc/generation_refusal_diagnostics') {
       return Response.json(options.diagnostics ?? [])
     }
+    // V4 REQ-005: a program pool the rows above omit is read on its own, and
+    // answers one bodyweight candidate, so only the rows above can refuse.
+    if (path === '/rpc/generation_equipment') return Response.json(['bodyweight'])
+    if (path === '/rpc/generation_candidates') {
+      return Response.json([candidateJson(CANDIDATE_LIBRARY['air-squat'])])
+    }
     // Constraints, recent history, anchors and conditioning: none on record.
     return Response.json([])
   }) as typeof globalThis.fetch
@@ -422,7 +428,7 @@ const SENSITIVE = [
   PROVIDER_BODY,
   // The prompt: its system text opens with the role, its user message with the
   // request block, and a candidate name appears only inside it.
-  'goal: strength',
+  'program: balanced',
   CANDIDATE_LIBRARY['air-squat'].name,
 ]
 
@@ -496,7 +502,12 @@ describe('an eligibility refusal at the mounted function (REQ-008, REQ-009)', ()
             ? refusedRows
             : String(url).endsWith('/rpc/generation_refusal_diagnostics')
               ? refusedDiagnostics
-              : [],
+              // V4 REQ-005: the program pools the rows omit, read on their own.
+              : String(url).endsWith('/rpc/generation_equipment')
+                ? ['bodyweight']
+                : String(url).endsWith('/rpc/generation_candidates')
+                  ? [candidateJson(CANDIDATE_LIBRARY['air-squat'])]
+                  : [],
         )) as typeof globalThis.fetch,
     })
     let composed = 0

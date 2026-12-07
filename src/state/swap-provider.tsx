@@ -11,8 +11,10 @@
  *
  * What it owns:
  *
- *   · **The candidate read.** Generation's goal-scoped retrieval for this
- *     composition's chosen goal, user, focus and location — so
+ *   · **The candidate read.** Generation's retrieval for this composition's
+ *     resolved program (REQ-005: Balanced, or its Recovery session — never the
+ *     profile's stored Goal or section toggles), user, focus and location, for
+ *     the slot's own pool — so
  *     the alternatives respect the original constraints: equipment at that
  *     location, the user's exclusions and every limitation are predicates in
  *     SQL (GEN-02a), and `swapOptions` narrows only to the slot's own section
@@ -34,6 +36,7 @@ import { useCallback, useMemo, useState, type ReactNode } from 'react'
 
 import type { SectionCandidates } from '../data/candidates'
 import { isErr } from './errors'
+import { programGoalOf, programOfSession } from './program'
 import type { QueryState } from './query'
 import type { SessionAcceptance } from './schemas'
 import {
@@ -88,7 +91,7 @@ export function ReviewSwapProvider({
 
   const focus = composition.session_focus
   const locationId = composition.location_id
-  const goal = composition.goal_preset
+  const goal = programGoalOf(programOfSession(composition))
 
   // This read belongs to the tap, not to the shared query cache. Closing,
   // retrying or opening another slot replaces the pending identity, so a late
@@ -97,7 +100,11 @@ export function ReviewSwapProvider({
     if (userId === null) return
     const pending: CandidateRead = { source: original, userId, site, state: { status: 'loading' } }
     setRead(pending)
-    void candidates.retrieve({ userId, focus, locationId, goal }).then((result) => {
+    // Only the slot's own pool is read, so a pool the profile's hidden toggles
+    // omit is still answered, and an unrelated empty pool refuses nothing.
+    const slot = compositionSlot(composition, site)
+    const scope = slot === null ? {} : { sections: [slot.sectionType] }
+    void candidates.retrieve({ userId, focus, locationId, goal, ...scope }).then((result) => {
       setRead((latest) => latest !== pending ? latest : {
         ...pending,
         state: isErr(result)
@@ -105,7 +112,7 @@ export function ReviewSwapProvider({
           : { status: 'ready', data: result.value },
       })
     })
-  }, [candidates, focus, goal, locationId, original, userId])
+  }, [candidates, composition, focus, goal, locationId, original, userId])
 
   const retry = useCallback(() => {
     if (!locked && openFor !== null) load(openFor)

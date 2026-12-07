@@ -245,7 +245,7 @@ describe('REQ-016 — the six Goal/Focus journeys', () => {
     const journey = visit({ goal: 'strength' })
     const { user, generation, accepted } = journey
 
-    expect(screen.getByText('Strength')).toBeInTheDocument()
+    expect(screen.getByText('Balanced')).toBeInTheDocument()
     expect(focusLine()).toHaveTextContent('Lower body')
     // B05-02.4: the recommendation is shown as the Focus, without its explanation.
     expect(screen.queryByText(LOWER_BODY_REASON)).not.toBeInTheDocument()
@@ -261,7 +261,7 @@ describe('REQ-016 — the six Goal/Focus journeys', () => {
 
     expect(generation.calls).toHaveLength(1)
     expect(generation.calls[0]).toMatchObject({
-      goal: 'strength',
+      goal: 'balanced',
       focus: 'lower_body',
       requested_intensity: 8,
       requested_duration_mins: 30,
@@ -272,7 +272,7 @@ describe('REQ-016 — the six Goal/Focus journeys', () => {
     await startWorkout(journey, 1)
 
     expect(accepted[0]).toMatchObject({
-      goal_preset: 'strength',
+      goal_preset: 'balanced',
       session_focus: 'lower_body',
       requested_intensity: 8,
       requested_duration_mins: 30,
@@ -296,13 +296,13 @@ describe('REQ-016 — the six Goal/Focus journeys', () => {
     await user.click(cta())
 
     expect(generation.calls).toHaveLength(1)
-    expect(generation.calls[0]).toMatchObject({ goal: 'strength', focus: 'upper_body' })
+    expect(generation.calls[0]).toMatchObject({ goal: 'balanced', focus: 'upper_body' })
 
     await answer(generation, 'Journey two')
     await briefing('Journey two')
     await startWorkout(journey, 1)
 
-    expect(accepted[0]).toMatchObject({ goal_preset: 'strength', session_focus: 'upper_body' })
+    expect(accepted[0]).toMatchObject({ goal_preset: 'balanced', session_focus: 'upper_body' })
     expectNoProfileWrite(journey, 'strength')
 
     // And Settings leaves the stored Goal as it was. V4 (REQ-004, TASK-004)
@@ -322,7 +322,9 @@ describe('REQ-016 — the six Goal/Focus journeys', () => {
   // V4 (REQ-004, TASK-004) removed Settings' Goal chooser, so the Goal can no
   // longer be changed there. What remains of this journey: Settings shows no
   // Goal control and writes nothing, and Generate uses the stored Goal.
-  it('journey 3: Settings leaves the stored Goal alone, and it is the Goal Generate uses, with no Goal question', async () => {
+  // V4 (REQ-005, TASK-005): the stored Goal stays stored, and Generate uses the
+  // one Balanced program rather than it.
+  it('journey 3: Settings leaves the stored Goal alone, and Generate uses the Balanced program, with no Goal question', async () => {
     const journey = visit({ goal: 'conditioning', entry: '/settings' })
     const { user, generation, accepted, userData, store } = journey
 
@@ -335,25 +337,26 @@ describe('REQ-016 — the six Goal/Focus journeys', () => {
     await goTo(journey, '/generate')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Generate' })).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByText('Conditioning')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Balanced')).toBeInTheDocument())
     expect(screen.queryByText('Strength')).not.toBeInTheDocument()
+    expect(screen.queryByText('Conditioning')).not.toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Goal' })).not.toBeInTheDocument()
     expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument()
 
     await user.click(cta())
 
     expect(generation.calls).toHaveLength(1)
-    expect(generation.calls[0]).toMatchObject({ goal: 'conditioning', focus: 'lower_body' })
+    expect(generation.calls[0]).toMatchObject({ goal: 'balanced', focus: 'lower_body' })
     // U27: the request carries the 1–10 choice; the goal's range is downstream's.
     const sent = effectiveIntensity('conditioning', generation.calls[0].requested_intensity)
-    expect(sent).toBeGreaterThanOrEqual(INTENSITY_BY_GOAL.conditioning.min)
-    expect(sent).toBeLessThanOrEqual(INTENSITY_BY_GOAL.conditioning.max)
+    expect(sent).toBeGreaterThanOrEqual(INTENSITY_BY_GOAL.balanced.min)
+    expect(sent).toBeLessThanOrEqual(INTENSITY_BY_GOAL.balanced.max)
 
     await answer(generation, 'Journey three')
     await briefing('Journey three')
     await startWorkout(journey, 1)
 
-    expect(accepted[0]).toMatchObject({ goal_preset: 'conditioning', session_focus: 'lower_body' })
+    expect(accepted[0]).toMatchObject({ goal_preset: 'balanced', session_focus: 'lower_body' })
     // Neither Settings nor generating wrote the profile.
     expect(userData.preferenceWrites).toHaveLength(0)
   })
@@ -374,14 +377,14 @@ describe('REQ-016 — the six Goal/Focus journeys', () => {
     await first.user.click(cta())
 
     expect(first.generation.calls).toHaveLength(1)
-    expect(first.generation.calls[0]).toMatchObject({ goal: 'strength', focus: 'full_body' })
+    expect(first.generation.calls[0]).toMatchObject({ goal: 'balanced', focus: 'full_body' })
 
     await answer(first.generation, 'Journey four')
     await briefing('Journey four')
     await startWorkout(first, 1)
 
     const [stored] = first.accepted
-    expect(stored).toMatchObject({ goal_preset: 'strength', session_focus: 'full_body' })
+    expect(stored).toMatchObject({ goal_preset: 'balanced', session_focus: 'full_body' })
     first.unmount()
 
     // That session, completed, is the history the next visit reads.
@@ -413,13 +416,13 @@ describe('REQ-016 — the six Goal/Focus journeys', () => {
     // The recommendation is something not yet trained, and it is the one shown.
     expect(recommended?.value).not.toBe('full_body')
     expect(shown).toContain(recommended?.label)
-    expect(next.generation.calls[0]).toMatchObject({ goal: 'strength' })
+    expect(next.generation.calls[0]).toMatchObject({ goal: 'balanced' })
   })
 
   it('journey 5: cancel, retry and regenerate keep the resolved Goal and Focus, one call per generation', async () => {
     const journey = visit({ goal: 'strength' })
     const { user, generation, accepted, router } = journey
-    const INTENT = { goal: 'strength', focus: 'upper_body' }
+    const INTENT = { goal: 'balanced', focus: 'upper_body' }
 
     expect(focusControl()).toHaveAttribute('aria-expanded', 'false')
     await openFocus(user)
@@ -476,13 +479,13 @@ describe('REQ-016 — the six Goal/Focus journeys', () => {
     await briefing('Journey five again')
     await startWorkout(journey, 1)
 
-    expect(accepted[0]).toMatchObject({ goal_preset: 'strength', session_focus: 'upper_body' })
+    expect(accepted[0]).toMatchObject({ goal_preset: 'balanced', session_focus: 'upper_body' })
     expect(generation.calls).toHaveLength(4)
     expect(generation.outstanding).toBe(0)
     expectNoProfileWrite(journey, 'strength')
   })
 
-  it('journey 6: a Recovery session generates and regenerates as active_recovery without Power, and a fresh visit is the standing Goal', async () => {
+  it('journey 6: a Recovery session generates and regenerates as active_recovery without Power, and a fresh visit is the Balanced program', async () => {
     const journey = visit({ goal: 'hypertrophy' })
     const { user, generation, accepted } = journey
     const RECOVERY = { goal: 'active_recovery', focus: 'lower_body' }
@@ -492,8 +495,8 @@ describe('REQ-016 — the six Goal/Focus journeys', () => {
     await user.click(recovery())
 
     expect(recovery()).toHaveAttribute('aria-pressed', 'true')
-    // The standing Goal is still the one shown.
-    expect(screen.getByText('Hypertrophy')).toBeInTheDocument()
+    // The Balanced program is still the one shown (V4 REQ-005), not the stored Goal.
+    expect(screen.getByText('Balanced')).toBeInTheDocument()
     expect(chipIn(OVERRIDE_GROUP_LABEL, 'Power')).toBeDisabled()
     expect(screen.getByText(new RegExp(POWER_REFUSAL))).toBeVisible()
 
@@ -535,7 +538,7 @@ describe('REQ-016 — the six Goal/Focus journeys', () => {
     // A fresh Generate, on the profile the Recovery session left as it found it.
     const fresh = visit({ goal: journey.store.profile.goal_preset })
 
-    expect(screen.getByText('Hypertrophy')).toBeInTheDocument()
+    expect(screen.getByText('Balanced')).toBeInTheDocument()
     expect(focusControl()).toHaveAttribute('aria-expanded', 'false')
     await openFocus(fresh.user)
     expect(recovery()).toHaveAttribute('aria-pressed', 'false')
@@ -543,7 +546,7 @@ describe('REQ-016 — the six Goal/Focus journeys', () => {
     await fresh.user.click(cta())
 
     expect(fresh.generation.calls).toHaveLength(1)
-    expect(fresh.generation.calls[0]).toMatchObject({ goal: 'hypertrophy', focus: 'lower_body' })
+    expect(fresh.generation.calls[0]).toMatchObject({ goal: 'balanced', focus: 'lower_body' })
     expectNoProfileWrite(fresh, 'hypertrophy')
   })
 })

@@ -40,14 +40,13 @@
 
 import {
   CANDIDATE_FLOOR,
-  sectionFromRow,
+  retrieveProgramCandidates,
   type SectionCandidates,
   type SectionType,
-  type SessionFocus,
 } from '../../../src/data/candidates.ts'
 import { deprioritized } from '../../../src/data/constraint-selectors.ts'
 import { fromRow as constraintFromRow, type UserConstraint } from '../../../src/data/constraints.ts'
-import type { Enums, FunctionReturns } from '../../../src/data/database.types.ts'
+import type { Enums } from '../../../src/data/database.types.ts'
 import {
   ErrorCode,
   createError,
@@ -57,6 +56,12 @@ import {
   type Result,
 } from '../../../src/state/errors.ts'
 import type { Logger } from '../../../src/state/logger.ts'
+import {
+  programGoalOf,
+  programOfSession,
+  sessionProgramContext,
+  type ProgramContext,
+} from '../../../src/state/program.ts'
 import {
   blockSwapResultSchema,
   parseBoundary,
@@ -238,10 +243,10 @@ export function swapEffectiveRequest(scope: SwapScope, requestId: string): Effec
 
   return {
     requestId,
-    // A session composed before a goal was stored reads as `balanced`, which is
-    // the ratio set the review screen shows it under. Only the soft
-    // relationship observation depends on it.
-    goal: scope.session.goal_preset ?? 'balanced',
+    // REQ-005: the session's own program — Balanced, and Recovery only where
+    // the session was an explicit Recovery one — whatever Goal a legacy session
+    // was once composed for.
+    ...programOfSession(scope.session),
     focus: scope.session.session_focus,
     requestedIntensity: scope.session.requested_intensity,
     durationTargetMins: scope.session.effective_duration_target_mins,
@@ -559,11 +564,14 @@ export interface SwapDatabase {
   snapshot(sessionId: string): Promise<Result<SessionSnapshot | null, AppError>>
   /** `constraints_in_force` — the soft half reaches the prompt; the hard half already filtered. */
   constraints(userId: string, sessionId: string): Promise<Result<readonly UserConstraint[], AppError>>
-  /** `generation_candidate_sets` — generation's own retrieval, unmodified. */
+  /**
+   * Generation's own retrieval for the session's program, narrowed to the
+   * slot's pool (`retrieveProgramCandidates`): never the profile's stored Goal
+   * or section toggles (REQ-005).
+   */
   candidates(request: {
     readonly userId: string
-    readonly focus: SessionFocus
-    readonly locationId: string | null
+    readonly program: ProgramContext
     readonly sessionId: string
   }): Promise<Result<readonly SectionCandidates[], AppError>>
   swapExercise(
@@ -655,39 +663,25 @@ export function createSwapDatabase(config: SwapDatabaseConfig): SwapDatabase {
     },
 
     async candidates(request) {
-      const payload = await call(
-        'generation_candidate_sets',
+      const { program } = request
+      if (program.focus === null) return ok([])
+
+      // `sectionFromRow` (inside the retrieval) is GEN-02a's mapping of these
+      // rows, and it validates the `jsonb` candidate by candidate. A second
+      // schema for the same payload would be a second opinion about
+      // eligibility this module has no business holding.
+      return retrieveProgramCandidates(
+        (name, args) => call(name, args, ErrorCode.PERSISTENCE_READ_FAILED),
         {
-          p_user_id: request.userId,
-          p_focus: request.focus,
-          p_location_id: request.locationId,
-          p_session_id: request.sessionId,
-          p_floor: CANDIDATE_FLOOR,
+          userId: request.userId,
+          goal: programGoalOf(program),
+          focus: program.focus,
+          sections: program.sections,
+          locationId: program.locationId,
+          sessionId: request.sessionId,
+          floor: CANDIDATE_FLOOR,
         },
-        ErrorCode.PERSISTENCE_READ_FAILED,
       )
-      if (!payload.ok) return payload
-
-      // `sectionFromRow` is GEN-02a's mapping of exactly this row, and it
-      // validates the `jsonb` candidate by candidate. A second schema for the
-      // same payload would be a second opinion about eligibility this module
-      // has no business holding, so the only check here is that rows arrived.
-      if (!Array.isArray(payload.value)) {
-        return err(
-          createError(ErrorCode.PERSISTENCE_READ_FAILED, {
-            details: { rpc: 'generation_candidate_sets' },
-          }),
-        )
-      }
-
-      const sections: SectionCandidates[] = []
-      for (const row of payload.value as CandidateSetRow[]) {
-        const section = sectionFromRow(row)
-        if (!section.ok) return section
-        sections.push(section.value)
-      }
-
-      return ok(sections)
     },
 
     async swapExercise(workoutExerciseId, prescription) {
@@ -717,9 +711,6 @@ export function createSwapDatabase(config: SwapDatabaseConfig): SwapDatabase {
     },
   }
 }
-
-/** `generation_candidate_sets`' row, as GEN-02a's mapper reads it. */
-type CandidateSetRow = FunctionReturns<'generation_candidate_sets'>[number]
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The pipeline
@@ -787,8 +778,7 @@ export async function performSwap(
 
   const retrieved = await deps.db.candidates({
     userId: context.userId,
-    focus: scope.value.session.session_focus,
-    locationId: scope.value.session.location_id,
+    program: sessionProgramContext(scope.value.session, scope.value.section.section_type),
     sessionId: request.session_id,
   })
   if (!retrieved.ok) return retrieved
