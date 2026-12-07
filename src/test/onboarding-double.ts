@@ -1,5 +1,7 @@
 /**
- * A PostgREST stand-in for REQ-011's `complete_onboarding`.
+ * A PostgREST stand-in for REQ-011's `complete_onboarding`, and for V4's
+ * `complete_setup` (TASK-002's migration 31, which TASK-003's setup commits
+ * through).
  *
  * The honesty note the viability double carries applies here unchanged: the
  * migration cannot be executed in this suite, so this double holds the commit's
@@ -21,6 +23,7 @@ import { fixtureLocation, notOnboardedProfile } from './user-data-double'
 import { viabilityRows, type ViabilityArgs } from './viability-double'
 
 export type OnboardingArgs = FunctionArgs<'complete_onboarding'>
+export type SetupArgs = FunctionArgs<'complete_setup'>
 
 /** The SQLSTATE the function raises for a configuration that cannot generate. */
 const NOT_VIABLE = 'CLR11'
@@ -151,6 +154,94 @@ export function completeOnboarding(before: OnboardingStore, args: OnboardingArgs
   }
 }
 
+/**
+ * `complete_setup` (`20261203000031_v4_additive_contracts.sql` §10), as a
+ * function of the store, in the migration's own order. Pure, as above.
+ *
+ *   * No Experience: the argument does not exist and the column is never
+ *     written.
+ *   * A first setup stores the defaults it names and stamps their version; a
+ *     completed profile keeps its goal, sections and stamp.
+ *   * Constraints are read for the viability check and otherwise untouched.
+ */
+export function completeSetup(before: OnboardingStore, args: SetupArgs): Outcome {
+  const name = (args.p_location_name ?? '').trim()
+  const items = (args.p_equipment ?? []).map((item) => item.trim()).filter((item) => item !== '')
+
+  if (name === '') {
+    return { ok: false, status: 400, code: '23514', message: 'a location needs a name' }
+  }
+  if ((args.p_sections ?? []).length === 0) {
+    return { ok: false, status: 400, code: '23514', message: 'at least one section must be enabled' }
+  }
+  if (!args.p_goal_preset) {
+    return { ok: false, status: 400, code: '23514', message: 'the setup defaults need a goal' }
+  }
+  if (!/\S/.test(args.p_defaults_version ?? '')) {
+    return { ok: false, status: 400, code: '23514', message: 'the setup defaults need a version' }
+  }
+
+  // A first setup applies the defaults; a completed profile keeps its own.
+  const first = before.profile.onboarded_at === null
+  const goal = first ? args.p_goal_preset : before.profile.goal_preset
+  const sections = first ? args.p_sections : before.profile.enabled_sections
+
+  const failures = viabilityRows({
+    p_goal: goal,
+    p_enabled_sections: sections,
+    p_available_equipment: items,
+    p_excluded_exercises: [],
+    p_excluded_patterns: before.constraints.map((constraint) => constraint.target_pattern),
+    p_excluded_equipment: [],
+  } as ViabilityArgs)
+
+  if (failures.length > 0) {
+    return {
+      ok: false,
+      status: 400,
+      code: NOT_VIABLE,
+      message: 'this onboarding configuration cannot generate a workout',
+      details: JSON.stringify(failures),
+    }
+  }
+
+  const existing = before.locations.find((location) => location.name === name)
+  const location: Location = {
+    ...(existing ??
+      fixtureLocation({
+        id: `00000000-0000-4000-8000-${String(before.locations.length + 16).padStart(12, '0')}`,
+        created_at: TIMESTAMP,
+      })),
+    name,
+    tier: args.p_location_tier,
+    is_default: true,
+  }
+  const locations = [
+    ...before.locations
+      .filter((other) => other.id !== location.id)
+      .map((other) => ({ ...other, is_default: false })),
+    location,
+  ]
+  const equipment = { ...before.equipment, [location.id]: [...new Set(items)] }
+
+  // Experience is not in this statement: it is neither answered nor invented.
+  const profile: Profile = {
+    ...before.profile,
+    goal_preset: goal,
+    enabled_sections: sections,
+    program_defaults_version: first
+      ? args.p_defaults_version
+      : before.profile.program_defaults_version,
+    onboarded_at: before.profile.onboarded_at ?? TIMESTAMP,
+  }
+
+  return {
+    ok: true,
+    store: { profile, locations, equipment, constraints: before.constraints },
+    body: { profile, location },
+  }
+}
+
 export function createOnboardingDouble(
   options: OnboardingDoubleOptions,
   initial: OnboardingStore = emptyStore(),
@@ -171,20 +262,23 @@ export function createOnboardingDouble(
       return problem(401, '42501', 'invalid api key')
     }
 
-    if (path !== '/rpc/complete_onboarding' || method !== 'POST') {
+    const fn = path === '/rpc/complete_onboarding' ? 'complete_onboarding'
+      : path === '/rpc/complete_setup' ? 'complete_setup'
+        : null
+    if (fn === null || method !== 'POST') {
       return problem(404, '42883', `no function matches ${path}`)
     }
 
     // EXECUTE is revoked from `anon` and granted to `authenticated`.
     const token = headers.get('Authorization')?.replace(/^Bearer /, '') ?? ''
     if (options.users[token] === undefined) {
-      return problem(401, '42501', 'permission denied for function complete_onboarding')
+      return problem(401, '42501', `permission denied for function ${fn}`)
     }
 
-    const outcome = completeOnboarding(
-      stored,
-      JSON.parse(String(init?.body ?? '{}')) as OnboardingArgs,
-    )
+    const args: unknown = JSON.parse(String(init?.body ?? '{}'))
+    const outcome = fn === 'complete_setup'
+      ? completeSetup(stored, args as SetupArgs)
+      : completeOnboarding(stored, args as OnboardingArgs)
     if (!outcome.ok) {
       return problem(outcome.status, outcome.code, outcome.message, outcome.details)
     }

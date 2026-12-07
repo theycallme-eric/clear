@@ -104,6 +104,9 @@ function unconfiguredUserDataClient(): UserDataClient {
     async completeOnboarding() {
       return failure()
     },
+    async completeSetup() {
+      return failure()
+    },
     async updatePreferences() {
       return failure()
     },

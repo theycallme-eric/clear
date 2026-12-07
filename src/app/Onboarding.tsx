@@ -1,5 +1,5 @@
 /**
- * Onboarding — `/onboarding` (ONB-01).
+ * Onboarding — `/onboarding`, the Setup route (ONB-01, V4 REQ-003 / UI-D01).
  *
  * IA.md §4: atmosphere `full`, guard `authed + not onboarded`, in from the
  * first verified login, out to `/` on the atomic commit. Composition is
@@ -7,27 +7,35 @@
  * the header is `Screen`'s single `<h1>` and the only text on the atmosphere,
  * each step is one `Card` holding its own heading, grouped controls and
  * validation line, and navigation is in the measured pinned footer. The
- * confirmation's list drops its own frame because the card already is one.
+ * review's list drops its own frame because the card already is one.
  *
- * Everything about the wizard as data is `state/onboarding.ts`: the five steps,
- * the vocabularies, the reducer and `toAnswers`. This file renders that and owns
- * three things only:
+ * V4 (TASK-003): setup's present job is equipment. Two steps — Equipment (the
+ * place's name, its gym setup and its equipment) and Review your setup — under
+ * TASK-025's pinned title and progress, which therefore read Step 1 of 2 and
+ * Step 2 of 2. No Goal, Experience or Limitations question is asked or held
+ * behind one; Save setup commits the place through `complete_setup` with the
+ * setup defaults' version and no Experience. A completed athlete never gets
+ * here: the `onboarding` guard sends them Home.
+ *
+ * Everything about the wizard as data is `state/onboarding.ts`: the steps, the
+ * vocabularies, the reducer and `toSetupCommit`. This file renders that and
+ * owns three things only:
  *
  *   1. **Which step is showing.** A separate index beside the draft, never
  *      inside it, so stepping back cannot discard an answer by construction.
- *   2. **The commit.** One call to `completeOnboarding` with `toAnswers(draft)`
- *      — never a payload assembled here. `complete_onboarding` is one
- *      transaction, so a failure leaves nothing behind and the retry re-sends
- *      the same draft.
+ *   2. **The commit.** One call to `completeSetup` with `toSetupCommit(draft)`
+ *      — never a payload assembled here. `complete_setup` is one transaction,
+ *      so a failure leaves nothing behind and the retry re-sends the same
+ *      draft.
  *   3. **The hand-off.** The rows the commit answers with seed the profile and
  *      locations queries before Home is asked for, so the guard reads an
- *      onboarded profile and Generate's defaults are the answers just given.
+ *      onboarded profile and Generate's defaults are the place just saved.
  *
  * States (IA.md §4): committing (loading), commit failed (error, draft kept,
  * retry), populated (the step). Empty is n/a — a wizard with no answers yet is
  * still a question. A commit the database refuses as unable to generate
- * (REQ-011) is neither a failure nor a new state: it is the confirm step with
- * the step's own validation line saying which answer to change.
+ * (REQ-011) is neither a failure nor a new state: it is the review step with
+ * the step's own validation line saying which choice to change.
  */
 import { useReducer, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -48,21 +56,14 @@ import {
   blockedReason,
   EMPTY_DRAFT,
   EQUIPMENT,
-  EXPERIENCE_LEVELS,
-  GOALS,
   labelOf,
-  LIMITATIONS_INTRO,
-  LIMITATIONS_NOTE_HELP,
-  LIMITATIONS_NOTE_NEEDS_PATTERN,
-  LIMITATIONS_NOTE_PLACEHOLDER,
   locationName,
-  MOVEMENT_PATTERNS,
+  NAME_PLACE_REASON,
   ONBOARDING_STEPS,
   onboardingReducer,
-  SECTIONS,
   STEP_TITLES,
   TIERS,
-  toAnswers,
+  toSetupCommit,
   type OnboardingAction,
   type OnboardingDraft,
   type OnboardingStep,
@@ -85,11 +86,16 @@ export const COMMIT_FAILED_TITLE = 'Your setup didn’t save'
 /** Plain language for the one fact a failed commit guarantees. */
 export const COMMIT_FAILED_MESSAGE =
   'Nothing was stored, and your answers are still here. Try again when you’re ready.'
-/** The goal-derived section preview's caption and its one explanatory line. */
-export const SECTION_PREVIEW_CAPTION = 'Sections this goal enables'
-export const SECTION_PREVIEW_NOTE =
-  'A workout draws from these and may leave one out when it doesn’t suit the session. Change them later in Settings.'
-const SECTION_PREVIEW_ID = 'onboarding-section-preview'
+/** The forward action on Equipment. */
+export const CONTINUE_LABEL = 'Continue'
+/** The commit, on Review your setup. */
+export const SAVE_SETUP_LABEL = 'Save setup'
+/** The same commit again, after a failed one. */
+export const RETRY_SETUP_LABEL = 'Try again'
+/** The place's name field on Equipment. */
+export const PLACE_NAME_LABEL = 'Place name'
+/** The gym setup choice on Equipment. */
+export const GYM_SETUP_LEGEND = 'Gym setup'
 
 type Commit =
   | { readonly status: 'idle' }
@@ -111,8 +117,9 @@ export function Onboarding() {
   const navigate = useNavigate()
 
   const presentation = useWorkoutExperiencePresentation()
+  // The review app's preview seeds the draft; the product starts from nothing.
   const preview = presentation?.equipmentSetupDraft
-  const steps = preview ? (['location','confirm'] as const) : ONBOARDING_STEPS
+  const steps = ONBOARDING_STEPS
   const [draft, dispatch] = useReducer(onboardingReducer, preview ?? EMPTY_DRAFT)
   const [index, setIndex] = useState(0)
   const [direction, setDirection] = useState<Direction>('forward')
@@ -120,7 +127,7 @@ export function Onboarding() {
 
   const step = steps[index] ?? 'confirm'
   const blocked = blockedReason(step, draft)
-  const answers = toAnswers(draft)
+  const commitment = toSetupCommit(draft)
   // The reducer answers the same object for an edit that changes nothing, so
   // identity is exactly "these are still the answers that were refused".
   const refusal =
@@ -135,10 +142,10 @@ export function Onboarding() {
   }
 
   async function submit() {
-    if (answers === null || user === null) return
+    if (commitment === null || user === null) return
 
     setCommit({ status: 'committing' })
-    const committed = await userData.completeOnboarding(answers)
+    const committed = await userData.completeSetup(commitment)
 
     if (!committed.ok) {
       setCommit(
@@ -188,12 +195,12 @@ export function Onboarding() {
               <Button
                 variant="primary"
                 size="lg"
-                disabled={answers === null}
+                disabled={commitment === null}
                 onClick={() => {
                   void submit()
                 }}
               >
-                {commit.status === 'failed' ? 'Try again' : 'Finish setup'}
+                {commit.status === 'failed' ? RETRY_SETUP_LABEL : SAVE_SETUP_LABEL}
               </Button>
             ) : (
               <Button
@@ -205,7 +212,7 @@ export function Onboarding() {
                   go(index + 1, 'forward')
                 }}
               >
-                {step === 'limitations' && draft.avoidPatterns.length === 0 ? 'Skip' : 'Next'}
+                {CONTINUE_LABEL}
               </Button>
             )}
             {index > 0 && (
@@ -248,7 +255,10 @@ export function Onboarding() {
                 </>
               )}
               <StepView step={step} draft={draft} dispatch={dispatch} />
-              {blocked !== null && <p style={{ margin: 0 }}>{blocked}</p>}
+              {/* A blank name is said on its own field; anything else here. */}
+              {blocked !== null && blocked !== NAME_PLACE_REASON && (
+                <p style={{ margin: 0 }}>{blocked}</p>
+              )}
               {refusal !== null && (
                 <p role="alert" style={{ margin: 0 }}>
                   {refusal}
@@ -273,8 +283,20 @@ function StepView({ step, draft, dispatch }: StepProps) {
     case 'location':
       return (
         <>
+          <Input
+            label={PLACE_NAME_LABEL}
+            name="location_name"
+            value={draft.name}
+            autoComplete="off"
+            onChange={(value) => {
+              dispatch({ type: 'name', value })
+            }}
+            errorText={
+              blockedReason(step, draft) === NAME_PLACE_REASON ? NAME_PLACE_REASON : undefined
+            }
+          />
           <ChoiceGroup
-            legend="Setup"
+            legend={GYM_SETUP_LEGEND}
             name="tier"
             options={choices(TIERS)}
             value={draft.tier ?? undefined}
@@ -299,127 +321,22 @@ function StepView({ step, draft, dispatch }: StepProps) {
           )}
         </>
       )
-    case 'experience':
-      return (
-        <ChoiceGroup
-          legend="Experience"
-          name="experience"
-          options={choices(EXPERIENCE_LEVELS)}
-          value={draft.experience ?? undefined}
-          onChange={(next) => {
-            const level = EXPERIENCE_LEVELS.find((option) => option.value === single(next))
-            if (level) dispatch({ type: 'experience', value: level.value })
-          }}
-        />
-      )
-    case 'goals':
-      return (
-        <>
-          <ChoiceGroup
-            legend="Goal"
-            name="goal"
-            options={choices(GOALS)}
-            value={draft.goal ?? undefined}
-            onChange={(next) => {
-              const goal = GOALS.find((option) => option.value === single(next))
-              if (goal) dispatch({ type: 'goal', value: goal.value })
-            }}
-          />
-          {draft.goal !== null && <SectionPreview sections={draft.sections} />}
-        </>
-      )
-    case 'limitations':
-      return (
-        <>
-          <p style={{ margin: 0 }}>{LIMITATIONS_INTRO}</p>
-          <CheckboxGroup legend="Work around">
-            {MOVEMENT_PATTERNS.map((pattern) => (
-              <Checkbox
-                key={pattern.value}
-                label={pattern.label}
-                checked={draft.avoidPatterns.includes(pattern.value)}
-                onChange={() => {
-                  dispatch({ type: 'pattern', value: pattern.value })
-                }}
-              />
-            ))}
-          </CheckboxGroup>
-          <Input
-            label="Note · optional"
-            name="limitations_note"
-            multiline
-            rows={3}
-            value={draft.note}
-            onChange={(value) => {
-              dispatch({ type: 'note', value })
-            }}
-            placeholder={LIMITATIONS_NOTE_PLACEHOLDER}
-            // The note is stored with the ticked patterns, and `toAnswers`
-            // drops it when there are none — so the guidance says so first.
-            helperText={
-              draft.avoidPatterns.length === 0
-                ? LIMITATIONS_NOTE_NEEDS_PATTERN
-                : LIMITATIONS_NOTE_HELP
-            }
-          />
-        </>
-      )
     case 'confirm':
       return <Summary draft={draft} />
   }
 }
 
-/**
- * U10 / U16: the sections the chosen goal enables, as information. A list of
- * plain rows under a caption — no checkbox, no tick, nothing focusable — so it
- * cannot be read as a control, and it is the draft's own `sections`, so what
- * it shows is exactly what the commit stores. Settings is where they change.
- */
-function SectionPreview({ sections }: { sections: OnboardingDraft['sections'] }) {
-  return (
-    <div className="clr-stack clr-stack--tight">
-      <p id={SECTION_PREVIEW_ID} className="label" style={{ margin: 0 }}>
-        {SECTION_PREVIEW_CAPTION}
-      </p>
-      <ListFrame
-        as="ul"
-        aria-labelledby={SECTION_PREVIEW_ID}
-        style={{ listStyle: 'none', margin: 0, padding: 0 }}
-      >
-        {sections.map((section) => {
-          const option = SECTIONS.find((candidate) => candidate.value === section)
-          return (
-            <ListRow as="li" key={section}>
-              <span>{option?.label ?? section}</span>
-              {option?.description !== undefined && (
-                <span style={{ display: 'block', color: 'var(--text-secondary)' }}>
-                  {option.description}
-                </span>
-              )}
-            </ListRow>
-          )
-        })}
-      </ListFrame>
-      <p style={{ margin: 0, color: 'var(--text-secondary)' }}>{SECTION_PREVIEW_NOTE}</p>
-    </div>
-  )
-}
-
-/** What will be stored, read back once before it is. */
+/** What will be stored, read back once before it is: the place and its equipment. */
 function Summary({ draft }: { draft: OnboardingDraft }) {
-  const presentation = useWorkoutExperiencePresentation()
   const rows: [string, string][] = [
-    ['Setup', draft.tier === null ? 'Not chosen' : locationName(draft.tier)],
+    [PLACE_NAME_LABEL, draft.name.trim() === '' ? 'Not named' : draft.name.trim()],
+    [GYM_SETUP_LEGEND, draft.tier === null ? 'Not chosen' : locationName(draft.tier)],
     ['Equipment', listOf(EQUIPMENT, draft.equipment)],
-    ['Experience', draft.experience === null ? 'Not chosen' : labelOf(EXPERIENCE_LEVELS, draft.experience)],
-    ['Goal', draft.goal === null ? 'Not chosen' : labelOf(GOALS, draft.goal)],
-    ['Sections', listOf(SECTIONS, draft.sections)],
-    ['Work around', listOf(MOVEMENT_PATTERNS, draft.avoidPatterns)],
   ]
 
   return (
     <ListFrame as="dl">
-      {rows.filter(([term]) => !presentation?.equipmentSetupDraft || ['Setup','Equipment'].includes(term)).map(([term, value]) => (
+      {rows.map(([term, value]) => (
         <ListRow key={term}>
           <dt className="label">{term}</dt>
           <dd>{value}</dd>

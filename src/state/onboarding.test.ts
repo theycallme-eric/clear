@@ -6,6 +6,11 @@
  * steps' own words, and the draft is a value nothing about a refusal touches,
  * so "every entered value preserved" is the reducer's contract rather than
  * something the screen has to arrange.
+ *
+ * V4 (TASK-003): the draft is the setup's — the place, its gym setup and its
+ * equipment — and the commit is `toSetupCommit`. The Goal, Experience and
+ * limitation draft cases this file held went with those steps; the setup's
+ * own cases are `v4-onboarding.test.ts`.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -19,9 +24,8 @@ import {
   MOVEMENT_PATTERNS,
   onboardingReducer,
   SECTIONS,
-  SECTIONS_BY_GOAL,
   TIERS,
-  toAnswers,
+  toSetupCommit,
   viabilityRefusalMessage,
   type OnboardingAction,
   type OnboardingDraft,
@@ -199,33 +203,27 @@ describe('the draft a refusal leaves behind', () => {
   const ANSWERED = draftFrom([
     { type: 'tier', value: 'minimal' },
     { type: 'equipment', value: 'resistance_bands' },
-    { type: 'experience', value: 'some' },
-    { type: 'goal', value: 'strength' },
-    { type: 'section', value: 'carries' },
-    { type: 'pattern', value: 'pull' },
-    { type: 'note', value: 'Left shoulder' },
+    { type: 'name', value: 'Spare room' },
   ])
 
   it('is the same payload on a second attempt: nothing about a refusal edits it', () => {
-    expect(toAnswers(ANSWERED)).toEqual({
-      location_name: 'Minimal',
+    expect(toSetupCommit(ANSWERED)).toEqual({
+      location_name: 'Spare room',
       location_tier: 'minimal',
       equipment: ['bodyweight', 'foam_roller'],
-      experience_level: 'some',
-      goal_preset: 'strength',
-      enabled_sections: ['warmup', 'primary_lift', 'accessory', 'carries', 'core', 'cooldown'],
-      avoid_patterns: ['pull'],
-      note: 'Left shoulder',
+      goal_preset: 'balanced',
+      enabled_sections: ['warmup', 'primary_lift', 'accessory', 'core', 'conditioning', 'cooldown'],
+      defaults_version: 'v4-setup-defaults.1',
     })
-    expect(toAnswers(ANSWERED)).toEqual(toAnswers(ANSWERED))
+    expect(toSetupCommit(ANSWERED)).toEqual(toSetupCommit(ANSWERED))
   })
 
   it('keeps every other answer when the named choice is corrected', () => {
-    const corrected = onboardingReducer(ANSWERED, { type: 'section', value: 'carries' })
+    const corrected = onboardingReducer(ANSWERED, { type: 'equipment', value: 'resistance_bands' })
 
     expect(corrected).toEqual({
       ...ANSWERED,
-      sections: ANSWERED.sections.filter((section) => section !== 'carries'),
+      equipment: ['bodyweight', 'resistance_bands', 'foam_roller'],
     })
     expect(corrected).not.toBe(ANSWERED)
   })
@@ -233,34 +231,24 @@ describe('the draft a refusal leaves behind', () => {
   it('answers the same draft for a choice that changes nothing', () => {
     // The screen shows a refusal for as long as the refused draft is the draft.
     expect(onboardingReducer(ANSWERED, { type: 'tier', value: 'minimal' })).toBe(ANSWERED)
-    expect(onboardingReducer(ANSWERED, { type: 'goal', value: 'strength' })).toBe(ANSWERED)
+    expect(onboardingReducer(ANSWERED, { type: 'name', value: 'Spare room' })).toBe(ANSWERED)
   })
 })
 
 describe('the presets onboarding offers', () => {
-  it('produce a payload for every tier and every Goal, unedited', () => {
+  it('produce a setup commit for every tier, unedited', () => {
     for (const tier of TIERS) {
-      for (const goal of GOALS) {
-        const answers = toAnswers(
-          draftFrom([
-            { type: 'tier', value: tier.value },
-            { type: 'experience', value: 'new' },
-            { type: 'goal', value: goal.value },
-          ]),
-        )
+      const commit = toSetupCommit(draftFrom([{ type: 'tier', value: tier.value }]))
 
-        expect(answers, `${tier.value} × ${goal.value}`).toMatchObject({
-          location_tier: tier.value,
-          equipment: EQUIPMENT_BY_TIER[tier.value],
-          goal_preset: goal.value,
-          enabled_sections: SECTIONS_BY_GOAL[goal.value],
-          avoid_patterns: [],
-        })
-      }
+      expect(commit, tier.value).toMatchObject({
+        location_name: tier.label,
+        location_tier: tier.value,
+        equipment: EQUIPMENT_BY_TIER[tier.value],
+      })
     }
   })
 
-  it('offer every tier the schema has and every Goal but active recovery', () => {
+  it('offer every tier the schema has, and keep every Goal but active recovery for stored values', () => {
     expect(TIERS.map((tier) => tier.value)).toEqual(ENUMS.equipment_tier)
     expect(GOALS.map((goal) => goal.value).sort()).toEqual([...TRAINING_GOALS].sort())
   })

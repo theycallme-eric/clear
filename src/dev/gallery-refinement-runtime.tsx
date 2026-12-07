@@ -56,9 +56,9 @@ function memoryWorkoutClients(notes: Map<string, string | null>): WorkoutClients
   }) as unknown as WorkoutClients
 }
 
-let setupDraft = onboardingReducer(EMPTY_DRAFT, { type: 'tier', value: 'full' })
-setupDraft = onboardingReducer(setupDraft, { type: 'experience', value: 'some' })
-setupDraft = onboardingReducer(setupDraft, { type: 'goal', value: 'balanced' })
+// V4 (TASK-003): setup asks the place and its equipment only, so the sample
+// draft is a full gym and nothing else.
+const setupDraft = onboardingReducer(EMPTY_DRAFT, { type: 'tier', value: 'full' })
 
 /** The values the approved Round 7 captures were rendered with. */
 /** The gallery's presentation carries every sample input the product leaves out. */

@@ -115,9 +115,13 @@ export const isUatEmail = (/** @type {unknown} */ email, /** @type {string} */ n
  * @param {Record<string, readonly string[]>} inputs.equipmentByTier
  * @param {readonly string[]} inputs.sectionOrder  `section_type`, in enum order.
  * @param {{ goal: string, tier: string, enabledSections: string[], equipment: string[] }} inputs.mirror
+ * @param {{ goal_preset: string, enabled_sections: readonly string[] }} [inputs.setupDefaults]
+ *   V4 (TASK-003): what Setup commits for a new user, who is asked no Goal.
+ *   Without it the new user is the pre-V4 plan's Strength athlete, which is
+ *   the plan the committed release record was made with.
  * @returns {UatEntry[]}
  */
-export function buildUatPlan({ sectionsByGoal, equipmentByTier, sectionOrder, mirror }) {
+export function buildUatPlan({ sectionsByGoal, equipmentByTier, sectionOrder, mirror, setupDefaults }) {
   const ordered = (/** @type {readonly string[]} */ sections) =>
     sectionOrder.filter((section) => sections.includes(section))
 
@@ -140,8 +144,20 @@ export function buildUatPlan({ sectionsByGoal, equipmentByTier, sectionOrder, mi
   })
 
   return [
-    // Onboarded in the browser: the walk's own choices write this state.
-    preset('new_user', 'sign_up', 'strength', 'full'),
+    // Onboarded in the browser: the walk's own choices write this state. V4
+    // Setup (TASK-003) asks for the place and its equipment only and commits
+    // its defaults' Goal and sections.
+    setupDefaults === undefined
+      ? preset('new_user', 'sign_up', 'strength', 'full')
+      : {
+          id: 'new_user',
+          door: /** @type {const} */ ('sign_up'),
+          goal: setupDefaults.goal_preset,
+          tier: 'full',
+          equipment: [...equipmentByTier.full],
+          sections: ordered(setupDefaults.enabled_sections),
+          focus: UAT_FOCUS,
+        },
     preset('returning_user', 'sign_in', 'hypertrophy', 'home'),
     preset('default_preset', 'sign_in', 'balanced', 'full'),
     {

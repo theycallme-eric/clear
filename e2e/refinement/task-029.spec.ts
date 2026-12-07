@@ -156,7 +156,8 @@ function rowsOf(page: Page, context: Context, structure: (typeof STRUCTURES)[num
 /** Every shipped skin: the label colour is resolved per skin. */
 const SKINS = ['clear', 'vapour', 'signal', 'mono'] as const
 type Skin = (typeof SKINS)[number]
-const SETUP_STEP = 'What’s your gym setup?'
+// V4 TASK-003: Setup's first step is Equipment.
+const SETUP_STEP = 'Equipment'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The synthetic app
