@@ -9,7 +9,7 @@
  * PostgREST correctly; ENV-07's suite is where Postgres agreeing is settled.
  */
 
-import type { WorkoutSessionRow } from '../state/schemas'
+import type { WorkoutSectionRow, WorkoutSessionRow } from '../state/schemas'
 
 export interface HistoryDoubleOptions {
   /** The project URL the client is configured with. */
@@ -20,6 +20,13 @@ export interface HistoryDoubleOptions {
   users: Record<string, string>
   /** Rows in the table, in any order — the double sorts as PostgREST would. */
   sessions?: readonly WorkoutSessionRow[]
+  /**
+   * `workout_sections` rows, for the history read's embed (V4 TASK-007). A
+   * select naming `workout_sections(section_type)` gets each session's own,
+   * as PostgREST embeds through the `session_id` foreign key; one that does not
+   * gets the rows as stored.
+   */
+  sections?: readonly Pick<WorkoutSectionRow, 'session_id' | 'section_type' | 'order_index'>[]
   /** Answers every read with this status instead, for the error state. */
   failWith?: number
 }
@@ -91,8 +98,19 @@ export function createHistoryDouble(options: HistoryDoubleOptions): HistoryDoubl
 
     const offset = Number(params.get('offset') ?? 0)
     const limit = params.get('limit')
+    const page = visible.slice(offset, limit === null ? undefined : offset + Number(limit))
 
-    return visible.slice(offset, limit === null ? undefined : offset + Number(limit))
+    // Resource embedding: only when the select names it, and only the named
+    // column. The sections are the session's own (owner RLS through the session).
+    const embeds = (params.get('select') ?? '').includes('workout_sections(section_type)')
+    if (!embeds) return page
+    return page.map((row) => ({
+      ...row,
+      workout_sections: (options.sections ?? [])
+        .filter((section) => section.session_id === row.id)
+        .sort((left, right) => left.order_index - right.order_index)
+        .map((section) => ({ section_type: section.section_type })),
+    }))
   }
 
   return { fetch: fetchImpl, requests: () => seen }

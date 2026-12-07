@@ -370,10 +370,9 @@ deployed function, Deno, migration or SQL was used.
    meaning plus a saved composition without conditioning, read by `intensityEffectOf`. A dedicated
    marker needs a v2 `request_meaning` and a CHECK change, which needs a migration and an owner
    decision.
-3. **Labels where the composition is known.** The History list rows, Home's recent rows and the
-   favorites list still print "Intensity N/10" from the row's `effective_intensity`. Their rows carry
-   no composition, so they cannot tell whether conditioning was applied without a stored marker
-   (item 2) or a composition read. To TASK-018 or the owner.
+3. ~~**Labels where the composition is known.** The History list rows, Home's recent rows and the
+   favorites list still print "Intensity N/10"…~~ **Resolved in repair round 1** (below): the review
+   rejected AC-V4-007-03 on exactly this, and TASK-018 does not cover it.
 4. **Deload triggers** (`src/state/deload.ts` D4/D6) still count sessions at intensity ≥7 / ≤4 / a
    weekly average ≤5 as training load. Per "deload/re-entry behavior remains independent" I left them
    unchanged. With V4 meaning, that intensity is conditioning demand; the owner may want those
@@ -393,6 +392,120 @@ deployed function, Deno, migration or SQL was used.
      - a Recovery V4 workout also shows none.
 9. `src/state/progression.ts:573` still has the doc comment "Reps in reserve the intensity implies".
    It is TASK-011's area, being edited in parallel, so I did not touch it.
+
+## Repair round 1 (2026-12-07)
+
+### Finding
+
+Review `reviews/TASK-007-a1-74223d068b6d.json` met AC-01, AC-02, AC-04 and JOURNEY-006, and rejected
+AC-V4-007-03. Its "the workout carries no exertion label derived from it" half was not met: a V4
+workout saved with conditioning omitted at Intensity 9 still read "Intensity 9/10" in three places:
+
+- the `/history` list (`src/ui/history-list.tsx:221`, from `src/state/history.ts:215`);
+- Home's recent list (`history-list.tsx:357`);
+- the favorites line (`src/state/favorites.ts:305`).
+
+### Approach chosen, and why
+
+- **Dropping the label for every V4 row was rejected.** It is the smaller change, but it would also
+  drop it from a V4 session whose composition held conditioning. The coordinator requires those to
+  keep their label.
+- **What the lists need is whether the composition held conditioning.** This comes from the row's
+  `request_meaning` plus its section types, the same rule `intensityEffectOf` already applies on
+  Review and `/history/:id`. No migration is needed.
+- **History list and Home recents:** the history read (`src/data/history.ts`, HIST-01's one read for
+  `/history`, Home and Generate) now embeds `workout_sections(section_type)` in the same PostgREST
+  request.
+  - The query becomes `select=*,workout_sections(section_type)`; owner RLS on `workout_sections`
+    already exists in migration 3.
+  - The wrapper gained a typed `embed` option (`src/data/supabase.ts`).
+  - `historySessionRowSchema` in `schemas.ts` adds the optional embed; `workoutSessionListSchema` now
+    parses it. Rows without it parse exactly as before.
+  - `historyEntries` labels a row only through `intensityLabelOf(intensityEffectOf(...))`:
+    - a legacy row (no meaning) keeps `effective_intensity`;
+    - a V4 row is labelled only when its embedded types include `conditioning`;
+    - a V4 row read without its composition claims nothing (null).
+  - `HistorySessionEntry.intensity` is `number | null`, and both list rows render the
+    `Intensity N/10` span only when it is non-null.
+- **Favorites line:** the `saved_workouts` row already carries `workout_snapshot`, which holds
+  `request_meaning` and `workout.sections`. `favoriteEntry` reads it leniently and applies the same
+  rule: the meta is `Full body · 45 min` when no effect was applied, and legacy favorites are
+  unchanged.
+- **Unchanged, as directed:** the Accept switch, the structural recording and deload. Home's "Last
+  time: … · intensity N." summary also stays: it restates the last *request*, is not a label on a
+  workout, and was not in the finding.
+
+### Changes
+
+- `src/data/supabase.ts` (`embed`)
+- `src/data/history.ts`
+- `src/state/schemas.ts` (`historySessionRowSchema`, `HistorySessionRow`)
+- `src/state/history.ts`
+- `src/ui/history-list.tsx`
+- `src/state/favorites.ts`
+- `src/test/history-double.ts`: transcribes PostgREST embedding, only when the select names it.
+
+### Tests (fail before the fix)
+
+**`src/data/v4-intensity-separation.test.ts`** gained one case, so the file has 17. The case "AC-V4-007-03
+lists: … no Intensity on /history, Home's recent list or the favorites line":
+
+- Setup: two V4 sessions are generated at Intensity 9 through the offline lane (one with conditioning,
+  one omitted) and saved through the real sessions client. A legacy row at 9 is added. The real
+  history client reads them from the history double with the embed.
+- Read: the select is `*,workout_sections(section_type)`.
+- Labels on `/history` entries and Home's `recentWorkouts`: omitted → null, V4 with conditioning → 9,
+  legacy → 9.
+- A V4 row read without its sections → null.
+- Favorites lines from each saved session's snapshot:
+  - omitted → `Full body · 45 min`;
+  - with conditioning → `… · Intensity 9/10`;
+  - a pre-V4 snapshot (no meaning) → `… · Intensity 9/10`.
+
+Mutation checks for that case (each restored and confirmed byte-identical) each fail 1 case:
+
+- history label unconditional (the pre-fix code);
+- favorites label unconditional (the pre-fix code);
+- the history read without the embed.
+
+**`e2e/v4/task-007-intensity.spec.ts`**: the recovery case (phone 320) now continues after Start.
+
+- The saved omitted session is completed through the transcribed `complete_session`.
+- The served history adds a V4 row whose composition held conditioning (Intensity 7) beside the legacy
+  rows. Each row is embedded with its section types when the select names them, as PostgREST does.
+- Its favorite (built by `favoriteDraft` from the `session_as_generated` record) and a pre-V4 favorite
+  are served.
+- `/history`: the omitted row has no "Intensity", the V4 row shows `Intensity 7/10`, a legacy row
+  shows `Intensity 10/10`, and the request's select was `*,workout_sections(section_type)`.
+- Home's recent list: the same three readings.
+- `/?tab=favorites`: the omitted line reads `Full body · 45 min` with no Intensity; the legacy one
+  reads `Full body · 45 min · Intensity 9/10`.
+- axe runs on each screen through `visit`.
+- With the pre-fix labels restored, this case fails at the `/history` row ("Intensity 9/10" present).
+
+### Failures and corrections
+
+- Home's recent titles drop a trailing "session" ("Synthetic V4 conditioning"). The e2e selectors
+  were changed to match.
+- A duplicate `saved` identifier in the spec was renamed to `favoriteLine`.
+- The first lint run had 2 errors: unused `_sections` / `_meaning` destructuring in the new unit case.
+  Both were replaced with explicit `undefined` overrides, in the e2e as well.
+
+### Verification (exact, on the final tree)
+
+- `npx vitest run src/data/v4-intensity-separation.test.ts --passWithNoTests=false`: 17 passed.
+- `node …/agent-runner-v2/bin/v2.mjs with-lock -- npx playwright test e2e/v4/task-007-intensity.spec.ts --project=mobile`:
+  2 passed.
+- `npm test`: exit 0; 291 files; 6739 passed and 18 skipped. The skips are the backend cases, with no
+  credentials here, so they are **not proof**.
+- `npx tsc --noEmit`: exit 0.
+- `npm run lint`: exit 0, with 0 errors and 175 warnings, the same as base.
+- `npm run build`: exit 0.
+- **Backend note.** The hosted history read now asks PostgREST for `workout_sections(section_type)`.
+  The foreign key `workout_sections.session_id → workout_sessions.id`, the `authenticated` grant and
+  the owner select policy all exist (migration 3). This was not exercised against a backend here; the
+  controller's backend cases (`v4-observation-reader.integration.test.ts` reads the same history page)
+  will.
 
 ## Next action
 

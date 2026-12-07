@@ -31,6 +31,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
+import { createHistoryClient } from './history'
 import { createSessionsClient } from './sessions'
 import { createGenerationDatabase } from '../../supabase/functions/_shared/generate.ts'
 import { DURATION_TOLERANCE, estimateDuration } from '../../supabase/functions/_shared/duration.ts'
@@ -68,7 +69,10 @@ import {
   serializeConditioningDirective,
 } from '../state/conditioning-intensity'
 import { COMPOSITION_POLICY_VERSION } from '../state/composition-policy'
+import { favoriteDraft, favoriteEntry } from '../state/favorites'
 import { initialDraft, requestFrom, resolveGeneration, withIntensity } from '../state/generation-form'
+import { historyEntries, type HistorySessionEntry } from '../state/history'
+import { recentWorkouts } from '../state/home'
 import { INTENSITY_BY_GOAL } from '../state/intensity'
 import { applyLoadOverrides, reviewLoadSuggestions } from '../state/load-suggestions'
 import { programIntensityStart, resolveProgram } from '../state/program'
@@ -78,6 +82,7 @@ import {
   REQUEST_MEANING_VERSION,
   generationSuccessSchema,
   type GenerationOutput,
+  type SavedWorkoutRow,
   type SessionAcceptance,
   type SessionSnapshot,
   type WorkoutSessionRow,
@@ -85,6 +90,7 @@ import {
 import { sessionDetail } from '../state/session-detail'
 import { nextWorkout, suggestionEligibility } from '../state/session-suggestion'
 import { makeSessionRow } from '../test/factories'
+import { createHistoryDouble } from '../test/history-double'
 import {
   LANE_USER_ID,
   completion,
@@ -510,6 +516,89 @@ describe('AC-V4-007-03 ineligible or Recovery: no lifting effect; eligible but o
     }))).toBeNull()
     expect(intensityEffectOf({ request_meaning: { version: 9 }, effective_intensity: 3, sectionTypes: [] }))
       .toEqual({ kind: 'unreadable' })
+  })
+})
+
+/** A favorite row as `save_favorite` stores it, from a saved session's reconstruction. */
+function favoriteRowOf(reconstruction: Parameters<typeof favoriteDraft>[0], id: string): SavedWorkoutRow {
+  const draft = favoriteDraft(reconstruction)
+  if (!draft.ok) throw new Error(`favorite draft refused: ${JSON.stringify(draft.error)}`)
+  return {
+    ...draft.value,
+    id,
+    user_id: LANE_USER_ID,
+    times_completed: 0,
+    last_completed_at: null,
+    created_at: '2026-12-07T12:00:00.000Z',
+    updated_at: '2026-12-07T12:00:00.000Z',
+  }
+}
+
+describe('AC-V4-007-03 lists: the saved omitted workout carries no Intensity on /history, Home’s recent list or the favorites line', () => {
+  it('reads each session’s section types with the history page and labels only an applied V4 effect or a legacy session', async () => {
+    // Two V4 sessions saved through Start: one composed with conditioning at
+    // Intensity 9, one with conditioning omitted at Intensity 9.
+    const lane = createCompositionLane(INTENSITY_LANE, [
+      completion(higherDemandWorkout()),
+      completion(omittedConditioningWorkout()),
+    ])
+    const accepted: SessionAcceptance[] = []
+    for (const request of [intensityRequest(HIGHER_INTENSITY), { ...intensityRequest(HIGHER_INTENSITY), request_id: 'req_task007_i9b' }]) {
+      const answer = await lane.generate(request, undefined, GENERATION_V4_ACCEPT)
+      expect(answer.status).toBe(200)
+      accepted.push(generationSuccessSchema.parse(answer.body).acceptance)
+    }
+    const applied = await save(lane, accepted[0])
+    const omitted = await save(lane, accepted[1])
+    const store = lane.sessions.store()
+    // A session saved before V4, at the same 9: no meaning, its old label.
+    const legacy = makeSessionRow({
+      id: '00000000-0000-4000-8000-0000000007f9', user_id: LANE_USER_ID, date: '2026-12-01',
+      created_at: '2026-12-01T09:00:00.000Z', started_at: '2026-12-01T09:00:00.000Z',
+      completed_at: '2026-12-01T09:45:00.000Z', requested_intensity: 9, effective_intensity: 9,
+    })
+    expect(legacy).not.toHaveProperty('request_meaning')
+
+    // HIST-01's one read, against PostgREST's embedding of each session's sections.
+    const double = createHistoryDouble({
+      url: 'https://clear.test', anonKey: 'anon', users: { token: LANE_USER_ID },
+      sessions: [...store.sessions, legacy],
+      sections: store.sections,
+    })
+    const page = await createHistoryClient({
+      url: 'https://clear.test', anonKey: 'anon', accessToken: 'token', fetch: double.fetch,
+    }).page(LANE_USER_ID)
+    if (!page.ok) throw new Error('history read failed')
+    expect(double.requests()[0].query.get('select')).toBe('*,workout_sections(section_type)')
+    const byId = (entries: readonly HistorySessionEntry[]) =>
+      Object.fromEntries(entries.map((entry) => [entry.id, entry.intensity]))
+    const labels = {
+      [applied.snapshot.session.id]: HIGHER_INTENSITY,
+      [omitted.snapshot.session.id]: null,
+      [legacy.id]: 9,
+    }
+
+    // /history's rows.
+    const history = historyEntries(page.value.sessions, { now: new Date('2026-12-08T12:00:00.000Z'), timeZone: 'UTC' })
+      .filter((entry): entry is HistorySessionEntry => entry.kind === 'session')
+    expect(byId(history)).toEqual(labels)
+    // Home's recent list, read from the same page.
+    expect(byId(recentWorkouts(page.value.sessions, { now: new Date('2026-12-08T12:00:00.000Z'), timeZone: 'UTC' })))
+      .toEqual(labels)
+    // A V4 row read without its composition claims nothing.
+    const bare = page.value.sessions.map((row) => ({ ...row, workout_sections: undefined }))
+    expect(byId(historyEntries(bare).filter((entry): entry is HistorySessionEntry => entry.kind === 'session')))
+      .toEqual({ ...labels, [applied.snapshot.session.id]: null })
+
+    // The favorites line, from each saved session's snapshot.
+    const meta = (row: SavedWorkoutRow) => favoriteEntry(row, 'UTC').meta
+    expect(meta(favoriteRowOf(omitted.reconstruction, '00000000-0000-4000-8000-0000000007a1'))).toBe('Full body · 45 min')
+    expect(meta(favoriteRowOf(applied.reconstruction, '00000000-0000-4000-8000-0000000007a2'))).toBe('Full body · 45 min · Intensity 9/10')
+    // A favorite saved before V4 (no meaning in its snapshot) keeps its label.
+    const legacyFavorite = favoriteRowOf(omitted.reconstruction, '00000000-0000-4000-8000-0000000007a3')
+    const legacySnapshot = { ...(legacyFavorite.workout_snapshot as Record<string, unknown>), request_meaning: undefined }
+    expect(meta({ ...legacyFavorite, workout_snapshot: legacySnapshot, snapshot_contract_version: '4.2.0' }))
+      .toBe('Full body · 45 min · Intensity 9/10')
   })
 })
 

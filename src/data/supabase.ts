@@ -121,6 +121,13 @@ export interface OrderBy<T extends TableName> {
 export interface SelectQuery<T extends TableName> {
   /** Omitted means every column. */
   readonly columns?: readonly (keyof Tables<T> & string)[]
+  /**
+   * PostgREST resource embedding, appended to the select list as
+   * `table(column,…)`: a related table's columns read in the same request
+   * (V4 TASK-007: the section types a history row's session holds). The
+   * embedded table's own RLS applies, as to any read.
+   */
+  readonly embed?: Readonly<Partial<Record<TableName, readonly string[]>>>
   /** Equality only. Anything richer is a named RPC, where SQL can be reviewed. */
   readonly where?: Filterable<T>
   readonly order?: readonly OrderBy<T>[]
@@ -204,7 +211,12 @@ export function createSupabaseClient(config: SupabaseConfig): SupabaseClient {
   const table = <T extends TableName>(name: T): TableClient<T> => ({
     async select(query = {}) {
       const params = new URLSearchParams({
-        select: query.columns === undefined ? '*' : query.columns.join(','),
+        select: [
+          query.columns === undefined ? '*' : query.columns.join(','),
+          ...Object.entries(query.embed ?? {}).map(
+            ([related, columns]) => `${related}(${(columns ?? []).join(',')})`,
+          ),
+        ].join(','),
       })
       applyFilters(params, query.where)
       if (query.order !== undefined && query.order.length > 0) {

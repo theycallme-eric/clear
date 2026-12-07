@@ -19,7 +19,10 @@
  *   AC-V4-007-03  (recovery path) the omitted-conditioning Review has no
  *                 Intensity reading and the same lifting; Start saves the
  *                 session with its conditioning-only meaning and no
- *                 conditioning section.
+ *                 conditioning section; once finished, that workout carries no
+ *                 Intensity on /history, Home's recent list or its favorites
+ *                 line, while a V4 session with conditioning and legacy
+ *                 sessions keep theirs.
  *   AC-V4-007-04  what composition received differs only in the slider value
  *                 and its versioned conditioning directive.
  *
@@ -39,11 +42,14 @@ import type { Page, Route } from '@playwright/test'
 
 import { readE2eEnv } from '../../scripts/e2e/env.mjs'
 import { intensityEffectOf } from '../../src/state/conditioning-intensity'
+import { favoriteDraft } from '../../src/state/favorites'
 import {
   GENERATION_SINGLE_ATTEMPT_ACCEPT,
   GENERATION_V4_ACCEPT,
   generationRequestSchema,
+  sessionReconstructionSchema,
   type GenerationRequest,
+  type SavedWorkoutRow,
   type WorkoutSessionRow,
 } from '../../src/state/schemas'
 import { makeSessionRow } from '../../src/test/factories'
@@ -188,6 +194,11 @@ async function syntheticApp(page: Page, replies: readonly ProviderReply[]) {
   })
   const names = new Map(seededCatalog().map((exercise) => [exercise.id, exercise.name]))
   const unexpected: string[] = []
+  // Rows the history read serves beside the athlete's legacy history and what
+  // Start saved, each with the section types PostgREST would embed for it.
+  const extraHistory: { row: WorkoutSessionRow; sectionTypes: readonly string[] }[] = []
+  const favorites: SavedWorkoutRow[] = []
+  const historySelects: string[] = []
   const generations: { readonly body: GenerationRequest; readonly accept: string }[] = []
   const sessionCalls: string[] = []
   const guard = await installDeterministicCapture(page, { skin: 'clear', reducedMotion: true })
@@ -222,7 +233,29 @@ async function syntheticApp(page: Page, replies: readonly ProviderReply[]) {
       if (name === 'locations') {
         return reply([fixtureLocation({ id: PLACE, user_id: OWNER, tier: 'home', name: 'Home gym', is_default: true })])
       }
-      if (name === 'workout_sessions') return reply(RETURNING)
+      if (name === 'workout_sessions') {
+        // HIST-01's read: the legacy history, what Start saved, and any extra
+        // row; `workout_sections(section_type)` embedded when the select names
+        // it, as PostgREST does through the session's foreign key.
+        const select = url.searchParams.get('select') ?? '*'
+        historySelects.push(select)
+        const saved = store.store()
+        const rows = [
+          ...RETURNING.map((row) => ({ row, sectionTypes: ['warmup', 'primary_lift', 'cooldown'] })),
+          ...saved.sessions.map((row) => ({
+            row,
+            sectionTypes: saved.sections.filter((section) => section.session_id === row.id).map((section) => section.section_type),
+          })),
+          ...extraHistory,
+        ]
+        const embeds = select.includes('workout_sections(section_type)')
+        return reply(rows
+          .sort((left, right) => right.row.date.localeCompare(left.row.date) || right.row.created_at.localeCompare(left.row.created_at))
+          .map(({ row, sectionTypes }) => (embeds
+            ? { ...row, workout_sections: sectionTypes.map((type) => ({ section_type: type })) }
+            : row)))
+      }
+      if (name === 'saved_workouts') return reply(favorites)
       if (name === 'load_anchors') return reply(intensityAnchors())
       if (name === 'exercise_definitions') {
         const id = url.searchParams.get('id')?.replace(/^eq\./, '') ?? ''
@@ -267,7 +300,7 @@ async function syntheticApp(page: Page, replies: readonly ProviderReply[]) {
     }))
   }, { owner: OWNER, token: TOKEN })
 
-  return { lane, store, generations, sessionCalls, unexpected, guard }
+  return { lane, store, generations, sessionCalls, unexpected, guard, extraHistory, favorites, historySelects }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -435,6 +468,71 @@ test.describe('V4 TASK-007 Intensity changes conditioning demand only, /generate
       .toEqual({ kind: 'none', reason: 'no_conditioning' })
     await routeEntrySettled(page)
     await attachScreen(page, 'workout-after-omitted-phone-320')
+
+    // The athlete finishes it. Beside it the history holds a V4 session whose
+    // composition held conditioning (Intensity 7) and the legacy sessions.
+    const call = async (fn: string, args: Record<string, unknown>) => (await app.store.fetch(`${STORE}/rest/v1/rpc/${fn}`, {
+      method: 'POST',
+      headers: { apikey: 'anon', Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(args),
+    })).json() as Promise<unknown>
+    expect(await call('complete_session', { p_session_id: session.id, p_actual_duration_mins: 38 }))
+      .toMatchObject({ outcome: 'completed' })
+    const today = daysAgo(0)
+    app.extraHistory.push({
+      row: makeSessionRow({
+        id: '00000000-0000-4000-8000-0000000007c1', user_id: OWNER, location_id: PLACE, date: today,
+        created_at: `${today}T06:00:00.000Z`, updated_at: `${today}T06:46:00.000Z`,
+        started_at: `${today}T06:00:00.000Z`, completed_at: `${today}T06:46:00.000Z`,
+        title: 'Synthetic V4 conditioning session', session_focus: 'upper_body', goal_preset: 'balanced',
+        requested_duration_mins: 45, actual_duration_mins: 46, requested_intensity: 7, effective_intensity: 7,
+        request_meaning: session.request_meaning,
+      }),
+      sectionTypes: ['warmup', 'primary_lift', 'accessory', 'conditioning', 'cooldown'],
+    })
+    // Its favorite, saved from the record as Home's Save does, and one saved before V4.
+    const reconstruction = sessionReconstructionSchema.parse(await call('session_as_generated', { p_session_id: session.id }))
+    const draft = favoriteDraft(reconstruction)
+    if (!draft.ok) throw new Error('the favorite draft was refused')
+    const favorite = (id: string, title: string, snapshot: unknown, version: string): SavedWorkoutRow => ({
+      ...draft.value, id, user_id: OWNER, title, workout_snapshot: snapshot, snapshot_contract_version: version,
+      times_completed: 1, last_completed_at: `${today}T08:00:00.000Z`,
+      created_at: `${today}T08:00:00.000Z`, updated_at: `${today}T08:00:00.000Z`,
+    })
+    // A pre-V4 snapshot: the same workout with no meaning recorded.
+    const legacySnapshot = { ...(draft.value.workout_snapshot as Record<string, unknown>), request_meaning: undefined }
+    app.favorites.push(
+      favorite('00000000-0000-4000-8000-0000000007d1', INTENSITY_TITLE, draft.value.workout_snapshot, draft.value.snapshot_contract_version),
+      favorite('00000000-0000-4000-8000-0000000007d2', 'Synthetic legacy favorite', legacySnapshot, '4.2.0'),
+    )
+
+    // /history: the omitted workout states no Intensity; the others keep theirs.
+    const row = (title: string) => page.locator('main li').filter({ hasText: title })
+    await visit('/history')
+    await expect(row(INTENSITY_TITLE)).toHaveCount(1)
+    await expect(row(INTENSITY_TITLE)).not.toContainText('Intensity')
+    await expect(row('Synthetic V4 conditioning session')).toContainText('Intensity 7/10')
+    await expect(row('Synthetic completed session').first()).toContainText('Intensity 10/10')
+    expect(app.historySelects.at(-1)).toBe('*,workout_sections(section_type)')
+    await attachScreen(page, 'history-omitted-phone-320')
+
+    // Home's recent list, from the same read.
+    await visit('/')
+    const recent = page.locator('main li').filter({ hasText: INTENSITY_TITLE })
+    await expect(recent).toHaveCount(1)
+    await expect(recent).not.toContainText('Intensity')
+    // Home's recent titles drop a trailing "session".
+    await expect(page.locator('main li').filter({ hasText: 'Synthetic V4 conditioning' })).toContainText('Intensity 7/10')
+    await expect(page.locator('main li').filter({ hasText: 'Synthetic completed' }).first()).toContainText('Intensity 10/10')
+    await attachScreen(page, 'home-recent-omitted-phone-320')
+
+    // The favorites line.
+    await visit('/?tab=favorites')
+    const favoriteLine = page.locator('main li').filter({ hasText: INTENSITY_TITLE })
+    await expect(favoriteLine).toContainText('Full body · 45 min')
+    await expect(favoriteLine).not.toContainText('Intensity')
+    await expect(page.locator('main li').filter({ hasText: 'Synthetic legacy favorite' })).toContainText('Full body · 45 min · Intensity 9/10')
+    await attachScreen(page, 'home-favorites-omitted-phone-320')
 
     expect(app.unexpected, 'Every request has an explicit synthetic disposition').toEqual([])
     expect(app.guard.blockedGenerations(), 'No generation reached the model route').toBe(0)
