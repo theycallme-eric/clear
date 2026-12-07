@@ -282,3 +282,28 @@ export const FIXTURE_PATTERNS: Readonly<Record<string, Enums<'movement_pattern'>
 }
 
 export const fixturePatternOf = (exerciseId: string) => FIXTURE_PATTERNS[exerciseId] ?? null
+
+/**
+ * A reconstruction as PostgREST answers the window's embedded read
+ * (`WINDOW_TREE`): the session row with its sections, blocks (`block_results`
+ * one-to-one, as an object), prescriptions and their set logs and movement
+ * results (one-to-many, as arrays). Children are reversed so a reader must
+ * restore the order itself, as it must against a real response.
+ */
+export function windowTreeOf(reconstruction: PerformedEvidence): Record<string, unknown> {
+  return {
+    ...reconstruction.session,
+    workout_sections: [...reconstruction.sections].reverse().map(({ section, blocks }) => ({
+      ...section,
+      workout_blocks: [...blocks].reverse().map(({ block, block_result, exercises }) => ({
+        ...block,
+        block_results: block_result,
+        workout_exercises: [...exercises].reverse().map(({ exercise, set_logs, movement_result }) => ({
+          ...exercise,
+          exercise_set_logs: [...set_logs].reverse(),
+          block_movement_results: movement_result === null ? [] : [movement_result],
+        })),
+      })),
+    })),
+  }
+}

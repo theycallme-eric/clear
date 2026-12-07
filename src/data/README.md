@@ -99,9 +99,14 @@ Catalog access, Supabase clients, repositories, and persistence adapters belong 
   `forObservation(sessionId, mutation)` (a queued set reaching a completed session — a supported
   late actual). The result travels inside `complete_session_with_context` /
   `mutate_set_observation_with_context` (migration 32), which store it in the save's transaction.
-  Reads only (the reader window, the same page for attendance, the saving session's reconstruction,
-  the stored record states, the catalog's primary patterns); never fails the save — a failed or
-  slow computation is a `failed` document the database records. `records(userId)` reads the stored
+  Reads only, a constant few per save whatever the history: the window in one request (the history
+  page's query with each session's rows embedded, shaped by `performedFromTree` exactly as
+  `session_as_performed` shapes a session and parsed with TASK-008's schema, then TASK-008's
+  derivation), the stored record states and the catalog's primary patterns (once per client); the
+  saving session is read on its own only when it is older than the window. Never fails the save — a
+  failed or slow computation (20 s bound) is a `failed` document the database records.
+- `read-retry.ts` — `retryingReads(fetch)`: reads only (`GET`/`HEAD` and `session_as_performed`)
+  retried through 500/502/503/504 or a dropped connection, 3 tries; writes go out once. `records(userId)` reads the stored
   records. `sessions.ts` sends the completion with it and falls back to `complete_session` on a
   database without migration 32; `workout.ts` wires both saving paths when the app passes the
   client (`src/app/auth-client.ts`). Proof: `v4-prepared-context.integration.test.ts`.

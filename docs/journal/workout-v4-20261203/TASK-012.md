@@ -310,6 +310,107 @@ sessions) instead of reading shared ones.
 - Hermetic e2e under the V2 host lock (`CI=1`, no backend): the four `design-0143` workout specs —
   11 passed.
 
+## Repair round 2 (2026-12-07)
+
+Verify `logs/TASK-012-a1-r1-2fe6ac37-…-verify.log`: 23 of 24 passed. The RLS case's own
+precondition got `refresh_timeout` at the 20 s bound. The printed timings show why: one refresh
+took 8.5 s, then 11.8 s, then 20 s as A's history grew. Every hosted RPC took around a second, and
+the round-1 refresh read one `session_as_performed` per completed session in the window (two at a
+time). So the cost of a save grew with history, and a 30-session window could not fit. That is a
+product problem, not only a test one.
+
+**Approach: read the window in one request.** The refresh no longer calls TASK-008's reader. It sends
+the history page's own query (`workout_sessions`, user, `date desc, created_at desc`, 31 rows) with
+each session's rows embedded: sections, blocks with their result, prescriptions with set logs and
+movement results (`WINDOW_TREE`).
+
+- `performedFromTree` shapes each row exactly as `session_reconstruction(…, 'performed')` does:
+  - the same envelope; `as_of` is the completion, else the abandonment, else now
+  - the same order: sections and blocks by `order_index`, prescriptions by `order_index` then
+    `created_at`, set logs by `set_number`
+  - the same "performed" rule: active, started, logged against, or carrying a movement result
+  - one-to-one embeds read as an object or a one-row array
+- Each shaped session is parsed with TASK-008's `performedEvidenceSchema`.
+- TASK-008's derivation (`observationEvidence`) and TASK-011's engine then run unchanged.
+- The same rows are the attendance rows, so the summary needs no extra read.
+
+A save now sends three reads in parallel: the window, the stored states, and the catalog's primary
+patterns. The catalog is read once per client, so later saves send two. The saving session is read
+on its own with `session_as_performed` only when it is older than the window (a late set for an old
+session). One statement covers the whole window. The tables are small and indexed, and locally the
+read takes milliseconds.
+
+**Alternatives weighed:**
+
+- *Reconstruct only the sessions holding the touched contexts.* Rejected. The count still grows with
+  how often the athlete repeats a lift: someone who squats every session would still need about 30
+  reconstructions.
+- *Reuse the stored records.* Rejected:
+  - Movement decisions must replay the context's attempts. Starting from a stored decision would
+    restate the policy outside TASK-011's engine.
+  - Stored summary entries carry no session id, so they cannot be matched to rows reliably.
+- *Prefetch at Workout mount.* Rejected in round 1, because about 50 hermetic specs assert no
+  unexpected requests.
+
+TASK-008's reader is unchanged (round 1's 2-at-a-time and retries stay) for its other consumers.
+The 20 s bound stays as the safety net.
+
+**Proof that the one-request read is the same evidence.** A new backend case compares, for every
+completed session of A (including corrected, cleared, late and failed-refresh sessions),
+`performedFromTree` of the window row with `session_as_performed` parsed by the same schema, using
+`toEqual`. Offline, a new shape case covers:
+
+- reversed children are re-ordered
+- an AMRAP's one-to-one result read as an object or a one-row array
+- a superseded, never-started, unlogged prescription dropped
+- an active session read as of now
+- a malformed row refused
+
+**Test changes (no case weakened or skipped).**
+
+- The offline stand-in now answers the window's embedded read as PostgREST does.
+- Round 1's "two reconstructions at a time" case became: "reads the window in one request, so a save
+  costs the same few reads whatever the history's length". 2 and 40 sessions give the same 3 requests.
+- The retry case now cancels the window read once.
+- New: a history longer than the window leaves out the periods the window did not read.
+- Backend:
+  - the equivalence case above
+  - "a save reads the same few requests however long the history is", with no RPC at all
+  - the RLS precondition is unchanged and is now obtainable within the bound
+
+**Verification (exact).**
+
+- `npx vitest run src/data/v4-prepared-context.integration.test.ts --passWithNoTests=false`: 14 passed,
+  14 skipped (no credentials here; not proof).
+- `npx vitest run src/state/v4-prepared-context.test.ts`: 24 passed.
+- `npx vitest run src/data/v4-observation-reader.integration.test.ts --passWithNoTests=false`: 5 passed,
+  8 skipped.
+- `npm test`: exit 0, 293 files, 6835 passed, 32 skipped (TASK-002's 10, TASK-008's 8 and this
+  task's 14 backend cases).
+- `npx tsc --noEmit`: exit 0. `npm run lint`: exit 0 (175 warnings, 0 errors, none in changed
+  files). `npm run lint:ds`: exit 0. `npm run build`: exit 0.
+  `npm run gen:types -- --check`: "src/data/database.types.ts is current".
+- Local real-stack rehearsal (`supabase/postgres:17.6.1.167` with migrations 1–32 behind
+  `postgrest:v14.1`; not the hosted backend):
+  - **Correctness:** 28 passed (14 offline, 14 backend, including the equivalence case). Also 28
+    passed with every third window read answered 500/57014 (retried).
+  - **Mutations:** 7 on the new read path, all caught: no performed rule, no set-log order, no section
+    order, block result read only as an array, saving session not made final, `hasMore` lost, a
+    per-session RPC brought back.
+  - **Latency:** about 1 s added to every request; 40 completed sessions, 3 a week, plus an active
+    one.
+
+    | Read | Time | Requests |
+    | --- | --- | --- |
+    | Refresh, first (catalog read) | 1,043 ms | 3 |
+    | Refresh, later (catalog cached) | 1,030 ms | 2 |
+    | TASK-008 reader over the same 30-session window (round 1's main read) | 17,640 ms | 31 |
+    | Whole Finish (refresh + saving call + the existing anchor and favorite calls after it) | 5,098 ms | 7 |
+
+    Without added latency: refresh 29 ms (first) and 12 ms (cached); the reader window 305 ms.
+  - Stack and scratch files removed.
+- Hermetic e2e under the V2 host lock (`CI=1`): the four `design-0143` workout specs, 11 passed.
+
 ## Next action
 
 Controller: review migration 32, apply it to the disposable backend, then run the brief's commands

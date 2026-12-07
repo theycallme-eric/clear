@@ -37,12 +37,12 @@ import { emailForSlot, isHarnessEmail } from '../../scripts/e2e/namespace.mjs'
 import type { AuthSession } from './auth'
 import type { Enums } from './database.types'
 import { READ_RETRY_ATTEMPTS } from './read-retry'
-import { RECONSTRUCTION_CONCURRENCY } from './v4-observation-reader'
-import { createPreparedContextClient, type PreparedContextClient } from './v4-prepared-context'
+import { createPreparedContextClient, performedFromTree, PREPARED_CONTEXT_WINDOW, WINDOW_TREE, type PreparedContextClient } from './v4-prepared-context'
 import { createWorkoutClients, type WorkoutClients } from './workout'
 import { ErrorCode, isErr, ok, type Result } from '../state/errors'
 import {
   CONTRACT_VERSION,
+  performedEvidenceSchema,
   sessionAcceptanceSchema,
   trainingContextListSchema,
   type SessionSnapshot,
@@ -57,7 +57,7 @@ import {
   trainingContextRefreshSchema,
   type TrainingContextRefresh,
 } from '../state/v4-prepared-context'
-import { curls, performedSession, squat } from '../test/v4-prepared-context-fixtures'
+import { amrap, curls, performedSession, squat, windowTreeOf } from '../test/v4-prepared-context-fixtures'
 import type { PerformedEvidence } from '../state/schemas'
 
 const REPO_ROOT = join(import.meta.dirname, '..', '..')
@@ -228,7 +228,10 @@ function restDouble(options: {
     const custom = options.answer?.(path, body)
     if (custom !== null && custom !== undefined) return custom
     if (method === 'GET' && path === '/workout_sessions') {
-      return json([...options.sessions].map((entry) => entry.session).sort((a, b) => b.date.localeCompare(a.date)))
+      // The window's one embedded read, newest first and bounded as asked.
+      const limit = Number(url.searchParams.get('limit') ?? options.sessions.length)
+      const rows = [...options.sessions].sort((a, b) => b.session.date.localeCompare(a.session.date)).slice(0, limit)
+      return json(url.searchParams.get('select') === WINDOW_TREE ? rows.map(windowTreeOf) : rows.map((entry) => entry.session))
     }
     if (method === 'GET' && (path === '/rest_days' || path === '/load_anchors')) return json([])
     if (method === 'GET' && path === '/training_contexts') return json(options.stored ?? [])
@@ -311,13 +314,13 @@ describe('the app’s save path carries the refresh inside the one call that sav
     expect(sent.filter((request) => request.path === '/exercise_pattern_weights')).toHaveLength(READ_RETRY_ATTEMPTS)
   })
 
-  it('a reconstruction cancelled by the statement timeout is retried, and the completion still carries computed records', async () => {
-    const { today, sessions, second } = offlineHistory()
+  it('a window read cancelled by the statement timeout is retried, and the completion still carries computed records', async () => {
+    const { today, sessions } = offlineHistory()
     let cancelled = 0
     const { sent, config } = restDouble({
       sessions,
-      answer: (path, body) => {
-        if (path !== '/rpc/session_as_performed' || (body as { p_session_id: string }).p_session_id !== second.session.id || cancelled > 0) return null
+      answer: (path) => {
+        if (path !== '/workout_sessions' || cancelled > 0) return null
         cancelled += 1
         return new Response(JSON.stringify({ code: '57014', message: 'canceling statement due to statement timeout' }), { status: 500 })
       },
@@ -326,41 +329,77 @@ describe('the app’s save path carries the refresh inside the one call that sav
     const workout = createWorkoutClients({ auth, supabase: config, preparedContext: createPreparedContextClient({ auth, supabase: config }) })
     expect((await workout.sessions.complete(today.session.id)).ok).toBe(true)
     expect(cancelled).toBe(1)
+    expect(sent.filter((request) => request.path === '/workout_sessions')).toHaveLength(2)
     const refresh = trainingContextRefreshSchema.parse((writes(sent)[0].body as { p_training_context: unknown }).p_training_context)
     expect(refresh.status).toBe('computed')
-    // Nothing else was retried: the completion and every other request went out once.
+    // Nothing else was retried: the completion went out once.
     expect(writes(sent).filter((request) => request.path === '/rpc/complete_session_with_context')).toHaveLength(1)
   })
 
-  it('reads the window two reconstructions at a time, after the saving session and the small reads', async () => {
-    const history = ['2026-10-20', '2026-10-22', '2026-10-24', '2026-10-27', '2026-10-29', '2026-11-02', '2026-11-05'].map((date) => performedSession(date, [squat(100)]))
-    const today = performedSession('2026-11-09', [squat(100)], { state: 'active' })
-    const fixture = restDouble({ sessions: [today, ...history] })
-    let inFlight = 0
-    let peak = 0
-    const order: string[] = []
-    const counting: typeof globalThis.fetch = async (input, init) => {
-      const path = new URL(String(input)).pathname.replace(/^\/rest\/v1/, '')
-      if (path !== '/rpc/session_as_performed') {
-        order.push(path)
-        return fixture.config.fetch(input, init)
-      }
-      const id = (JSON.parse(String(init?.body)) as { p_session_id: string }).p_session_id
-      order.push(id === today.session.id ? 'saving' : 'window')
-      inFlight += 1
-      peak = Math.max(peak, inFlight)
-      await new Promise((resolve) => setTimeout(resolve, 5))
-      inFlight -= 1
-      return fixture.config.fetch(input, init)
+  it('reads the window in one request, so a save costs the same few reads whatever the history’s length', async () => {
+    const readsFor = async (count: number) => {
+      const history = Array.from({ length: count }, (_, index) => performedSession(`2026-${String(9 + Math.floor(index / 28)).padStart(2, '0')}-${String(1 + (index % 28)).padStart(2, '0')}`, [squat(100)]))
+      const today = performedSession('2026-11-09', [squat(100)], { state: 'active' })
+      const { sent, config } = restDouble({ sessions: [today, ...history] })
+      const refresh = await createPreparedContextClient({ auth: authFor('token', today.session.user_id), supabase: config }).forCompletion(today.session.id)
+      expect(refresh.status).toBe('computed')
+      return sent.map((request) => `${request.method} ${request.path}`).sort()
     }
-    const supabase = { url: 'https://prepared.test', anonKey: 'anon', fetch: counting }
-    const refresh = await createPreparedContextClient({ auth: authFor('token', today.session.user_id), supabase }).forCompletion(today.session.id)
-    expect(refresh.status).toBe('computed')
-    expect(RECONSTRUCTION_CONCURRENCY).toBe(2)
-    expect(peak).toBeLessThanOrEqual(RECONSTRUCTION_CONCURRENCY)
-    // The saving session and the small reads first; then the window's seven reconstructions.
-    expect(order.indexOf('saving')).toBeLessThan(order.indexOf('window'))
-    expect(order.filter((entry) => entry === 'window')).toHaveLength(7)
+    const short = await readsFor(2)
+    const long = await readsFor(40)
+    // The window, the stored states and the catalog: three reads, never one per session.
+    expect(short).toEqual(['GET /exercise_pattern_weights', 'GET /training_contexts', 'GET /workout_sessions'])
+    expect(long).toEqual(short)
+  })
+
+  it('a history longer than the window leaves out the periods the window did not read', async () => {
+    // Forty daily sessions before today: the window holds today and the newest 29 (back to 2026-10-06).
+    const history = Array.from({ length: 40 }, (_, index) => performedSession(new Date(Date.parse('2026-11-03T00:00:00Z') - index * 86_400_000).toISOString().slice(0, 10), [squat(100)]))
+    const today = performedSession('2026-11-09', [squat(100)], { state: 'active' })
+    const { config } = restDouble({ sessions: [today, ...history] })
+    const refresh = await createPreparedContextClient({ auth: authFor('token', today.session.user_id), supabase: config }).forCompletion(today.session.id)
+    if (refresh.status !== 'computed') throw new Error(JSON.stringify(refresh))
+    const summary = refresh.records.find((record) => record.kind === 'session_summary')
+    if (summary?.kind !== 'session_summary') throw new Error('no summary')
+    // Older sessions exist beyond the window, so a period reaching before 2026-10-07 is not claimed.
+    expect(summary.payload.periods.map((period) => period.start)).toEqual(['2026-11-03', '2026-10-27', '2026-10-20', '2026-10-13'])
+    expect(summary.payload.periods[0]).toMatchObject({ session_count: 2, completed_count: 2 })
+  })
+
+  it('shapes each window session exactly as session_as_performed does, and parses it with TASK-008’s schema', () => {
+    const superseded = { revision_status: 'superseded' as const, execution_status: 'not_started' as const, superseded_at: '2026-11-05T10:05:00.000Z' }
+    const session = performedSession('2026-11-05', [
+      squat(100, [{ is_warmup_set: true, weight: 45 }, {}, {}]),
+      curls(25, 12),
+      amrap(1500),
+      // A superseded prescription never started and never logged: session_as_performed leaves it out.
+      { type: 'accessory', blocks: [{ exercises: [{ row: { exercise_id: 'bicep-curls', equipment_used: 'dumbbells', ...superseded } }] }] },
+    ])
+    const tree = windowTreeOf(session)
+    const read = performedFromTree(tree, 'unused')
+    if (!read.ok) throw new Error(JSON.stringify(read.error))
+    const expected = {
+      ...session,
+      sections: session.sections.map((entry, index) => (index === 3 ? { ...entry, blocks: entry.blocks.map((blockEntry) => ({ ...blockEntry, exercises: [] })) } : entry)),
+    }
+    expect(read.value).toEqual(expected)
+    // The AMRAP's one-to-one result, embedded as an object, is the block's result.
+    expect(read.value.sections[2].blocks[0].block_result).toEqual(session.sections[2].blocks[0].block_result)
+    expect(read.value.sections[2].blocks[0].block_result).not.toBeNull()
+    // A one-to-one block result read as a one-row array is the same result.
+    const asArray = {
+      ...tree,
+      workout_sections: (tree.workout_sections as Record<string, unknown>[]).map((section) => ({
+        ...section,
+        workout_blocks: (section.workout_blocks as Record<string, unknown>[]).map((block) => ({ ...block, block_results: block.block_results === null ? [] : [block.block_results] })),
+      })),
+    }
+    expect(performedFromTree(asArray, 'unused')).toEqual(read)
+    // An active session reads as active, as of now; anything else is refused, not guessed.
+    const active = performedFromTree(windowTreeOf(performedSession('2026-11-09', [squat(100)], { state: 'active' })), '2026-11-09T11:00:00.000Z')
+    expect(active.ok && [active.value.state, active.value.as_of]).toEqual(['active', '2026-11-09T11:00:00.000Z'])
+    expect(performedFromTree({ id: 'x' }, 'unused').ok).toBe(false)
+    expect(PREPARED_CONTEXT_WINDOW).toBe(30)
   })
 
   it('a computation slower than its bound saves without waiting, as a failed document', async () => {
@@ -918,6 +957,38 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
     expect(must(await workout.a.sessions.asIntendedAtStart(s8.session.id), 'as intended at start again').sections).toEqual(atStart.sections)
     expect(upcoming.sections[0].blocks[0].exercises[0].exercise.load_value).toBe(100)
     must(await workout.a.sessions.abandon(upcoming.session.id), 'abandon upcoming')
+  }, SEEDING_TIMEOUT)
+
+  it('the window read in one request holds exactly what session_as_performed returns for every completed session', async () => {
+    await ensureRecord(SQUAT_KEY, '2026-11-21')
+    const window = await admin.selectAs(
+      'workout_sessions',
+      { select: WINDOW_TREE, user_id: `eq.${users.a}`, order: 'date.desc,created_at.desc', limit: String(PREPARED_CONTEXT_WINDOW + 1) },
+      tokens.a,
+    )
+    expect(window.status, JSON.stringify(window.body)).toBe(200)
+    const trees = window.body as Record<string, unknown>[]
+    const completed = trees.filter((tree) => tree.completed_at !== null && tree.abandoned_at === null)
+    // Corrected, cleared, late and failed-refresh sessions are all among them by now.
+    expect(completed.length).toBeGreaterThan(0)
+    for (const tree of completed) {
+      const fromTree = performedFromTree(tree, 'unused')
+      const fromRpc = await admin.rpcAs('session_as_performed', { p_session_id: tree.id }, tokens.a)
+      expect(fromTree.ok, JSON.stringify(fromTree)).toBe(true)
+      expect(fromTree.ok && fromTree.value, `session ${String(tree.date)}`).toEqual(performedEvidenceSchema.parse(fromRpc.body))
+    }
+  }, SEEDING_TIMEOUT)
+
+  it('a save reads the same few requests however long the history is — no per-session reconstruction', async () => {
+    const running = await perform(workout.a, users.a, '2026-11-22', [5, 5, 5])
+    const history = (await admin.selectAs('workout_sessions', { select: 'id', user_id: `eq.${users.a}` }, tokens.a)).body as unknown[]
+    sentByA.length = 0
+    const refresh = computedOf(await forCompletion(running.session.id), `refresh over ${history.length} sessions`)
+    expect(refresh.records.length).toBeGreaterThan(0)
+    const requests = sentByA.map((request) => `${request.method} ${request.path}`)
+    expect(requests.filter((request) => request.includes('/rpc/')), requests.join(', ')).toEqual([])
+    expect(new Set(requests)).toEqual(new Set(['GET /workout_sessions', 'GET /training_contexts', ...(requests.includes('GET /exercise_pattern_weights') ? ['GET /exercise_pattern_weights'] : [])]))
+    expect(requests.length).toBeLessThanOrEqual(3 * READ_RETRY_ATTEMPTS)
   }, SEEDING_TIMEOUT)
 
   it('RLS: B cannot read, change or refresh A’s prepared context, and anon cannot reach any of it', async () => {

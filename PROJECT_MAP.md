@@ -666,8 +666,9 @@ exclusions and performed time read only from measured time. `anchor_evidence` an
 Workout v4 TASK-012 stores the prepared training context in the same database call that saves the
 workout or confirms the observation — no queue, scheduler or background job. The app's save path
 (`WorkoutClients.sessions.complete`, and `setLogs.mutate` for a queued set reaching a completed
-session) first computes the records with `src/data/v4-prepared-context.ts` (TASK-008's reader,
-TASK-011's engine, `src/state/v4-prepared-context.ts`), then sends them inside
+session) first computes the records with `src/data/v4-prepared-context.ts` (the window read in one
+request and shaped as `session_as_performed` shapes a session, TASK-008's derivation, TASK-011's
+engine, `src/state/v4-prepared-context.ts`), then sends them inside
 `complete_session_with_context` / `mutate_set_observation_with_context` (migration 32). Those wrap
 the unchanged `complete_session` / `mutate_set_observation` and store the records in
 `training_contexts` in the same transaction, after checking the saving session's confirmed

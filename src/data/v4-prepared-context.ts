@@ -25,24 +25,43 @@
  * saves, and the database marks the affected records failed so no consumer
  * reads a stale increase from them.
  *
- * Reads only, and bounded: the reader's window (`PREPARED_CONTEXT_WINDOW`
- * sessions), the same page for attendance, the saving session's
- * reconstruction, the user's stored record states and the catalog's primary
- * movement patterns. The token is read from the live session per call.
+ * Reads only, a constant few per save (repair round 2), whatever the history:
  *
- * Hosted latency (repair round 1). On the shared test backend a reconstruction
- * or the history page sometimes runs past the `authenticated` role's statement
- * timeout (8 s; SQLSTATE 57014, answered 500), more often when many run at
- * once. So every read here (and in TASK-008's reader) is retried through such a
- * transient failure (`read-retry.ts`), the small reads and the saving session's
- * reconstruction go first and the window after them (at most four requests in
- * flight, the reader's own batch), and a failure names its cause in the
- * `failed` document's code (for example `evidence_read_failed_57014`).
+ *   1. **The window, in one request** — the history page's own query (the
+ *      user's newest `PREPARED_CONTEXT_WINDOW` sessions, newest first) with each
+ *      session's sections, blocks, block results, prescriptions, set logs and
+ *      movement results embedded. `performedFromTree` shapes each completed
+ *      session exactly as `session_as_performed` does (the same rows, order and
+ *      "performed" rule) and parses it with TASK-008's `performedEvidenceSchema`;
+ *      TASK-008's derivation (`observationEvidence`) and TASK-011's engine then
+ *      run unchanged. The same rows are the attendance rows.
+ *   2. **The stored record states** (key, status, policy version, revision).
+ *   3. **The catalog's primary movement patterns** — once per client.
+ *
+ * The saving session normally arrives in the window; only when it does not (a
+ * late set for a session older than the window) is it read on its own with
+ * `session_as_performed`. Why not TASK-008's reader here: it sends one
+ * `session_as_performed` per completed session, and on the hosted backend
+ * (every RPC around a second, the `authenticated` role cancelling a statement
+ * at 8 s) that grew with the history until a 30-session window could not fit
+ * the save's time bound. The reader is unchanged for its other consumers.
+ *
+ * Every read is retried through a transient server failure (`read-retry.ts`),
+ * and a failure names its cause in the `failed` document's code (for example
+ * `window_read_failed_57014`). The token is read from the live session per call.
  */
 import { createError, ErrorCode, err, isErr, type AppError, type Result } from '../state/errors'
-import { parseBoundary, performedEvidenceSchema, trainingContextListSchema, type PerformedEvidence, type TrainingContextRow } from '../state/schemas'
+import {
+  parseBoundary,
+  performedEvidenceSchema,
+  trainingContextListSchema,
+  type PerformedEvidence,
+  type TrainingContextRow,
+  type WorkoutSessionRow,
+} from '../state/schemas'
+import { sessionStateOf } from '../state/session-machine'
 import type { SetObservationMutation } from '../state/set-observation-mutation'
-import { sessionEvidence } from '../state/v4-observation-evidence'
+import { observationEvidence } from '../state/v4-observation-evidence'
 import {
   asCompleted,
   failedRefresh,
@@ -51,15 +70,13 @@ import {
   TRAINING_CONTEXT_REFRESH_VERSION,
   trainingContextRefreshSchema,
   withObservation,
-  withSession,
   type TrainingContextRefresh,
 } from '../state/v4-prepared-context'
-import type { Enums } from './database.types'
+import type { Enums, Tables } from './database.types'
 import type { AuthClient } from './auth'
-import { createHistoryClient } from './history'
 import { retryingReads } from './read-retry'
 import { createSupabaseClient, type SupabaseClient, type SupabaseConfig } from './supabase'
-import { createObservationReader, OBSERVATION_WINDOW_DEFAULT } from './v4-observation-reader'
+import { OBSERVATION_WINDOW_DEFAULT } from './v4-observation-reader'
 
 /**
  * Sessions a refresh reads: TASK-008's default window ("a refresh reads the
@@ -70,12 +87,12 @@ export const PREPARED_CONTEXT_WINDOW = OBSERVATION_WINDOW_DEFAULT
 
 /**
  * How long the save waits for the computation before saving with a `failed`
- * document. The hosted database cancels one statement at 8 s (the
- * `authenticated` role's statement timeout); the computation must survive one
- * such cancellation, its retry and the rest of the reads, so 20 s — measured
- * refreshes of short histories take a few seconds. Past it the workout still
- * completes and the affected records are marked failed (never a stale
- * increase) until the next save refreshes them.
+ * document: the safety net, not the expected time. A save sends two or three
+ * reads in parallel, so it normally takes about one round trip; the bound must
+ * still survive one statement cancelled at the hosted `authenticated` role's
+ * 8 s timeout and its retry, hence 20 s. Past it the workout still completes
+ * and the affected records are marked failed (never a stale increase) until
+ * the next save refreshes them.
  */
 export const PREPARED_CONTEXT_TIMEOUT_MS = 20_000
 
@@ -117,16 +134,30 @@ export function createPreparedContextClient({
   now = () => new Date(),
   timeoutMs = PREPARED_CONTEXT_TIMEOUT_MS,
 }: PreparedContextClientConfig): PreparedContextClient {
-  const reader = createObservationReader({ auth, supabase })
-  // This client's own reads, retried the way the reader's are. Its one write
-  // path is the saving call, which is never sent from here.
+  // This client's reads, retried through a transient server failure. Its one
+  // write path is the saving call, which is never sent from here.
   const reads = retryingReads((input, init) => (supabase.fetch ?? globalThis.fetch)(input, init))
+  /** The catalog's primary patterns, read once: the catalog does not change under a running app. */
+  let catalogPatterns: Promise<ReadonlyMap<string, MovementPattern>> | null = null
 
-  const connect = async (): Promise<{ userId: string; db: SupabaseClient; config: SupabaseConfig }> => {
+  const connect = async (): Promise<{ userId: string; db: SupabaseClient }> => {
     const session = await auth.getSession()
     if (isErr(session) || session.value === null) throw new RefreshFailure('unauthenticated')
-    const config: SupabaseConfig = { ...supabase, fetch: reads, accessToken: session.value.accessToken }
-    return { userId: session.value.user.id, db: createSupabaseClient(config), config }
+    return { userId: session.value.user.id, db: createSupabaseClient({ ...supabase, fetch: reads, accessToken: session.value.accessToken }) }
+  }
+
+  const patternsFrom = (db: SupabaseClient): Promise<ReadonlyMap<string, MovementPattern>> => {
+    if (catalogPatterns === null) {
+      catalogPatterns = db
+        .from('exercise_pattern_weights')
+        .select({ columns: ['exercise_id', 'movement_pattern'], where: { is_primary: true } })
+        .then((rows) => new Map(must(rows, 'catalog_patterns_read_failed').map((row) => [row.exercise_id, row.movement_pattern])))
+      // A failed read is not kept: the next save asks again.
+      catalogPatterns.catch(() => {
+        catalogPatterns = null
+      })
+    }
+    return catalogPatterns
   }
 
   /** The value, or a failure whose code says which read failed and how (SQLSTATE, status or error code). */
@@ -144,38 +175,59 @@ export function createPreparedContextClient({
     sessionId: string,
     final: (reconstruction: PerformedEvidence) => PerformedEvidence | null,
   ): Promise<TrainingContextRefresh | null> => {
-    const { userId, db, config } = await connect()
-    // First the saving session and the three small reads (stored states before
-    // the window, so a record another save stores meanwhile is detected by its
-    // revision), then the window: never more than four requests in flight.
-    const [target, page, stored, patterns] = await Promise.all([
-      db.rpc('session_as_performed', { p_session_id: sessionId }),
-      createHistoryClient(config).page(userId, { limit: PREPARED_CONTEXT_WINDOW }),
+    const { userId, db } = await connect()
+    // Three reads in parallel, whatever the history's length. The stored states
+    // are read with the window, so a record another save stores afterwards is
+    // detected by its revision rather than overwritten.
+    const [tree, stored, primary] = await Promise.all([
+      db.from('workout_sessions').select({
+        columns: [WINDOW_TREE] as unknown as readonly (keyof Tables<'workout_sessions'> & string)[],
+        where: { user_id: userId },
+        order: [
+          { column: 'date', ascending: false },
+          { column: 'created_at', ascending: false },
+        ],
+        // One row past the window: its presence is the whole of `hasMore`.
+        limit: PREPARED_CONTEXT_WINDOW + 1,
+      }),
       db.from('training_contexts').select({ columns: ['context_key', 'status', 'policy_version', 'source_revision'], where: { user_id: userId } }),
-      db.from('exercise_pattern_weights').select({ columns: ['exercise_id', 'movement_pattern'], where: { is_primary: true } }),
+      patternsFrom(db),
     ])
 
-    const raw = must(target, 'saving_session_read_failed')
-    if (raw === null) throw new RefreshFailure('saving_session_not_found')
-    const reconstruction = must(parseBoundary(performedEvidenceSchema, raw), 'saving_session_unreadable')
-    const saved = final(reconstruction)
+    const confirmedAt = now().toISOString()
+    const windowRows = must(tree, 'window_read_failed') as unknown[]
+    const hasMore = windowRows.length > PREPARED_CONTEXT_WINDOW
+    const window = windowRows.slice(0, PREPARED_CONTEXT_WINDOW).map((row) => must(performedFromTree(row, confirmedAt), 'window_unreadable'))
+
+    // The saving session as the call will leave it: from the window, or read
+    // on its own when it is older than the window.
+    let target = window.find((entry) => entry.session.id === sessionId)
+    if (target === undefined) {
+      const raw = must(await db.rpc('session_as_performed', { p_session_id: sessionId }), 'saving_session_read_failed')
+      if (raw === null) throw new RefreshFailure('saving_session_not_found')
+      target = must(parseBoundary(performedEvidenceSchema, raw), 'saving_session_unreadable')
+    }
+    const saved = final(target)
     if (saved === null) return null
 
-    const window = must(await reader.read(userId, { limit: PREPARED_CONTEXT_WINDOW }), 'evidence_read_failed')
-    const rows = must(page, 'attendance_read_failed')
     const storedRows = must(stored, 'stored_context_read_failed')
-    const primary = new Map<string, MovementPattern>()
-    for (const row of must(patterns, 'catalog_patterns_read_failed')) primary.set(row.exercise_id, row.movement_pattern)
-
-    const sessions = rows.sessions.some((row) => row.id === sessionId)
-      ? rows.sessions.map((row) => (row.id === sessionId ? saved.session : row))
-      : [saved.session, ...rows.sessions]
+    const reconstructions = [saved, ...window.filter((entry) => entry.session.id !== sessionId)]
+    const sessions: WorkoutSessionRow[] = window.some((entry) => entry.session.id === sessionId)
+      ? window.map((entry) => (entry.session.id === sessionId ? saved.session : entry.session))
+      : [saved.session, ...window.map((entry) => entry.session)]
+    // TASK-008's derivation, unchanged: completed sessions only, newest first.
+    const evidence = observationEvidence({
+      userId,
+      window: { offset: 0, limit: PREPARED_CONTEXT_WINDOW, sessionsRead: window.length, hasMore },
+      reconstructions,
+      restDays: [],
+    })
 
     const computation = await preparedContextRecords({
-      evidence: withSession(window, sessionEvidence(saved)),
+      evidence,
       savingSessionId: sessionId,
       sessions,
-      hasMore: rows.hasMore,
+      hasMore,
       movementPatternOf: (exerciseId) => primary.get(exerciseId) ?? null,
       stored: storedRows.map((row) => ({
         context_key: String(row.context_key),
@@ -250,4 +302,92 @@ function causeOf(error: AppError): string {
   const details = error.details ?? {}
   const cause = details.pgCode ?? details.status ?? error.code
   return String(cause)
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// The window in one request, shaped as `session_as_performed` shapes a session
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Each session with every row `session_reconstruction` reads for it: sections,
+ * blocks with their result, prescriptions with their set logs and movement
+ * result. Owner-only RLS applies to every embedded table, as to the RPC.
+ */
+export const WINDOW_TREE =
+  '*,workout_sections(*,workout_blocks(*,block_results(*),workout_exercises(*,exercise_set_logs(*),block_movement_results(*))))'
+
+type Row = Record<string, unknown>
+
+function isRow(value: unknown): value is Row {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function rowsOf(value: unknown): Row[] {
+  if (Array.isArray(value)) return value.filter(isRow)
+  return isRow(value) ? [value] : []
+}
+
+/** A one-to-one embed arrives as an object or a one-row array, depending on how PostgREST reads the key. */
+function oneOf(value: unknown): Row | null {
+  return rowsOf(value)[0] ?? null
+}
+
+const byNumber = (key: string) => (left: Row, right: Row) => Number(left[key]) - Number(right[key])
+
+/** `order by we.order_index, we.created_at` */
+function prescriptionOrder(left: Row, right: Row): number {
+  return byNumber('order_index')(left, right) || String(left.created_at).localeCompare(String(right.created_at))
+}
+
+/**
+ * One session of the window as `session_as_performed` returns it: the same
+ * envelope (`as_of` is the completion, else the abandonment, else now), the
+ * same order (sections and blocks by `order_index`, prescriptions by
+ * `order_index` then `created_at`, set logs by `set_number`) and the same
+ * "performed" rule (an active prescription, or one started, logged against or
+ * carrying a movement result). Parsed with TASK-008's `performedEvidenceSchema`.
+ */
+export function performedFromTree(tree: unknown, now: string): ReturnType<typeof parseBoundary<PerformedEvidence>> {
+  if (!isRow(tree) || !Array.isArray(tree.workout_sections)) {
+    return parseBoundary(performedEvidenceSchema, null)
+  }
+  const { workout_sections: sectionRows, ...session } = tree
+  const lifecycle = {
+    started_at: (session.started_at ?? null) as string | null,
+    completed_at: (session.completed_at ?? null) as string | null,
+    abandoned_at: (session.abandoned_at ?? null) as string | null,
+  }
+  const sections = rowsOf(sectionRows)
+    .sort(byNumber('order_index'))
+    .map(({ workout_blocks: blockRows, ...section }) => ({
+      section,
+      blocks: rowsOf(blockRows)
+        .sort(byNumber('order_index'))
+        .map(({ block_results: result, workout_exercises: exerciseRows, ...block }) => ({
+          block,
+          block_result: oneOf(result),
+          exercises: rowsOf(exerciseRows)
+            .sort(prescriptionOrder)
+            .map(({ exercise_set_logs: logs, block_movement_results: movement, ...exercise }) => ({
+              exercise,
+              set_logs: rowsOf(logs).sort(byNumber('set_number')),
+              movement_result: oneOf(movement),
+            }))
+            .filter(
+              (entry) =>
+                entry.exercise.revision_status === 'active' ||
+                entry.exercise.execution_status !== 'not_started' ||
+                entry.set_logs.length > 0 ||
+                entry.movement_result !== null,
+            ),
+        })),
+    }))
+
+  return parseBoundary(performedEvidenceSchema, {
+    reconstruction: 'performed',
+    as_of: lifecycle.completed_at ?? lifecycle.abandoned_at ?? now,
+    session,
+    state: sessionStateOf(lifecycle),
+    sections,
+  })
 }
