@@ -11,14 +11,21 @@ import type {
   GenerationError,
   GenerationInput,
   GenerationStage,
+  SectionRegenerationInput,
   SectionSwapInput,
 } from '../data/generation'
 import { err, ok, type Result } from '../state/errors'
-import type { GenerationSuccess, SessionAcceptance, SwapSuccess } from '../state/schemas'
+import type {
+  GenerationSuccess,
+  SectionRegenerationSuccess,
+  SessionAcceptance,
+  SwapSuccess,
+} from '../state/schemas'
 import { makeSessionAcceptance } from './factories'
 
 type Answer = Result<GenerationSuccess, GenerationError>
 type SwapAnswer = Result<SwapSuccess, GenerationError>
+type RegenerationAnswer = Result<SectionRegenerationSuccess, GenerationError>
 
 export interface FakeGenerationClient extends GenerationClient {
   /** Every input handed to `generate`, in order. */
@@ -47,6 +54,15 @@ export interface FakeGenerationClient extends GenerationClient {
   succeedSwap(success: SwapSuccess): void
   /** Answers the oldest unanswered swap with a typed error. */
   failSwap(error: GenerationError): void
+
+  // ── V4 TASK-016: a section regenerated on Review, on the same seam ──
+
+  /** Every input handed to `regenerateSection`, in order. */
+  readonly regenerations: readonly SectionRegenerationInput[]
+  /** Answers the oldest unanswered regeneration with the revised composition. */
+  succeedRegeneration(success: SectionRegenerationSuccess): void
+  /** Answers the oldest unanswered regeneration with a typed error. */
+  failRegeneration(error: GenerationError): void
 }
 
 export function createFakeGenerationClient(): FakeGenerationClient {
@@ -55,6 +71,15 @@ export function createFakeGenerationClient(): FakeGenerationClient {
   const observers: ((stage: GenerationStage) => void)[] = []
   const swaps: SectionSwapInput[] = []
   const swapsWaiting: ((answer: SwapAnswer) => void)[] = []
+  const regenerations: SectionRegenerationInput[] = []
+  const regenerationsWaiting: ((answer: RegenerationAnswer) => void)[] = []
+  const answerRegeneration = (value: RegenerationAnswer) => {
+    const settle = regenerationsWaiting.shift()
+    if (settle === undefined) {
+      throw new Error('the generation double was answered a regeneration with nothing in flight')
+    }
+    settle(value)
+  }
 
   const answer = (value: Answer) => {
     const settle = waiting.shift()
@@ -76,6 +101,17 @@ export function createFakeGenerationClient(): FakeGenerationClient {
   return {
     calls,
     swaps,
+    regenerations,
+    regenerateSection(input) {
+      regenerations.push(input)
+      return new Promise<RegenerationAnswer>((resolve) => regenerationsWaiting.push(resolve))
+    },
+    succeedRegeneration(success) {
+      answerRegeneration(ok(success))
+    },
+    failRegeneration(error) {
+      answerRegeneration(err(error))
+    },
     get swapsOutstanding() {
       return swapsWaiting.length
     },

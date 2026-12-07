@@ -46,11 +46,14 @@
  *     exist to prevent. Undo therefore restores the prior *exercise*, and the
  *     sets logged against it are untouched by that.
  */
+import { estimateDuration } from '../../supabase/functions/_shared/duration.ts'
 import type { Candidate, SectionCandidates, SectionType } from '../data/candidates'
 import type { SwapResult } from '../data/sessions'
 import { takesPrescription } from './conditioning-modality'
 import { prescriptionSiteKey } from './load-suggestions'
 import type {
+  CatalogMovementRef,
+  GenerationOutput,
   LoadRange,
   LoadRecommendation,
   Prescription,
@@ -58,7 +61,7 @@ import type {
   SessionSnapshot,
   WorkoutExerciseRow,
 } from './schemas'
-import { readLoadRange, readLoadRecommendation } from './v4-contracts'
+import { composedAnchor, readLoadRange, readLoadRecommendation } from './v4-contracts'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // What may replace a slot
@@ -436,31 +439,84 @@ export function compositionSwapOptions(
  * `prescriptionFor`, only the movement and its equipment change: sets, the
  * target, rest, tempo and load guidance are the slot's, not the movement's.
  * A key the composition lacks answers the composition unchanged.
+ *
+ * V4 TASK-016 (REQ-016, AC-V4-016-02; SESSION_BEHAVIOR "Movement/block swap"):
+ * the anchor's rehearsal is a linked dependency, so replacing the anchor moves
+ * every guide rehearsal that named it to the new anchor before acceptance — the
+ * link follows the lift, and nothing else in the guide changes. And the whole
+ * session's duration is rechecked: `computed_duration_mins` is GEN-06's
+ * estimate of the composition as it now stands, never the one it was composed
+ * with.
  */
 export function swapInComposition(
   acceptance: SessionAcceptance,
   site: string,
   exercise: { readonly exerciseId: string; readonly equipment: string },
 ): SessionAcceptance {
+  const swapped: GenerationOutput = {
+    ...acceptance.workout,
+    sections: acceptance.workout.sections.map((section, sectionIndex) => ({
+      ...section,
+      blocks: section.blocks.map((block, blockIndex) => ({
+        ...block,
+        exercises: block.exercises.map((prescription, exerciseIndex) =>
+          prescriptionSiteKey(sectionIndex, blockIndex, exerciseIndex) === site
+            ? {
+                ...prescription,
+                exercise_id: exercise.exerciseId,
+                equipment: exercise.equipment,
+              }
+            : prescription,
+        ),
+      })),
+    })),
+  }
+  const workout = followAnchorRehearsal(swapped, composedAnchor(acceptance.workout))
   return {
     ...acceptance,
-    workout: {
-      ...acceptance.workout,
-      sections: acceptance.workout.sections.map((section, sectionIndex) => ({
-        ...section,
-        blocks: section.blocks.map((block, blockIndex) => ({
-          ...block,
-          exercises: block.exercises.map((prescription, exerciseIndex) =>
-            prescriptionSiteKey(sectionIndex, blockIndex, exerciseIndex) === site
-              ? {
-                  ...prescription,
-                  exercise_id: exercise.exerciseId,
-                  equipment: exercise.equipment,
-                }
-              : prescription,
-          ),
-        })),
-      })),
-    },
+    computed_duration_mins: recheckedDuration(acceptance, workout),
+    workout,
   }
+}
+
+/** Two references to the same movement performed with the same equipment. */
+function sameMovement(left: CatalogMovementRef, right: CatalogMovementRef): boolean {
+  return left.exercise_id === right.exercise_id && left.equipment === right.equipment
+}
+
+/**
+ * Every guide rehearsal that was linked to `previous` (the anchor before a
+ * change), relinked to the workout's anchor now. A rehearsal of anything else,
+ * and a guide with none, is left exactly as it was; so is the workout when the
+ * anchor did not change.
+ */
+export function followAnchorRehearsal(
+  workout: GenerationOutput,
+  previous: CatalogMovementRef | null,
+): GenerationOutput {
+  const anchor = composedAnchor(workout)
+  if (previous === null || anchor === null || sameMovement(previous, anchor)) return workout
+  return {
+    ...workout,
+    sections: workout.sections.map((section) => {
+      const guide = section.preparation_guide
+      if (guide === null || guide === undefined) return section
+      const rehearsal = guide.anchor_rehearsal
+      if (rehearsal === null || !sameMovement(rehearsal, previous)) return section
+      return {
+        ...section,
+        preparation_guide: {
+          ...guide,
+          anchor_rehearsal: { exercise_id: anchor.exercise_id, equipment: anchor.equipment },
+        },
+      }
+    }),
+  }
+}
+
+/** GEN-06's whole-session estimate after a change, as the session stores it. */
+function recheckedDuration(acceptance: SessionAcceptance, workout: GenerationOutput): number | null {
+  // A composition recorded before GEN-06 carries none, and none is invented.
+  if (acceptance.computed_duration_mins === null) return null
+  return estimateDuration(workout).minutes
 }

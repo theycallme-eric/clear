@@ -41,12 +41,16 @@ import {
   generationSuccessSchema,
   parseBoundary,
   schemaIssues,
+  sectionRegenerationRequestSchema,
+  sectionRegenerationSuccessSchema,
   swapRequestSchema,
   swapSuccessSchema,
   type GenerationFailure as GenerationFailureCode,
   type GenerationRequest,
   type GenerationSuccess,
   type SchemaIssue,
+  type SectionRegenerationRequest,
+  type SectionRegenerationSuccess,
   type SwapRequest,
   type SwapSuccess,
 } from '../state/schemas'
@@ -326,6 +330,13 @@ function localToday(): string {
  */
 export type SectionSwapInput = Omit<SwapRequest, 'request_id'>
 
+/**
+ * V4 TASK-016: the composition Review holds and the section in it to
+ * regenerate. The composition is context; the function reads the athlete's
+ * constraints and the candidates itself, and writes nothing.
+ */
+export type SectionRegenerationInput = Omit<SectionRegenerationRequest, 'request_id' | 'mode'>
+
 export interface GenerationClient {
   /**
    * Composes one workout. Resolves to the validated workout or to a typed
@@ -343,6 +354,15 @@ export interface GenerationClient {
    * replaced. A failure answers a typed error and revises nothing.
    */
   swapSection(input: SectionSwapInput): Promise<Result<SwapSuccess, GenerationError>>
+  /**
+   * V4 TASK-016 (AC-V4-008-06): one section of an unsaved composition,
+   * regenerated under the same program, context and composition policy, with
+   * the whole session's duration rechecked. Answers the revised composition,
+   * or a typed error and the caller keeps the one it had.
+   */
+  regenerateSection(
+    input: SectionRegenerationInput,
+  ): Promise<Result<SectionRegenerationSuccess, GenerationError>>
 }
 
 export function createGenerationClient(config: GenerationClientConfig): GenerationClient {
@@ -447,6 +467,20 @@ export function createGenerationClient(config: GenerationClientConfig): Generati
       return call(SWAP_FUNCTION_PATH, request.value, requestId, swapSuccessSchema)
     },
 
+    async regenerateSection(input) {
+      const requestId = mintRequestId()
+      const request = parseBoundary<SectionRegenerationRequest>(
+        sectionRegenerationRequestSchema,
+        { ...input, mode: 'section', request_id: requestId },
+        { code: ErrorCode.GENERATION_INVALID_PARAMS, requestId },
+      )
+      if (isErr(request)) {
+        return err(fromAppError(request.error, requestId))
+      }
+
+      return call(SWAP_FUNCTION_PATH, request.value, requestId, sectionRegenerationSuccessSchema)
+    },
+
     async generate(input, options = {}) {
       const requestId = mintRequestId()
       const reachedStage = options.onStage ?? (() => undefined)
@@ -497,6 +531,9 @@ export function unconfiguredGenerationClient(): GenerationClient {
     },
     async swapSection() {
       return refuse<SwapSuccess>()
+    },
+    async regenerateSection() {
+      return refuse<SectionRegenerationSuccess>()
     },
   }
 }

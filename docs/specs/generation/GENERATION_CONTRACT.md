@@ -171,6 +171,19 @@ and deload/re-entry caps apply independently. A `4.3.0` reader also receives the
 composition holds no conditioning had no applied conditioning effect and is not labelled with an
 Intensity. The output contract is unchanged (`4.2.0`).
 
+**V4 (TASK-016, REQ-008 AC-V4-008-06):** `generate-section` also takes `mode: 'section'`
+(`sectionRegenerationRequestSchema`): one section of the unsaved composition Review holds, by
+position, with that composition as context. The function reads the athlete's constraints and the
+program's candidates for that section itself, assembles the same system prompt and request (the
+composition's own program, focus, time and Intensity, and `PREPARED CONTEXT`) with a section
+directive appended last (`sectionDirective` in `_shared/swap.ts`), and holds the reply to one section
+of the same type, no movement from elsewhere in the workout and no `primary` prescription, then to
+GEN-02c's checks and to §7 on the **whole** session with the replacement spliced in. A refusal costs
+the one corrected retry of §6, then the typed failure. Warm-up, Cooldown and the anchor's section are
+refused before any model call (`src/state/section-regeneration.ts`). It writes nothing: the answer
+is the revised composition (`sectionRegenerationSuccessSchema`), its `computed_duration_mins`
+rechecked, and Review's Start persists it as before. The output contract is unchanged (`4.2.0`).
+
 ---
 
 ## 5. What Claude returns

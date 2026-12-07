@@ -171,20 +171,35 @@ function guideOf(
 }
 
 /**
+ * The words a guide's anchor rehearsal is listed in: the anchor's name and
+ * "rehearsal", as the accepted gallery (clear-workout-v4 UI-D05) lists it —
+ * "Bench press rehearsal". V4 TASK-016 (AC-V4-016-04): the rehearsal is a
+ * link to the anchor named as rehearsal, never the anchor retagged as one more
+ * warm-up exercise.
+ */
+export function rehearsalName(exerciseId: string): string {
+  return `${exerciseName(exerciseId)} rehearsal`
+}
+
+/**
  * A saved guide (V4) as the reading: its movements by name in saved order, the
- * linked anchor rehearsal last, and its own approximate minutes. Nothing per
- * movement is carried, as for a structured section.
+ * linked anchor rehearsal last (`rehearsalName`), and its own approximate
+ * minutes. Nothing per movement is carried, as for a structured section.
  */
 function guideFromSaved(
   type: PreparationSectionType,
   origin: PreparationOrigin,
   saved: SavedPreparationGuide,
 ): PreparationGuide {
+  const rehearsal = saved.anchor_rehearsal
   const movements = guideMovements(saved).map(
     (reference, index): PreparationMovement => ({
       key: `guide-movement-${index}`,
       exerciseId: reference.exercise_id,
-      name: exerciseName(reference.exercise_id),
+      name:
+        rehearsal !== null && index === saved.movements.length
+          ? rehearsalName(reference.exercise_id)
+          : exerciseName(reference.exercise_id),
     }),
   )
   const approximateMinutes = saved.approx_duration_mins

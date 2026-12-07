@@ -40,6 +40,12 @@ import {
   createGenerationDatabase,
   performGeneration,
 } from '../../../supabase/functions/_shared/generate.ts'
+import {
+  createSwapComposer,
+  createSwapDatabase,
+  performSectionRegeneration,
+  performSwap,
+} from '../../../supabase/functions/_shared/swap.ts'
 import { CATALOG_VIEW, createCatalogReader } from '../../../supabase/functions/_shared/hydrate.ts'
 import {
   PERSIST_FUNCTION,
@@ -49,6 +55,7 @@ import {
 import { ok } from '../../state/errors'
 import type { LogLevel, LogSink } from '../../state/logger'
 import {
+  generateSectionRequestSchema,
   generationRequestSchema,
   GENERATION_ERROR_ACCEPT,
   GENERATION_SINGLE_ATTEMPT_ACCEPT,
@@ -165,6 +172,15 @@ export interface CompositionLane {
   generate(
     request: GenerationRequest,
     attemptLimit?: 1,
+    accept?: string,
+  ): Promise<{ status: number; body: Record<string, unknown> }>
+  /**
+   * V4 TASK-016: POST a body to the mounted `generate-section`, as the client
+   * does — a section regenerated on Review (`mode: 'section'`), answered by the
+   * same provider replies, in order, after any generation's.
+   */
+  regenerateSection(
+    body: unknown,
     accept?: string,
   ): Promise<{ status: number; body: Record<string, unknown> }>
   /** Every request the provider double was sent, in order. */
@@ -366,7 +382,46 @@ export function createCompositionLane(
     },
   })
 
+  // `supabase/functions/generate-section/index.ts`, restated the same way.
+  const handleSection = createEdgeFunction({
+    route: 'generate-section',
+    schema: generateSectionRequestSchema,
+    verifyToken,
+    sink,
+    handle: async ({ requestId, user, body, accessToken, logger }) => {
+      const credentials = { url: PROJECT_URL, anonKey: ANON_KEY, accessToken, fetch: database }
+      const deps = {
+        db: createSwapDatabase(credentials),
+        catalog: createCatalogReader(credentials),
+        composer: createSwapComposer({ apiKey: LANE_API_KEY, logger, fetch: provider }),
+      }
+      const context = { userId: user.id, requestId, logger }
+      return body.mode === 'section'
+        ? performSectionRegeneration(body, context, deps)
+        : performSwap(body, context, deps)
+    },
+  })
+
   return {
+    async regenerateSection(body, accept) {
+      const requestId = (body as { request_id?: string }).request_id ?? 'req_lane_section'
+      const response = await handleSection(
+        new Request(`${PROJECT_URL}/functions/v1/generate-section`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: accept ?? GENERATION_ERROR_ACCEPT,
+            Authorization: `Bearer ${ACCESS_TOKEN}`,
+            'x-request-id': requestId,
+          },
+          body: JSON.stringify(body),
+        }),
+      )
+      return {
+        status: response.status,
+        body: (await response.json()) as Record<string, unknown>,
+      }
+    },
     async generate(request, attemptLimit, accept) {
       const response = await handleRequest(
         new Request(`${PROJECT_URL}/functions/v1/generate-workout`, {

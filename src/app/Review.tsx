@@ -44,7 +44,7 @@
  * already in `SCREEN_ATMOSPHERE`, so `RootLayout` resolves it from the pathname
  * the day the journey that owns this screen routes it.
  */
-import { useState, type CSSProperties, type ReactNode } from 'react'
+import { use, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import {
@@ -57,6 +57,7 @@ import {
 import { useAnchorEvidenceQuery, useLoadAnchorsQuery } from '../state/anchor-queries'
 import { useAuth } from '../state/auth-context'
 import { createError, ErrorCode, isErr, type AppError } from '../state/errors'
+import { GenerationClientContext } from '../state/generation'
 import { composedPreparationGuide } from '../state/preparation-guide'
 import {
   reviewBriefing,
@@ -69,6 +70,7 @@ import {
 } from '../state/review'
 import {
   applyLoadOverrides,
+  prescriptionSiteKey,
   reviewLoadSuggestions,
   type LoadOverride,
   type LoadOverrides,
@@ -76,7 +78,9 @@ import {
 } from '../state/load-suggestions'
 import { useQueryClient } from '../state/query'
 import type { SessionAcceptance, SessionSnapshot } from '../state/schemas'
+import { isRegenerableSection, withSection } from '../state/section-regeneration'
 import { ReviewSwapProvider } from '../state/swap-provider'
+import { toastQueue } from '../state/toasts'
 import { useProfileQuery } from '../state/user-queries'
 import { activeSessionQueryKey, useWorkoutClients } from '../state/workout-queries'
 import { ErrorDialog, ConfirmDialog } from '../ui/blocking-dialog'
@@ -100,6 +104,10 @@ import { Screen } from './Screen'
 export const REVIEW_TITLE = 'Review'
 export const START_LABEL = 'Start workout'
 export const REGENERATE_LABEL = 'Regenerate'
+/** V4 TASK-016: one section's control, followed by the section's own title. */
+export const REGENERATE_SECTION_LABEL = 'Regenerate'
+/** V4 TASK-016: a regeneration that failed; the workout on screen is unchanged. */
+export const REGENERATE_SECTION_FAILED = 'Couldn’t regenerate that section'
 /** The overview card's heading, inside it. */
 export const OVERVIEW_LABEL = 'Overview'
 export const FACTS_LABEL = 'Workout facts'
@@ -141,9 +149,14 @@ export function Review({
   // what generation composed and starts over when a new composition arrives;
   // everything below — the briefing, the suggestions and what Start persists —
   // reads this rather than the prop.
-  const [held, setHeld] = useState(() => ({ source: acceptance, composition: acceptance }))
-  const composition = held.source === acceptance ? held.composition : acceptance
-  if (held.source !== acceptance) setHeld({ source: acceptance, composition: acceptance })
+  //
+  // V4 TASK-016: `baseline` is what a swap's undo returns to — generation's
+  // composition, with any section the athlete regenerated as it came back.
+  const [held, setHeld] = useState(() => ({ source: acceptance, composition: acceptance, baseline: acceptance }))
+  const current = held.source === acceptance
+  const composition = current ? held.composition : acceptance
+  const baseline = current ? held.baseline : acceptance
+  if (!current) setHeld({ source: acceptance, composition: acceptance, baseline: acceptance })
 
   // The profile's unit, for an `absolute` load. Null while the query is
   // settling and null when it failed: `reviewBriefing` states such a load
@@ -203,9 +216,48 @@ export function Review({
    * that was a weight for the movement that is no longer there.
    */
   function swapped(next: SessionAcceptance, site: string) {
-    setHeld({ source: acceptance, composition: next })
+    setHeld({ source: acceptance, composition: next, baseline })
     setOverride(site, null)
     if (explaining === site) setExplaining(null)
+  }
+
+  // V4 TASK-016 (REQ-008, AC-V4-008-06; JOURNEY-004 ENTRY-008): one section
+  // regenerated under the same program, context and composition policy, with
+  // the whole session's duration rechecked by `generate-section`. Nothing is
+  // written; the answer replaces only that section of what Start will persist.
+  // A failure is the existing typed error, and the workout stays as it was.
+  const generation = use(GenerationClientContext)
+  const [regenerating, setRegenerating] = useState<number | null>(null)
+  const [regenerationFailure, setRegenerationFailure] = useState<AppError | null>(null)
+  const regeneration = useRef<object | null>(null)
+
+  async function regenerateSection(index: number) {
+    if (generation === null || starting || regenerating !== null) return
+    const token = {}
+    regeneration.current = token
+    setRegenerating(index)
+    setRegenerationFailure(null)
+    const answer = await generation.regenerateSection({ acceptance: composition, section_index: index })
+    // A newer composition or another request owns the screen now.
+    if (regeneration.current !== token) return
+    regeneration.current = null
+    setRegenerating(null)
+    if (isErr(answer)) {
+      setRegenerationFailure(answer.error)
+      return
+    }
+    const next = answer.value.acceptance
+    const section = next.workout.sections[index]
+    setHeld({
+      source: acceptance,
+      composition: next,
+      baseline: { ...baseline, workout: withSection(baseline.workout, index, section) },
+    })
+    // Overrides and an open explanation were about movements that are gone.
+    const site = prescriptionSiteKey(index, 0, 0).replace(/block-0-exercise-0$/, '')
+    setOverrides((overridden) => new Map([...overridden].filter(([key]) => !key.startsWith(site))))
+    setExplaining(null)
+    toastQueue.show({ variant: 'positive', message: `Regenerated ${briefing.sections[index]?.title ?? 'the section'}.` })
   }
 
   const [starting, setStarting] = useState(false)
@@ -278,6 +330,8 @@ export function Review({
                 size="lg"
                 icon={<Play />}
                 loading={starting}
+                // V4 TASK-016: never persist a composition a section is still being regenerated in.
+                disabled={regenerating !== null}
                 onClick={() => void start()}
               >
                 {START_LABEL}
@@ -292,10 +346,10 @@ export function Review({
           stack, with this screen's other dialogs. */}
       <ReviewSwapProvider
         userId={userId}
-        original={acceptance}
         composition={composition}
+        original={baseline}
         onSwapped={swapped}
-        locked={starting}
+        locked={starting || regenerating !== null}
       >
       <div
         className="clr-stack"
@@ -341,6 +395,21 @@ export function Review({
               suggestions={suggestions}
               overrides={overrides}
               onExplain={setExplaining}
+              action={
+                generation !== null && isRegenerableSection(composition.workout, index) ? (
+                  <ActionRow>
+                    <Button
+                      variant="quiet"
+                      icon={<RefreshCw />}
+                      loading={regenerating === index}
+                      disabled={starting || (regenerating !== null && regenerating !== index)}
+                      onClick={() => void regenerateSection(index)}
+                    >
+                      {`${REGENERATE_SECTION_LABEL} ${section.title}`}
+                    </Button>
+                  </ActionRow>
+                ) : null
+              }
             />
           ) : (
             <PreparationGuide key={section.key} reading={{ status: 'ready', guide }} type={guide.type} />
@@ -355,7 +424,7 @@ export function Review({
             variant="secondary"
             size="lg"
             icon={<RefreshCw />}
-            disabled={starting}
+            disabled={starting || regenerating !== null}
             onClick={() => setConfirmingRegenerate(true)}
           >
             {REGENERATE_LABEL}
@@ -383,6 +452,15 @@ export function Review({
           onRegenerate()
         }}
       />
+
+      {regenerationFailure !== null && (
+        <ErrorDialog
+          open
+          error={regenerationFailure}
+          title={REGENERATE_SECTION_FAILED}
+          onDismiss={() => setRegenerationFailure(null)}
+        />
+      )}
 
       {failure !== null && (
         <ErrorDialog
@@ -477,7 +555,7 @@ export const NO_EQUIPMENT_LABEL = 'None — bodyweight only'
  * R37: static section headers and always-visible work, using the same compact
  * group header as live blocks. Optional tempo detail keeps its own disclosure.
  */
-function ReviewSectionCard({ section, ...suggestion }: { section: ReviewSectionView } & SuggestionProps) {
+function ReviewSectionCard({ section, action = null, ...suggestion }: { section: ReviewSectionView; action?: ReactNode } & SuggestionProps) {
   const presentation = useWorkoutExperiencePresentation()
   return <div className="clr-stack" data-review-section="">
     {section.blocks.map((block, index) => {
@@ -487,6 +565,8 @@ function ReviewSectionCard({ section, ...suggestion }: { section: ReviewSectionV
         {presentation?.timedWorkflows && <p className="clr-text-data-xs clr-timed-meta">{[block.identity.detail, block.identity.repScheme].filter(Boolean).join(' · ')}</p>}
         <ReviewBlockRows block={block} {...suggestion} />
         {index === section.blocks.length - 1 && section.cadence.length > 0 && <CadenceDetail cadence={section.cadence} />}
+        {/* V4 TASK-016: the section's regeneration, inside its last card (nothing but the title sits on the atmosphere). */}
+        {index === section.blocks.length - 1 && action}
       </div></Card>
     })}
   </div>

@@ -213,3 +213,16 @@ is measured time only. Working-capacity and comparable-load eligibility keep the
 named exclusions (`EvidenceExclusion`). `setEvidence` and `evidenceIdentities` feed TASK-002's
 `canonicalEvidence` / `evidenceDigest`. The bounded, user-scoped read is
 `src/data/v4-observation-reader.ts`.
+
+## Guides on Review and Workout, and section regeneration (workout v4 TASK-016)
+
+A saved Warm-up or Cooldown guide (TASK-002's `preparation_guide`, block-less) is read by
+`preparation-guide.ts` as before; its anchor rehearsal is listed as "<anchor> rehearsal"
+(`rehearsalName`). `workout-progress.ts` reads a block-less guide section as `not_started` until the
+athlete moves past it (the shell's passed set) or work after it has started — never as complete for
+having nothing to record — so `/workout` opens at the Warm-up. `swap.ts`'s `swapInComposition` moves
+every guide rehearsal linked to the replaced anchor to the new anchor (`followAnchorRehearsal`) and
+rechecks `computed_duration_mins`. `section-regeneration.ts` says which section of Review's
+composition may be regenerated (not preparation, not the anchor's section), for Review's control and
+`generate-section` alike.
+
