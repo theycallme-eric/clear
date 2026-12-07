@@ -30,7 +30,6 @@
 
 import { Constants, type Enums } from '../../../src/data/database.types.ts'
 import {
-  ACTIVE_RECOVERY_SECTIONS,
   type Candidate,
   type SectionCandidates,
   type SectionType,
@@ -38,6 +37,12 @@ import {
 } from '../../../src/data/candidates.ts'
 import type { UserConstraint } from '../../../src/data/constraints.ts'
 import { effectiveIntensity, INTENSITY_BY_GOAL } from '../../../src/state/intensity.ts'
+import {
+  RECOVERY_SECTIONS,
+  programFromGoal,
+  programIntensity,
+  type ResolvedProgram,
+} from '../../../src/state/program.ts'
 import {
   ANCHOR_RELATIONSHIPS,
   CONTRACT_VERSION,
@@ -79,9 +84,14 @@ import {
  * key, requested now that it validates (TASK-038) and persists (TASK-039).
  * Minor, because a composition rule was added. The output shape gained a key, so
  * `CONTRACT_VERSION` moves too, to 4.2.0 (GENERATION_CONTRACT §10).
+ * 5.4.0: reviewed compact V3 conditioning and eligible squat-anchor retention.
+ * 5.5.0 is V4 TASK-005 (REQ-005): one Balanced program. GOAL SHAPES and the
+ * other Goal-shaped clauses are replaced at the source by PROGRAM, the request
+ * states `program` and `recovery` instead of a Goal, and saved Experience is no
+ * longer sent. Minor: instructions changed, no output field moved, so
+ * `CONTRACT_VERSION` stays 4.2.0.
  */
-// 5.4.0: reviewed compact V3 conditioning and eligible squat-anchor retention.
-export const PROMPT_VERSION = '5.4.0'
+export const PROMPT_VERSION = '5.5.0'
 
 export { CONTRACT_VERSION }
 
@@ -100,34 +110,37 @@ type GoalPreset = Enums<'goal_preset'>
  */
 export const ACTIVE_RECOVERY_INTENSITY_MAX = INTENSITY_BY_GOAL.active_recovery.max
 
-/** The goal whose intensity and section set the generator fixes. */
-const ACTIVE_RECOVERY: GoalPreset = 'active_recovery'
-
 /**
  * The intensity the session is actually composed at (REQ-009, U27). The athlete
- * requests one 1–10 number for every goal; each goal's §2.2 range is applied
- * here, downstream of the form, from the one table the browser shares — so
- * active recovery stays at 1–3 whatever was requested, and the requested number
- * travels beside it unchanged.
+ * requests one 1–10 number; the program's range is applied here, downstream of
+ * the form, from the one table the browser shares — so a Recovery session stays
+ * at 1–3 whatever was requested, and the requested number travels beside it
+ * unchanged.
  */
 export { effectiveIntensity }
 
 /**
- * The sections the prompt announces. Active recovery's are fixed at
+ * The sections the prompt announces. A Recovery session's are fixed at
  * warmup/mobility/cooldown by `generation_candidates` whatever the profile
- * stores (GEN-02a), so announcing the profile's list would describe a candidate
- * set the caller was never given.
+ * stores (GEN-02a), so announcing any other list would describe a candidate set
+ * the caller was never given.
  */
 export function effectiveSections(
-  goal: GoalPreset,
+  program: ResolvedProgram,
   enabled: readonly SectionType[],
 ): readonly SectionType[] {
-  return goal === ACTIVE_RECOVERY ? ACTIVE_RECOVERY_SECTIONS : enabled
+  return program.recovery ? RECOVERY_SECTIONS : enabled
 }
 
 /** What the caller asked for, before any clamp has been applied. */
 export interface RequestedSession {
   readonly requestId: string
+  /**
+   * The request's `goal` field as sent. It is resolved to the program
+   * (`programFromGoal`, TASK-005) and not carried past resolution:
+   * `active_recovery` is an explicit Recovery session, and every other value —
+   * a stored legacy Goal an older client still sends included — is Balanced.
+   */
   readonly goal: GoalPreset
   /** Null is a legitimate answer: a session with no focus of the day. */
   readonly focus: SessionFocus | null
@@ -137,21 +150,25 @@ export interface RequestedSession {
 }
 
 /**
- * The request as composed against — §1's "effective request". It keeps both
- * intensities rather than overwriting one, because the prompt states both and
- * a session that was clamped should say so rather than look like a request
- * nobody made.
+ * The request as composed against — §1's "effective request": the resolved
+ * Balanced program and whether this one workout is Recovery, never a Goal. It
+ * keeps both intensities rather than overwriting one, because the prompt states
+ * both and a session that was clamped should say so rather than look like a
+ * request nobody made.
  */
-export interface EffectiveRequest extends RequestedSession {
+export interface EffectiveRequest extends Omit<RequestedSession, 'goal'>, ResolvedProgram {
   readonly effectiveIntensity: number
   readonly effectiveSections: readonly SectionType[]
 }
 
 export function resolveEffectiveRequest(requested: RequestedSession): EffectiveRequest {
+  const { goal, ...rest } = requested
+  const program = programFromGoal(goal)
   return {
-    ...requested,
-    effectiveIntensity: effectiveIntensity(requested.goal, requested.requestedIntensity),
-    effectiveSections: effectiveSections(requested.goal, requested.enabledSections),
+    ...rest,
+    ...program,
+    effectiveIntensity: programIntensity(program, requested.requestedIntensity),
+    effectiveSections: effectiveSections(program, requested.enabledSections),
   }
 }
 
@@ -189,11 +206,13 @@ export interface SoftPreferences {
   readonly notes: string | null
 }
 
-/** Everything the user message is assembled from. */
+/**
+ * Everything the user message is assembled from. There is no athlete Experience
+ * here, by design (REQ-005): it is not sent to the model and chooses no pool,
+ * branch, format or number.
+ */
 export interface PromptInput {
   readonly request: EffectiveRequest
-  /** Saved athlete context, when known; never inferred or defaulted here. */
-  readonly experience?: Enums<'experience_level'> | null
   readonly sections: readonly SectionCandidates[]
   readonly history: RecentHistory
   readonly preferences: SoftPreferences
@@ -230,26 +249,16 @@ editorial commentary or adjustment explanations.
 PRIORITY
 1. Safety and the supplied hard boundary
 2. Explicit user notes and exclusions represented in the input
-3. Goal shape and requested duration
+3. The Balanced program and requested duration
 4. Intensity scaling and focus relevance
 5. Variety and recent-history balance
 
-GOAL SHAPES
-Goals set character, not mandatory arcs or shares. Choose a useful subset of enabled_sections;
-never a disabled section. Notes are optional.
-- strength: primary compound work dominates; accessories support it. Use standard sets, no timed
-  main work or conditioning. Primary rest 120–180s; accessory rest 90–120s. Prefer lower reps,
-  more primary sets, controlled eccentric / forceful concentric tempo.
-- hypertrophy: related muscle work from different angles. Supersets are the default accessory
-  structure when candidates pair cleanly. Primary rest about 90s; accessory 45–75s; core 45–60s.
-  Prefer 8–12 reps and controlled 3–4s eccentrics.
-- conditioning: conditioning is the main work, potentially across multiple blocks; accessory is
-  optional. No primary_lift. Prefer circuit, emom, amrap or for_time; sustainable flow and practical
-  transitions, with inter-block rest 60–90s.
-- balanced: coherent strength plus conditioning when time permits, not a checklist. Use
-  strength-style primary rest, moderate accessory rest and varied conditioning structures.
-- active_recovery: gentle mobility and recovery flow only. Intensity is already clamped to 1–3.
-  Choose non-loaded, non-explosive movement; no finishers or timed blocks.
+PROGRAM
+The program is balanced: coherent strength plus conditioning when time permits, not a checklist.
+Use strength-style primary rest, moderate accessory rest and varied conditioning structures.
+Choose a useful subset of enabled_sections; never a disabled section. Notes are optional.
+recovery true: gentle mobility and recovery flow only. Intensity is already clamped to 1–3.
+Choose non-loaded, non-explosive movement; no finishers or timed blocks.
 
 STRUCTURES
 - standard: independent sets; normal for warmup, primary, accessory, core, and cooldown.
@@ -287,7 +296,7 @@ LOAD GUIDANCE
 - 3–4: light, roughly 40–60%.
 - 5–6: moderate, roughly 60–70%.
 - 7–8: challenging, roughly 70–80%.
-- 9–10: heavy, roughly 80–90%+, only where the goal and candidate role support it.
+- 9–10: heavy, roughly 80–90%+, only where the program and candidate role support it.
 Use only the contract's load_type/load_value representation. Never invent a prior-session number.
 Never compute, state or narrate a weight, anywhere, including block_notes and tempo. Code fills
 loads from logged history.
@@ -295,7 +304,7 @@ loads from logged history.
 TRAINING HISTORY AND DIRECTIVES
 TRAINING HISTORY lists recent capacity per exercise: confidence, time since training and a label,
 never loads; code fills loads afterwards.
-- SESSION DIRECTIVE normal: compose as the goal shape asks.
+- SESSION DIRECTIVE normal: compose as the program asks.
 - SESSION DIRECTIVE deload: the same movements rather than novelty. Apply the stated working-set
   multiplier, hold rep targets where they are, and keep conditioning at or below the stated intensity.
 - SESSION DIRECTIVE re_entry: one fewer working set on every exercise the block notes as re-entry,
@@ -303,9 +312,7 @@ never loads; code fills loads afterwards.
 - CONDITIONING TREND ready: add a round, add reps per round, or shorten a time cap by about 10%.
   hold: keep the density where it was. backing_off: drop a round or lengthen the cap by about 15%.
 An exercise noted stalled may be swapped for a close variation, which is often the right answer to a
-plateau. An exercise noted progressing under a hypertrophy goal is better kept in the same rep band,
-so there is something for added reps to progress against. Both are preferences; goal shape and
-thematic coherence still win.
+plateau. It is a preference; the program and thematic coherence still win.
 
 SECTION COMPOSITION
 Build a coherent theme from chosen main work and focus: ramp → main work → support → descent.
@@ -340,7 +347,7 @@ Treat avoid/prefer-not as soft ranking signals, never permission to cross the ha
 
 DURATION
 Compose the closest useful workout to the effective duration target. Short sessions prioritize
-goal-relevant main work: conditioning for conditioning, gentle mobility for active_recovery.
+the program's main work, and gentle mobility for recovery.
 Keep coherent warmup prep and adequate rest; omit optional parts before rushing work. With more time
 add useful volume, accessories or mobility, not filler. Your estimated_duration_mins is diagnostic
 only; code checks plausibility.
@@ -484,13 +491,13 @@ function serializeSection(section: SectionCandidates): string {
 
 const NONE = 'none'
 
-function serializeRequest(request: EffectiveRequest, experience: PromptInput['experience']): string {
+function serializeRequest(request: EffectiveRequest): string {
   return [
     'REQUEST',
     `request_id: ${request.requestId}`,
-    `goal: ${request.goal}`,
+    `program: ${request.program}`,
+    `recovery: ${request.recovery}`,
     `focus: ${request.focus ?? NONE}`,
-    ...(experience == null ? [] : [`experience: ${experience}`]),
     `requested_intensity: ${request.requestedIntensity}`,
     `effective_intensity: ${request.effectiveIntensity}`,
     `effective_duration_target_mins: ${request.durationTargetMins}`,
@@ -644,7 +651,7 @@ function serializePreferences(preferences: SoftPreferences): string {
  */
 export function buildUserMessage(input: PromptInput): string {
   return [
-    serializeRequest(input.request, input.experience),
+    serializeRequest(input.request),
     serializeHistory(input.history),
     serializeTrainingHistory(input.training),
     serializePreferences(input.preferences),

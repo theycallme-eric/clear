@@ -495,7 +495,8 @@ test.describe('deployed UAT matrix: nine entries to Review, model-free (REQ-028)
         await generate.click()
         await expectScreen(page, 'Generate', 'Generate')
         await expect(
-          page.getByText(new RegExp(`^Goal: ${labelOf(GOALS, entry.goal)}`)),
+          // V4 REQ-005: the one Balanced program, whatever Goal was saved.
+          page.getByText(new RegExp(`^Goal: ${labelOf(GOALS, 'balanced')}`)),
         ).toBeVisible({ timeout: 30_000 })
         const anchor = page.getByRole('group', { name: 'Anchor', exact: true })
         await expect(anchor).toBeVisible({ timeout: 30_000 })

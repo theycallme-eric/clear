@@ -465,9 +465,12 @@ describe('what the system prompt says about loads', () => {
     expect(SYSTEM_PROMPT).toContain('CONDITIONING TREND ready')
   })
 
-  it('offers the swap for a stall and the rep band for a progression', () => {
+  // Was "…and the rep band for a progression": that preference was the
+  // hypertrophy Goal's, removed at the source with every Goal shape (V4 REQ-005).
+  it('offers the swap for a stall, and no Goal-shaped rep-band preference', () => {
     expect(SYSTEM_PROMPT).toContain('noted stalled may be swapped for a close variation')
-    expect(SYSTEM_PROMPT).toContain('kept in the same rep band')
+    expect(SYSTEM_PROMPT).not.toContain('kept in the same rep band')
+    expect(SYSTEM_PROMPT).not.toMatch(/hypertrophy goal/i)
   })
 
   it('never tells the model what an anchor is worth', () => {

@@ -3,7 +3,7 @@
  *
  * IA.md §4: atmosphere `full`, protected, in from Home, out to Loading →
  * Review. Composition is the export's Form Screen template — a stack inside the
- * shell, the standing Goal as context, the Focus — recommended, or a label plus
+ * shell, the Balanced program as context, the Focus — recommended, or a label plus
  * a wrapping row of chips to choose one — the `IntensitySlider`, the inputs,
  * and one full-width primary action in the measured pinned footer. 0.14.3
  * contains the form: only the screen title sits on the atmosphere, and one
@@ -15,11 +15,11 @@
  * the edits that can be made to it, and decides nothing about them. Four
  * properties are the requirement rather than decoration:
  *
- *   1. **The Goal is the profile's, and is not asked here.** The standing
- *      `goal_preset` is read, shown as context, and changed in Settings. While
- *      the profile is loading there is no form; when the read fails there is an
- *      error with Retry; and a missing or legacy `active_recovery` Goal is a
- *      correction state that routes to Settings. None of the three can send.
+ *   1. **The program is Balanced, and is not asked here.** It is shown as
+ *      context (REQ-005, `state/program.ts`); the profile's stored Goal is not
+ *      read for it, so a missing or legacy one neither changes nor blocks a
+ *      workout. While the profile is loading there is no form, and when the
+ *      read fails there is an error with Retry; neither can send.
  *   2. **The CTA is disabled until there is a Focus.** Nothing else disables
  *      it, and the Focus area says why there is none. A blank time target or a
  *      missing place refuses at submit with a sentence on the field, because a
@@ -51,15 +51,13 @@
  * composed is held above the host — the Loading screen replaces the form's
  * components, and cancelling must not replace the user's answers with defaults.
  *
- * The standing Goal is part of the wire contract. It scopes candidate retrieval
- * as well as the client-side cascade, and it is read from the loaded profile on
- * every visit, so a Goal changed in Settings is the Goal the next request sends.
+ * The request's `goal` is the resolved program's — `balanced`, or
+ * `active_recovery` for a Recovery session — never a Goal the athlete stored.
  */
 import { useEffect, useId, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 
 import {
-  AlertCircle,
   ArrowLeft,
   Button,
   Chip,
@@ -84,7 +82,6 @@ import {
   canGenerate,
   clampIntensity,
   GENERATE_PATH,
-  GENERATION_GOALS,
   initialDraft,
   inputFrom,
   intensityNote,
@@ -99,7 +96,6 @@ import {
   requestPrefillFrom,
   resolveGeneration,
   searchWithIntent,
-  standingGoalFrom,
   withAnchor,
   withDuration,
   withIntensity,
@@ -114,7 +110,8 @@ import {
   type RequestPrefill,
 } from '../state/generation-form'
 import { useHistoryQuery, type HistoryQuery } from '../state/history-queries'
-import type { Location, Profile } from '../state/schemas'
+import { PROGRAM_LABEL } from '../state/program'
+import type { Location } from '../state/schemas'
 import { reviewHandoff } from '../state/review-handoff'
 import { suggestionEligibility } from '../state/session-suggestion'
 import { localDayIn } from '../state/streak'
@@ -139,10 +136,8 @@ import { Screen, type ScreenHeader } from './Screen'
 
 type Places = readonly Location[]
 
-/** What the form needs before it can be filled in: the standing Goal and the places. */
+/** What the form needs before it can be filled in: the places. */
 interface Loaded {
-  /** The loaded profile's `goal_preset`, exactly as stored. */
-  readonly goalPreset: GoalPreset | null
   readonly places: Places
 }
 
@@ -159,8 +154,6 @@ interface Composition {
   readonly overridden: boolean
 }
 
-type GoalPreset = NonNullable<Profile['goal_preset']>
-
 /**
  * What the history read says about a Focus. The rows in hand go to the shared
  * eligibility rule — the one Home uses — and a failed read is `history-error`,
@@ -174,30 +167,13 @@ function focusHistoryFrom(state: HistoryQuery['state']): FocusHistory | null {
 }
 
 /**
- * What `resolveGeneration` is told: the profile's standing Goal as stored, and
- * what history says. While history is unread there is nothing recommended, so
- * the resolver is told so — the Focus stays unresolved and nothing can send.
+ * What `resolveGeneration` is told: what history says. While history is unread
+ * there is nothing recommended, so the resolver is told so — the Focus stays
+ * unresolved and nothing can send.
  */
-function contextFrom(
-  goalPreset: GoalPreset | null,
-  history: FocusHistory | null,
-): GenerationContext {
-  return {
-    goalPreset,
-    history: history ?? { status: 'no-completed-history' },
-  }
+function contextFrom(history: FocusHistory | null): GenerationContext {
+  return { history: history ?? { status: 'no-completed-history' } }
 }
-
-/** Where the standing Goal is set and changed. */
-export const SETTINGS_ROUTE = '/settings'
-
-/** The correction state, for a profile with no Goal and for a legacy one. */
-export const GOAL_CORRECTION_TITLE = 'Set your goal in Settings'
-export const MISSING_GOAL_MESSAGE =
-  'Generation needs your goal, and none is set. Choose one in Settings first.'
-export const LEGACY_GOAL_MESSAGE =
-  'Active recovery is no longer a standing goal. Choose a goal in Settings first.'
-export const GOAL_CORRECTION_ACTION = 'Open Settings'
 
 /** The Focus area while the history read is in flight. */
 export const HISTORY_LOADING_LABEL = 'Reading your history'
@@ -258,14 +234,10 @@ export function Generate() {
     })
   }, [generation.state, navigate])
 
-  // The profile is read first because the Goal is its: a form drawn before it
-  // answered would be composing on a guessed Goal. The places follow, and their
-  // empty case is real rather than theoretical — a user with no place has
-  // nothing to send as `location_id`, so this screen sends them to the one that
-  // fixes it.
+  // The profile is read first, then the places. Their empty case is real rather
+  // than theoretical — a user with no place has nothing to send as
+  // `location_id`, so this screen sends them to the one that fixes it.
   const profileSettled = profile.state.status === 'ready'
-  const goalPreset =
-    profile.state.status === 'ready' ? (profile.state.data?.goal_preset ?? null) : null
   const state: ViewState<Loaded> =
     profile.state.status === 'loading'
       ? viewLoading()
@@ -277,12 +249,7 @@ export function Generate() {
             ? viewError(locations.state.error)
             : locations.state.data.length === 0
               ? viewEmpty()
-              : viewReady({ goalPreset, places: locations.state.data })
-
-  // REQ-002: a profile with no Goal, or with the legacy `active_recovery`, has
-  // nothing ordinary generation may send. It is said before the places are
-  // read, because no place makes that profile able to generate.
-  const needsSettings = profileSettled && standingGoalFrom(goalPreset) === null
+              : viewReady({ places: locations.state.data })
 
   // REQ-009: cancel returns to the draft's own address — the override and
   // Recovery it was sent with, beside whatever else the query string carried —
@@ -310,32 +277,7 @@ export function Generate() {
 
   return (
     <GenerationLoadingHost generation={generation} cancelTo={cancelTo}>
-      {needsSettings ? (
-        <Screen
-          title="Generate"
-          header={header}
-          pinnedFoot={
-            <PhoneFooter>
-              <ActionRow>
-                <Button
-                  variant="primary"
-                  onClick={() => void navigate(SETTINGS_ROUTE)}
-                >
-                  {GOAL_CORRECTION_ACTION}
-                </Button>
-              </ActionRow>
-            </PhoneFooter>
-          }
-        >
-          <ForegroundEchoFrame>
-            <EmptyState
-              icon={<AlertCircle />}
-              title={GOAL_CORRECTION_TITLE}
-              message={goalPreset === null ? MISSING_GOAL_MESSAGE : LEGACY_GOAL_MESSAGE}
-            />
-          </ForegroundEchoFrame>
-        </Screen>
-      ) : state.status === 'loading' ? (
+      {state.status === 'loading' ? (
         <Screen title="Generate" header={header}>
           <LoadingView
             label={profileSettled ? 'Reading your places' : 'Reading your profile'}
@@ -388,7 +330,6 @@ export function Generate() {
       ) : (
         <GenerateForm
           header={header}
-          goalPreset={state.data.goalPreset}
           places={state.data.places}
           generation={generation}
           composition={composition}
@@ -401,14 +342,12 @@ export function Generate() {
 
 function GenerateForm({
   header,
-  goalPreset,
   places,
   generation,
   composition,
   onCompose,
 }: {
   header: ScreenHeader
-  goalPreset: GoalPreset | null
   places: Places
   generation: GenerationMutation
   composition: Composition | null
@@ -438,7 +377,7 @@ function GenerateForm({
   // before any request — no model decides the Goal or the Focus.
   const history = useHistoryQuery()
   const focusHistory = useMemo(() => focusHistoryFrom(history.state), [history.state])
-  const context = contextFrom(goalPreset, focusHistory)
+  const context = contextFrom(focusHistory)
   const resolved = resolveGeneration(draft, context)
 
   // A Focus the athlete chose is theirs and is shown as chosen, whatever the
@@ -504,9 +443,7 @@ function GenerateForm({
   const intensityHint = useId()
   const range = REQUESTED_INTENSITY_RANGE
   const intensity = resolved.intensity ?? draft.intensity ?? range.start
-  const standingGoal = GENERATION_GOALS.find((goal) => goal.value === goalPreset)
-  const intensityNoted =
-    resolved.goal === null || clampIntensity(resolved.goal, intensity) !== intensity
+  const intensityNoted = clampIntensity(resolved.goal, intensity) !== intensity
 
   /** Dismissing the choices takes the override with them (REQ-007). */
   function toggleChanging() {
@@ -608,13 +545,13 @@ function GenerateForm({
           )}
 
         {/* Goal and Focus at the top, said alike (B05-02.6/02.7). The Goal is
-            the profile's standing one, as context (U26); it is changed in
-            Settings, never asked per workout (REQ-001). */}
+            the one Balanced program, as context (REQ-005); never asked per
+            workout, and never the profile's stored Goal. */}
         {presentation ? <div className="clr-v4-program-summary">
-          <div className="clr-stack clr-stack--tight"><span className="clr-text-data-xs clr-text-data-xs--upper">Goal</span><strong className="clr-v4-program-value">{standingGoal?.label}</strong></div>
+          <div className="clr-stack clr-stack--tight"><span className="clr-text-data-xs clr-text-data-xs--upper">Goal</span><strong className="clr-v4-program-value">{PROGRAM_LABEL}</strong></div>
           {focused ? <div className="clr-stack clr-stack--tight"><span className="clr-text-data-xs clr-text-data-xs--upper">Focus</span><TextAction className="clr-v4-focus-value" aria-label={changeFocusName(ANCHORS.find(anchor => anchor.value === resolved.focus)?.label)} aria-expanded={expanded} aria-controls={expanded ? focusChoices : undefined} onClick={toggleChanging}>{ANCHORS.find(anchor => anchor.value === resolved.focus)?.label}</TextAction>{override !== null && <span className="clr-text-data-xs">{OVERRIDE_SCOPE}</span>}</div> : null}
         </div> : <>
-          <div className="clr-stack clr-stack--tight"><p style={{margin:0}}>Goal: <strong>{standingGoal?.label}</strong></p>{focused && <p style={{margin:0}}>Focus: <strong>{ANCHORS.find(anchor => anchor.value === resolved.focus)?.label}</strong>{override !== null && ` — ${OVERRIDE_SCOPE}`}</p>}</div>
+          <div className="clr-stack clr-stack--tight"><p style={{margin:0}}>Goal: <strong>{PROGRAM_LABEL}</strong></p>{focused && <p style={{margin:0}}>Focus: <strong>{ANCHORS.find(anchor => anchor.value === resolved.focus)?.label}</strong>{override !== null && ` — ${OVERRIDE_SCOPE}`}</p>}</div>
           {focused && <div className="clr-stack clr-stack--tight"><ActionGroup className="clr-action-group--paired-labels"><Chip selected={draft.recovery} onClick={toggleRecovery}>{RECOVERY_LABEL}</Chip><Button variant="quiet" aria-expanded={expanded} aria-controls={expanded ? focusChoices : undefined} onClick={toggleChanging}>{CHANGE_FOCUS_LABEL}</Button></ActionGroup></div>}
         </>}
         {draft.recovery && <p style={{margin:0}}>{RECOVERY_NOTE} {POWER_REFUSAL}</p>}
@@ -733,7 +670,6 @@ function GenerateForm({
             max={range.max}
             step={1}
             value={intensity}
-            disabled={resolved.goal === null}
             valueText={`${intensity} of ${range.max}`}
             aria-describedby={intensityNoted ? intensityHint : undefined}
             onChange={chooseIntensity}

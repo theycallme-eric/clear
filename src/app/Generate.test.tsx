@@ -6,9 +6,11 @@
  * target and the notes, one full-width primary action — and no payload the
  * CORE-03 request schema would refuse ever reaches the generation client.
  *
- * And REQ-001/REQ-002's: the Goal is the profile's and is never asked here, the
- * profile read has its own loading and error states, and a missing or legacy
- * Goal is a correction state that sends nothing.
+ * And REQ-001's: the Goal is never asked here and the profile read has its own
+ * loading and error states. V4 TASK-005 (REQ-005): the Goal shown and sent is
+ * the one Balanced program — the profile's stored Goal (strength, unless a test
+ * says otherwise) is a hidden legacy value, and a missing or legacy one is no
+ * longer a correction state.
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -67,13 +69,9 @@ import {
   DURATION_UNIT,
   FIRST_WORKOUT_MESSAGE,
   Generate,
-  GOAL_CORRECTION_ACTION,
-  GOAL_CORRECTION_TITLE,
   HISTORY_ERROR_MESSAGE,
   HISTORY_LOADING_LABEL,
   HISTORY_RETRY_LABEL,
-  LEGACY_GOAL_MESSAGE,
-  MISSING_GOAL_MESSAGE,
   NOTES_HELPER,
   NOTES_PLACEHOLDER,
   OVERRIDE_CANCEL_LABEL,
@@ -119,6 +117,10 @@ const GYM = fixtureLocation({
 
 /** The Goals a profile may stand on: onboarding's four. */
 const STANDING_GOALS = ['strength', 'hypertrophy', 'conditioning', 'balanced'] as const
+
+/** What every stored Goal resolves to on this screen (V4 REQ-005). */
+const PROGRAM = 'Balanced'
+const PROGRAM_START = INTENSITY_BY_GOAL.balanced.start
 
 /**
  * `history` is the page the shared history query already holds: nothing
@@ -186,7 +188,7 @@ describe('the screen’s composition (Form Screen template)', () => {
     renderGenerate()
 
     expect(screen.getByRole('heading', { level: 1, name: 'Generate' })).toBeInTheDocument()
-    expect(screen.getByText('Strength')).toBeInTheDocument()
+    expect(screen.getByText(PROGRAM)).toBeInTheDocument()
 
     const anchors = within(group('Anchor')).getAllByRole('button')
     expect(anchors.map((chip) => chip.textContent)).toEqual([
@@ -208,7 +210,7 @@ describe('the screen’s composition (Form Screen template)', () => {
     renderGenerate()
 
     const card = formCard()
-    expect(card).toContainElement(screen.getByText('Strength'))
+    expect(card).toContainElement(screen.getByText(PROGRAM))
     expect(screen.queryByRole('link', { name: 'Change in Settings' })).not.toBeInTheDocument()
     expect(card).toContainElement(screen.getByRole('button', { name: RECOVERY_LABEL }))
     expect(card).toContainElement(group('Anchor'))
@@ -305,13 +307,13 @@ describe('the CTA', () => {
 })
 
 describe('goal → intensity (v3 delta §2.2, REQ-009 U27)', () => {
-  it('offers 1–10 for the standing goal and lands on its start', () => {
+  it('offers 1–10 and lands on the program’s start, whatever Goal is stored', () => {
     renderGenerate({ goal: 'conditioning' })
 
     expect(slider()).toBeEnabled()
     expect(slider()).toHaveAttribute('min', '1')
     expect(slider()).toHaveAttribute('max', '10')
-    expect(slider()).toHaveValue(String(INTENSITY_BY_GOAL.conditioning.start))
+    expect(slider()).toHaveValue(String(PROGRAM_START))
     // B05-02.5: the in-range explanation is gone; the control describes nothing.
     expect(screen.queryByText('Conditioning works at 4 to 10.')).not.toBeInTheDocument()
     expect(slider()).not.toHaveAttribute('aria-describedby')
@@ -333,23 +335,25 @@ describe('goal → intensity (v3 delta §2.2, REQ-009 U27)', () => {
     },
   )
 
+  // Was "sends %s’s chosen %i unchanged and says how the goal reads it": a
+  // stored Goal no longer narrows the range or adds a note (V4 REQ-005).
   it.each([
-    ['strength', 1, 'Strength works at 3 to 10, so 1 is composed as 3.'],
-    ['hypertrophy', 10, 'Hypertrophy works at 3 to 9, so 10 is composed as 9.'],
-    ['conditioning', 2, 'Conditioning works at 4 to 10, so 2 is composed as 4.'],
+    ['strength', 1],
+    ['hypertrophy', 10],
+    ['conditioning', 2],
   ] as const)(
-    'sends %s’s chosen %i unchanged and says how the goal reads it',
-    async (goal, chosen, note) => {
+    'sends a stored %s profile’s chosen %i unchanged, as the Balanced program, with no note',
+    async (goal, chosen) => {
       const { user, generation } = renderGenerate({ goal })
 
       fireEvent.change(slider(), { target: { value: String(chosen) } })
       expect(slider()).toHaveValue(String(chosen))
-      expect(screen.getByText(note)).toBeVisible()
+      expect(screen.queryByText(/works at/)).not.toBeInTheDocument()
 
       await user.click(chipIn('Anchor', 'Upper body'))
       await user.click(cta())
 
-      expect(generation.calls[0]).toMatchObject({ goal, requested_intensity: chosen })
+      expect(generation.calls[0]).toMatchObject({ goal: 'balanced', requested_intensity: chosen })
     },
   )
 
@@ -379,11 +383,12 @@ describe('goal → anchor (v3 delta §2.3)', () => {
 // REQ-001 — the standing Goal, read from the profile
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('REQ-001 — the standing Goal is context, not a question', () => {
-  it('shows the profile’s Goal, no Goal choice and no Settings link (B05-02.3)', () => {
+describe('REQ-001 — the Goal is context, not a question (V4 REQ-005: the Balanced program)', () => {
+  it('shows the Balanced program over a stored Goal, no Goal choice and no Settings link (B05-02.3)', () => {
     renderGenerate({ goal: 'strength' })
 
-    expect(screen.getByText('Strength')).toBeInTheDocument()
+    expect(screen.getByText(PROGRAM)).toBeInTheDocument()
+    expect(screen.queryByText('Strength')).not.toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Goal' })).not.toBeInTheDocument()
     expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument()
     for (const label of ['Hypertrophy', 'Conditioning', 'Balanced', 'Recovery']) {
@@ -393,19 +398,20 @@ describe('REQ-001 — the standing Goal is context, not a question', () => {
     expect(screen.queryByRole('link', { name: 'Change in Settings' })).not.toBeInTheDocument()
   })
 
-  it('sends the Goal a fresh visit finds on the profile, with no Goal interaction', async () => {
+  it('sends the Balanced program whatever Goal the profile stored, with no Goal interaction', async () => {
     const { user, generation } = renderGenerate({ goal: 'hypertrophy' })
 
-    expect(screen.getByText('Hypertrophy')).toBeInTheDocument()
+    expect(screen.getByText(PROGRAM)).toBeInTheDocument()
+    expect(screen.queryByText('Hypertrophy')).not.toBeInTheDocument()
 
     await user.click(chipIn('Anchor', 'Lower body'))
     await user.click(cta())
 
     expect(generation.calls).toHaveLength(1)
     expect(generation.calls[0]).toMatchObject({
-      goal: 'hypertrophy',
+      goal: 'balanced',
       focus: 'lower_body',
-      requested_intensity: INTENSITY_BY_GOAL.hypertrophy.start,
+      requested_intensity: PROGRAM_START,
     })
   })
 })
@@ -456,7 +462,7 @@ describe('REQ-001 — the profile read', () => {
     failing = false
     await user.click(screen.getByRole('button', { name: 'Retry' }))
 
-    expect(await screen.findByText('Strength')).toBeInTheDocument()
+    expect(await screen.findByText(PROGRAM)).toBeInTheDocument()
     expect(userData.profileCalls.length).toBe(reads + 1)
     expect(cta()).toBeInTheDocument()
     expect(generation.calls).toEqual([])
@@ -464,25 +470,27 @@ describe('REQ-001 — the profile read', () => {
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
-// REQ-002 — a missing or legacy standing Goal is corrected in Settings
+// REQ-002, superseded by V4 REQ-005: a missing or legacy stored Goal is no
+// longer a correction state. Settings offers no Goal chooser (V4 TASK-004), so
+// sending the athlete there was a dead end; the program is Balanced instead.
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('REQ-002 — the correction state', () => {
+describe('V4 REQ-005 — a missing or legacy stored Goal stops nothing', () => {
   it.each([
-    ['no goal', null, MISSING_GOAL_MESSAGE],
-    ['the legacy active_recovery goal', 'active_recovery', LEGACY_GOAL_MESSAGE],
-  ] as const)('names Settings and sends nothing for a profile with %s', async (_, goal, message) => {
+    ['no goal', null],
+    ['the legacy active_recovery goal', 'active_recovery'],
+  ] as const)('opens the form on the Balanced program and sends it for a profile with %s', async (_, goal) => {
     const { user, generation } = renderGenerate({ goal })
 
-    expect(screen.getByText(GOAL_CORRECTION_TITLE)).toBeInTheDocument()
-    expect(screen.getByText(message)).toHaveTextContent(/settings/i)
-    expect(screen.queryByRole('button', { name: /generate workout/i })).not.toBeInTheDocument()
-    expect(screen.queryByRole('group', { name: 'Anchor' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/set your goal in settings/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Open Settings' })).not.toBeInTheDocument()
+    expect(screen.getByText(PROGRAM)).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: GOAL_CORRECTION_ACTION }))
+    await user.click(chipIn('Anchor', 'Full body'))
+    await user.click(cta())
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument()
-    expect(generation.calls).toEqual([])
+    expect(generation.calls).toHaveLength(1)
+    expect(generation.calls[0]).toMatchObject({ goal: 'balanced', focus: 'full_body' })
   })
 })
 
@@ -572,39 +580,36 @@ describe('REQ-004 — the recommended Focus and its intensity', () => {
 
     expect(generation.calls).toHaveLength(1)
     expect(generation.calls[0]).toMatchObject({
-      goal: 'strength',
+      goal: 'balanced',
       focus: 'lower_body',
       requested_intensity: 7,
     })
   })
 
-  it.each([
-    [10, INTENSITY_BY_GOAL.hypertrophy.max],
-    [2, INTENSITY_BY_GOAL.hypertrophy.min],
-  ])('requests a history averaging %i unchanged; hypertrophy composes it at %i', async (average, effective) => {
+  // Was "…; hypertrophy composes it at %i": a stored hypertrophy Goal no
+  // longer narrows the intensity (V4 REQ-005); Balanced composes at 1–10.
+  it.each([10, 2])('requests a history averaging %i unchanged for a stored hypertrophy profile, with no note', async (average) => {
     const { user, generation } = renderGenerate({
       goal: 'hypertrophy',
       history: lowerBodyDue(average),
     })
 
     expect(slider()).toHaveValue(String(average))
-    expect(
-      screen.getByText(`Hypertrophy works at 3 to 9, so ${average} is composed as ${effective}.`),
-    ).toBeVisible()
+    expect(screen.queryByText(/works at/)).not.toBeInTheDocument()
 
     await user.click(cta())
 
     expect(generation.calls[0]).toMatchObject({
-      goal: 'hypertrophy',
+      goal: 'balanced',
       focus: 'lower_body',
       requested_intensity: average,
     })
   })
 
-  it.each(STANDING_GOALS)('starts a %s profile with no recommendation on the goal’s start', (goal) => {
+  it.each(STANDING_GOALS)('starts a stored %s profile with no recommendation on the program’s start', (goal) => {
     renderGenerate({ goal })
 
-    expect(slider()).toHaveValue(String(INTENSITY_BY_GOAL[goal].start))
+    expect(slider()).toHaveValue(String(PROGRAM_START))
   })
 
   it('takes no Focus from the URL: the recommendation is today’s history', () => {
@@ -729,9 +734,9 @@ describe('REQ-006 — a history read that fails or is still in flight', () => {
 
     expect(generation.calls).toHaveLength(1)
     expect(generation.calls[0]).toMatchObject({
-      goal: 'strength',
+      goal: 'balanced',
       focus: 'power',
-      requested_intensity: INTENSITY_BY_GOAL.strength.start,
+      requested_intensity: PROGRAM_START,
     })
   })
 
@@ -798,9 +803,9 @@ describe('what is sent', () => {
 
     expect(generation.calls).toEqual([
       {
-        goal: 'strength',
+        goal: 'balanced',
         focus: 'upper_body',
-        requested_intensity: INTENSITY_BY_GOAL.strength.start,
+        requested_intensity: PROGRAM_START,
         requested_duration_mins: 30,
         location_id: GYM.id,
         notes: 'Left shoulder is tight.',
@@ -1012,7 +1017,7 @@ await user.click(chipIn('Anchor', 'Upper body'))
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
     expect(screen.getByRole('heading', { level: 1, name: 'Generate' })).toBeInTheDocument()
-    expect(screen.getByText('Strength')).toBeInTheDocument()
+    expect(screen.getByText(PROGRAM)).toBeInTheDocument()
     expect(chipIn('Anchor', 'Upper body')).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByLabelText(/place/i)).toHaveValue(GYM.id)
     expect(screen.getByLabelText(/time available/i)).toHaveValue(30)
@@ -1264,7 +1269,7 @@ await user.click(chipIn('Anchor', 'Upper body'))
 
     // The suggestion is on the screen and the slider is still where the Goal
     // put it: the app has advised, and done nothing.
-    expect(slider()).toHaveValue(String(INTENSITY_BY_GOAL.strength.start))
+    expect(slider()).toHaveValue(String(PROGRAM_START))
 
     await user.click(cta())
 
@@ -1324,7 +1329,7 @@ await user.click(chipIn('Anchor', 'Upper body'))
     // one question — and the slider does not move until it is answered.
     fireEvent.change(slider(), { target: { value: '9' } })
     expect(await screen.findByRole('dialog', { name: CONFIRM_TITLE })).toBeInTheDocument()
-    expect(slider()).toHaveValue(String(INTENSITY_BY_GOAL.strength.start))
+    expect(slider()).toHaveValue(String(PROGRAM_START))
 
     await user.click(screen.getByRole('button', { name: /go hard anyway/i }))
 
@@ -1351,7 +1356,7 @@ await user.click(chipIn('Anchor', 'Upper body'))
     await user.click(await screen.findByRole('button', { name: /keep it easier/i }))
 
     await waitFor(() => expect(confirmDialog()).not.toBeInTheDocument())
-    expect(slider()).toHaveValue(String(INTENSITY_BY_GOAL.strength.start))
+    expect(slider()).toHaveValue(String(PROGRAM_START))
     expect(reason()).toBeInTheDocument()
   })
 })
@@ -1462,7 +1467,7 @@ describe('REQ-007 — a Focus for this workout only', () => {
     await user.click(cta())
 
     expect(generation.calls).toHaveLength(1)
-    expect(generation.calls[0]).toMatchObject({ goal: 'strength', focus: 'upper_body' })
+    expect(generation.calls[0]).toMatchObject({ goal: 'balanced', focus: 'upper_body' })
   })
 
   it.each([
@@ -1532,7 +1537,7 @@ describe('REQ-008 — a Recovery session for this workout only', () => {
     await chooseRecovery(user)
 
     expect(recovery()).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByText('Strength')).toBeInTheDocument()
+    expect(screen.getByText(PROGRAM)).toBeInTheDocument()
     expect(slider()).toHaveAttribute('min', '1')
     expect(slider()).toHaveAttribute('max', '10')
     expect(slider()).toHaveValue('7')
@@ -1603,7 +1608,7 @@ describe('REQ-008 — a Recovery session for this workout only', () => {
     expect(generation.calls[0]).toMatchObject({ goal: 'active_recovery' })
   })
 
-  it('returns to the standing Goal when Recovery is switched off', async () => {
+  it('returns to the Balanced program when Recovery is switched off', async () => {
     const { user, generation, url } = renderDraft()
 
     expect(focusControl()).toHaveAttribute('aria-expanded', 'false')
@@ -1618,10 +1623,10 @@ describe('REQ-008 — a Recovery session for this workout only', () => {
     expect(url()).toBe('/generate')
 
     await user.click(cta())
-    expect(generation.calls[0]).toMatchObject({ goal: 'strength', requested_intensity: 7 })
+    expect(generation.calls[0]).toMatchObject({ goal: 'balanced', requested_intensity: 7 })
   })
 
-  it('opens a fresh visit on the standing Goal, and never wrote the profile', async () => {
+  it('opens a fresh visit on the Balanced program, and never wrote the profile', async () => {
     const first = renderDraft()
 
     expect(focusControl()).toHaveAttribute('aria-expanded', 'false')
@@ -1634,7 +1639,7 @@ describe('REQ-008 — a Recovery session for this workout only', () => {
 
     const { user, generation } = renderDraft()
 
-    expect(screen.getByText('Strength')).toBeInTheDocument()
+    expect(screen.getByText(PROGRAM)).toBeInTheDocument()
     // Closed on a fresh visit; inside the choices, Recovery is off.
     expect(focusControl()).toHaveAttribute('aria-expanded', 'false')
     await openFocus(user)
@@ -1642,7 +1647,7 @@ describe('REQ-008 — a Recovery session for this workout only', () => {
     await user.click(focusControl())
 
     await user.click(cta())
-    expect(generation.calls[0]).toMatchObject({ goal: 'strength' })
+    expect(generation.calls[0]).toMatchObject({ goal: 'balanced' })
   })
 })
 
@@ -1684,7 +1689,7 @@ describe('REQ-009 — the same Goal and Focus however the draft is reached', () 
     expect(direct.generation.calls).toHaveLength(1)
     expect(handedOff.generation.calls).toEqual(direct.generation.calls)
     expect(handedOff.generation.calls[0]).toMatchObject({
-      goal: 'strength',
+      goal: 'balanced',
       focus: 'lower_body',
       requested_intensity: 7,
     })
@@ -1730,7 +1735,7 @@ describe('REQ-009 — the same Goal and Focus however the draft is reached', () 
     await user.click(cta())
     expect(generation.calls).toEqual([
       expect.objectContaining({
-        goal: 'strength',
+        goal: 'balanced',
         focus: 'lower_body',
         requested_intensity: 7,
         requested_duration_mins: 35,
@@ -1831,10 +1836,10 @@ describe('REQ-009 — the same Goal and Focus however the draft is reached', () 
 describe('U26 — the goal, plainly, and first-workout guidance only when needed', () => {
   const goalLine = () => summaryItem('Goal')
 
-  it.each(STANDING_GOALS)('states a standing %s goal as its label alone', (goal) => {
+  it.each(STANDING_GOALS)('states the Balanced program as its label alone over a stored %s goal', (goal) => {
     renderGenerate({ goal })
 
-    const option = GENERATION_GOALS.find((candidate) => candidate.value === goal)!
+    const option = GENERATION_GOALS.find((candidate) => candidate.value === 'balanced')!
     expect(goalLine()).toHaveTextContent(new RegExp(`^Goal\\s*${option.label}$`))
     expect(screen.getByRole('main')).not.toHaveTextContent(option.description!)
   })
@@ -1851,10 +1856,10 @@ describe('U26 — the goal, plainly, and first-workout guidance only when needed
     expect(screen.getByText(FIRST_WORKOUT_MESSAGE)).toBeInTheDocument()
   })
 
-  it('guides a first request under another goal the same way', () => {
+  it('guides a first request under another stored goal the same way', () => {
     renderGenerate({ goal: 'conditioning', history: [] })
 
-    expect(goalLine()).toHaveTextContent(/^Goal\s*Conditioning$/)
+    expect(goalLine()).toHaveTextContent(/^Goal\s*Balanced$/)
     expect(screen.getByText(FIRST_WORKOUT_MESSAGE)).toBeInTheDocument()
   })
 
@@ -2067,7 +2072,7 @@ describe('U29 — a recovery workout says briefly that it is lighter, and stays 
 
     expect(screen.getByText(new RegExp(RECOVERY_NOTE))).toBeVisible()
     expect(RECOVERY_NOTE).toMatch(/lighter/i)
-    expect(summaryItem('Goal')).toHaveTextContent(/^Goal\s*Strength$/)
+    expect(summaryItem('Goal')).toHaveTextContent(/^Goal\s*Balanced$/)
     expect(screen.getByText('Recovery works at 1 to 3, so 7 is composed as 3.')).toBeVisible()
     expect(chipIn(OVERRIDE_GROUP_LABEL, 'Power')).toBeDisabled()
     expect(screen.getByText(new RegExp(POWER_REFUSAL))).toBeVisible()
@@ -2241,9 +2246,10 @@ describe('TASK-024 — Generate hierarchy, focus interaction and exact copy', ()
   it('AC-R024-04 the page title is Generate, and the generation action keeps its name', () => {
     renderGenerate()
 
-    // Every Screen the route draws carries the one title.
+    // Every Screen the route draws carries the one title. Four since V4 REQ-005
+    // removed the Goal correction state: loading, error, no places and the form.
     expect([...read('src/app/Generate.tsx').matchAll(/<Screen\s+title="([^"]*)"/g)].map((match) => match[1])).toEqual(
-      Array(5).fill(GENERATE_TITLE),
+      Array(4).fill(GENERATE_TITLE),
     )
     expect(screen.getByRole('heading', { level: 1 })).toHaveAccessibleName('Generate')
     expect(screen.queryByRole('heading', { name: /Generate Workout/i })).not.toBeInTheDocument()
@@ -2277,7 +2283,7 @@ describe('TASK-024 — Generate hierarchy, focus interaction and exact copy', ()
     expect(screen.getByRole('main')).not.toHaveTextContent(/recommended|suggested/i)
     await first.user.click(chipIn('Anchor', 'Full body'))
     await first.user.click(cta())
-    expect(first.generation.calls[0]).toMatchObject({ goal: 'strength', focus: 'full_body' })
+    expect(first.generation.calls[0]).toMatchObject({ goal: 'balanced', focus: 'full_body' })
     first.unmount()
 
     // Nothing bans it: the athlete may still choose a Recovery first workout.
@@ -2307,14 +2313,14 @@ describe('TASK-024 — Generate hierarchy, focus interaction and exact copy', ()
     expect(screen.queryByRole('group', { name: OVERRIDE_GROUP_LABEL })).not.toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Anchor' })).not.toBeInTheDocument()
     expect(screen.queryByText(LOWER_BODY_REASON)).not.toBeInTheDocument()
-    expect(summaryItem('Goal')).toHaveTextContent(/^Goal\s*Strength$/)
+    expect(summaryItem('Goal')).toHaveTextContent(/^Goal\s*Balanced$/)
     await returning.user.click(focusControl())
     await returning.user.click(chipIn(OVERRIDE_GROUP_LABEL, 'Full body'))
     expect(focusLine()).toHaveTextContent(new RegExp(`^Focus\\s*Full body\\s*${OVERRIDE_SCOPE}$`))
     expect(focusControl().textContent).toBe('Full body')
     expect(slider()).toHaveAttribute('max', '10')
     await returning.user.click(cta())
-    expect(returning.generation.calls[0]).toMatchObject({ goal: 'strength', focus: 'full_body', requested_intensity: 7 })
+    expect(returning.generation.calls[0]).toMatchObject({ goal: 'balanced', focus: 'full_body', requested_intensity: 7 })
     expect(returning.userData.preferenceWrites).toEqual([])
   })
 
@@ -2428,6 +2434,6 @@ describe('TASK-119 — the Recovery chip stays in view (owner decision 4, 2026-1
     expect(url()).toBe('/generate')
 
     await user.click(cta())
-    expect(generation.calls[0]).toMatchObject({ goal: 'strength', focus: 'lower_body' })
+    expect(generation.calls[0]).toMatchObject({ goal: 'balanced', focus: 'lower_body' })
   })
 })

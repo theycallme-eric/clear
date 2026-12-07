@@ -127,7 +127,9 @@ const composer: GenerationComposerFactory = ({ validate }) => ({
 })
 
 describe('whole-workout generation integration', () => {
-  it('carries today’s goal through validation into Review’s acceptance payload', async () => {
+  // V4 TASK-005 (REQ-005): the request's strength Goal is resolved to the
+  // Balanced program, and that is what Review's payload records.
+  it('carries today’s resolved program through validation into Review’s acceptance payload', async () => {
     const result = await performGeneration(
       request,
       { userId: USER_ID, requestId: REQUEST_ID },
@@ -141,7 +143,7 @@ describe('whole-workout generation integration', () => {
       date: '2026-09-27',
       location_id: LOCATION_ID,
       session_focus: 'lower_body',
-      goal_preset: 'strength',
+      goal_preset: 'balanced',
       requested_duration_mins: 45,
       requested_intensity: 7,
       effective_intensity: 7,

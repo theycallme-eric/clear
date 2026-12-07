@@ -866,7 +866,8 @@ describe('Home’s one next-workout entry (REQ-007, U20)', () => {
     await user.click(screen.getByRole('button', { name: /generate workout/i }))
     await waitFor(() => expect(generation.calls).toHaveLength(1))
     expect(generation.calls[0]).toMatchObject({
-      goal: 'strength',
+      // V4 REQ-005: the one Balanced program, not the profile's stored Goal.
+      goal: 'balanced',
       focus: 'upper_body',
       requested_duration_mins: 35,
       requested_intensity: 7,
@@ -947,7 +948,7 @@ describe('Home’s one next-workout entry (REQ-007, U20)', () => {
     expect(generation.calls).toEqual([])
   })
 
-  it('changed goal: names no stored Goal, and Generate uses the standing one', async () => {
+  it('changed goal: names no stored Goal, and Generate uses the Balanced program (V4 REQ-005)', async () => {
     const { user, generation } = renderHome(
       [completed(1, 1, { goal_preset: 'hypertrophy', session_focus: 'lower_body' })],
       { goal: 'conditioning' },
@@ -960,7 +961,8 @@ describe('Home’s one next-workout entry (REQ-007, U20)', () => {
     await openGenerate(user)
     await user.click(screen.getByRole('button', { name: /generate workout/i }))
     await waitFor(() => expect(generation.calls).toHaveLength(1))
-    expect(generation.calls[0]).toMatchObject({ goal: 'conditioning' })
+    // Neither the session's hypertrophy nor the profile's stored conditioning.
+    expect(generation.calls[0]).toMatchObject({ goal: 'balanced' })
   })
 
   it('missing place: the request opens Generate on the default place', async () => {

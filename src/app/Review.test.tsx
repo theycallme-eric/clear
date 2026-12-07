@@ -1441,7 +1441,11 @@ describe('the suggested load, its confidence, and why', () => {
   it('shows an existing rep increase before Start and accepts that same target once', async () => {
     const user = userEvent.setup()
     const acceptance = suggestionAcceptance()
-    acceptance.goal_preset = 'hypertrophy'
+    // V4 REQ-005: the rep lever is the Balanced program's, for accessory work —
+    // no longer a stored hypertrophy Goal's, for every lift.
+    acceptance.goal_preset = 'balanced'
+    const squatSlot = acceptance.workout.sections[0].blocks[0].exercises
+    squatSlot[0] = { ...squatSlot[0], session_function: 'accessory' }
     const { recorder } = renderReview({
       acceptance,
       anchorRows: [anchorRow()],

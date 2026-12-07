@@ -101,6 +101,30 @@ export function createCandidatesDouble(
       return json(refusalDiagnostics(caller, args))
     }
 
+    // TASK-005: the two functions the set read composes, called directly when a
+    // program pool is missing from the stored toggles.
+    if (path === '/rpc/generation_equipment' && method === 'POST') {
+      const args = JSON.parse(String(init?.body ?? '{}')) as {
+        p_user_id: string
+        p_location_id: string | null
+      }
+      return json(equipmentFor(caller, args.p_user_id, args.p_location_id ?? null))
+    }
+
+    if (path === '/rpc/generation_candidates' && method === 'POST') {
+      const args = JSON.parse(String(init?.body ?? '{}')) as {
+        p_user_id: string
+        p_focus: string
+        p_section: string
+        p_available_equipment: string[]
+        p_session_id: string | null
+        p_relax_patterns: boolean
+      }
+      return json(
+        candidatesFor(caller, args, args.p_section, args.p_available_equipment, args.p_relax_patterns),
+      )
+    }
+
     if (!['/rpc/generation_candidate_sets', '/rpc/generation_candidate_sets_for_goal'].includes(path) || method !== 'POST') {
       return problem(404, '42883', `no function matches ${path}`)
     }

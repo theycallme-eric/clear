@@ -577,7 +577,7 @@ describe('a section the user did not enable', () => {
     const recovery = promptInput({
       request: {
         ...INPUT.request,
-        goal: 'active_recovery',
+        recovery: true,
         effectiveSections: ['warmup', 'mobility', 'cooldown'],
       },
       sections: [sectionFixture('warmup', ['cat-cow', 'worlds-greatest-stretch'])],
@@ -704,19 +704,22 @@ describe('the soft record', () => {
     const ratios = observationFor(record, SoftCheck.RATIOS)
 
     // One primary exercise of five is recorded, not compared to a fixed band:
-    // exercise counts do not prove the goal's time/dose or usefulness.
-    expect(ratios?.summary).toContain('primary_lift')
+    // exercise counts do not prove the program's time/dose or usefulness. V4
+    // REQ-005: no Goal names a dominant section, so the largest is recorded.
+    expect(ratios?.detail).toContain('primary_lift:0.2')
+    expect(ratios?.summary).toContain('the largest section')
+    expect(ratios?.summary).toContain('balanced states no section share')
     expect(ratios?.metrics.min).toBeUndefined()
     expect(ratios?.metrics.max).toBeUndefined()
     expect(ratios?.metrics.exercises).toBe(5)
-    expect(ratios?.metrics.observed).toBe(0.2)
+    expect(ratios?.metrics.observed).toBe(0.4)
     expect(ratios?.status).toBe('within')
     expect(ratios?.summary).toContain('recorded without a band')
   })
 
   it('records a goal that states no share without inventing a band for it', () => {
     const recovery = promptInput({
-      request: { ...INPUT.request, goal: 'active_recovery' },
+      request: { ...INPUT.request, recovery: true },
     })
     const ratios = observationFor(observeQuality(composed(), recovery), SoftCheck.RATIOS)
 

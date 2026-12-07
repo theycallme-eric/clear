@@ -706,8 +706,17 @@ describe('a swap draws from the same candidate query as generation', () => {
     expect(recorder.calls.candidates).toEqual([
       {
         userId: USER_ID,
-        focus: 'lower_body',
-        locationId: LOCATION_ID,
+        // V4 REQ-005: the session's resolved program — its legacy strength Goal
+        // composes Balanced — at its place, focus and time, for the slot's pool.
+        program: {
+          program: 'balanced',
+          recovery: false,
+          locationId: LOCATION_ID,
+          focus: 'lower_body',
+          requestedIntensity: 8,
+          durationTargetMins: 45,
+          sections: ['primary_lift'],
+        },
         // The session id is what makes a session-scoped exclusion apply to this
         // swap — the same argument generation passes (DATA-05).
         sessionId: SESSION_ID,

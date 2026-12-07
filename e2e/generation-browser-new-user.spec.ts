@@ -388,7 +388,8 @@ test.describe('critical browser lane: a new user, sign-up to Review (REQ-023)', 
     // Test-update rule 2026-11-23: the build read /^Goal: Strength/.
     const goalTerm = page.locator('main').getByText('Goal', { exact: true })
     await expect(goalTerm).toBeVisible({ timeout: 30_000 })
-    await expect(goalTerm.locator('..').locator('strong')).toHaveText('Strength')
+    // V4 REQ-005: the one Balanced program, not the saved strength Goal.
+    await expect(goalTerm.locator('..').locator('strong')).toHaveText('Balanced')
     await pressGenerate(page)
 
     // ── Loading ────────────────────────────────────────────────────────────

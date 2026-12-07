@@ -1030,10 +1030,13 @@ backendTest('generate-reads: Goal and Focus ownership, missing goal, no place an
   await transformProfile(page, session.userId, null)
   await visit('/generate')
   await evidence.shot('Generate', '/generate', 'goal-correction', at, 'Generate', async () => {
-    await visibleText(page, 'Set your goal in Settings')
-    await expect(page.getByRole('button', { name: 'Open Settings', exact: true })).toBeVisible()
-    // Goal is Settings' to own: Generate offers no way to set it here.
-    await expect(page.getByRole('group', { name: 'Anchor', exact: true })).toHaveCount(0)
+    // V4 REQ-005 (TASK-005): a missing stored Goal no longer stops Generate or
+    // sends the athlete to a Settings Goal chooser that is gone (TASK-004); the
+    // form opens on the Balanced program. The state id is kept for the 0.14.3
+    // evidence records.
+    await expect(page.getByText('Set your goal in Settings')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Open Settings', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Generate workout', exact: true })).toBeVisible()
   })
   await page.unroute(REST)
   await page.route(REST, async (route) => {

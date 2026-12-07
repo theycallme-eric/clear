@@ -287,9 +287,11 @@ describe('existing rep progression reaches the next prescription', () => {
   ] as const
   function source(target = shapes[0].target as Partial<Prescription>) {
     const acceptance = suggestionAcceptance()
-    acceptance.goal_preset = 'hypertrophy'
+    // V4 REQ-005: the rep lever is the Balanced program's, for accessory work —
+    // no longer a stored hypertrophy Goal's, for every lift.
+    acceptance.goal_preset = 'balanced'
     const block = acceptance.workout.sections[0].blocks[0]
-    block.exercises[0] = { ...block.exercises[0], ...target } as Prescription
+    block.exercises[0] = { ...block.exercises[0], ...target, session_function: 'accessory' } as Prescription
     // The companion has no eligible anchor. Timed/round fields are preserved.
     block.structure_type = 'superset'
     block.rep_scheme = target.target_kind === 'sequence' ? 'ladder_fixed_interval' : 'fixed'

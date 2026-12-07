@@ -3,8 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { makeSessionRow } from '../test/factories'
 import {
   daysTrained,
-  QUICK_START_LEGACY_GOAL,
-  QUICK_START_MISSING_GOAL,
   quickStartPlan,
   recentWorkouts,
   sessionDetailPath,
@@ -95,34 +93,32 @@ describe('recentWorkouts', () => {
 
 describe('quickStartPlan', () => {
   it('is absent until a completed workout with a location exists', () => {
-    expect(quickStartPlan([], 'strength', OPTIONS)).toBeNull()
+    expect(quickStartPlan([], OPTIONS)).toBeNull()
     expect(
       quickStartPlan(
         [session('2026-09-24', 1, { completed_at: null, abandoned_at: '2026-09-24T09:30:00.000Z' })],
-        'strength',
         OPTIONS,
       ),
     ).toBeNull()
     expect(
-      quickStartPlan([session('2026-09-24', 1, { location_id: null })], 'strength', OPTIONS),
+      quickStartPlan([session('2026-09-24', 1, { location_id: null })], OPTIONS),
     ).toBeNull()
-    // Nothing to repeat is still nothing, whatever the standing Goal says.
-    expect(quickStartPlan([], null, OPTIONS)).toBeNull()
   })
 
-  it('sends the standing Goal and clamps the reused intensity into its range', () => {
+  // Was "sends the standing Goal and clamps the reused intensity into its
+  // range": V4 REQ-005 sends the one Balanced program, whose range is 1–10.
+  it('sends the Balanced program whatever Goal the session or profile stored', () => {
     const stale = quickStartPlan(
       [session('2026-09-23', 1, { goal_preset: 'hypertrophy', requested_intensity: 7 })],
-      'strength',
       OPTIONS,
     )
     expect(stale).toMatchObject({
-      goal: 'strength',
-      goalLabel: 'Strength',
-      refusal: null,
-      input: { goal: 'strength', requested_intensity: 7 },
+      goal: 'balanced',
+      goalLabel: 'Balanced',
+      input: { goal: 'balanced', requested_intensity: 7 },
     })
 
+    // A one-workout Recovery is never repeated as Recovery.
     const recovery = quickStartPlan(
       [
         session('2026-09-23', 1, {
@@ -132,40 +128,29 @@ describe('quickStartPlan', () => {
           requested_intensity: 2,
         }),
       ],
-      'strength',
       OPTIONS,
     )
     expect(recovery).toMatchObject({
-      goalLabel: 'Strength',
-      summary: 'Full body · 30 min · intensity 3',
-      input: { goal: 'strength', requested_intensity: 3 },
+      goalLabel: 'Balanced',
+      summary: 'Full body · 30 min · intensity 2',
+      input: { goal: 'balanced', requested_intensity: 2 },
     })
 
-    // The upper bound too: hypertrophy stops at 9.
     expect(
       quickStartPlan(
         [session('2026-09-23', 1, { goal_preset: 'strength', requested_intensity: 10 })],
-        'hypertrophy',
         OPTIONS,
       )?.input,
-    ).toMatchObject({ goal: 'hypertrophy', requested_intensity: 9 })
+    ).toMatchObject({ goal: 'balanced', requested_intensity: 10 })
   })
 
-  it('answers a plan with no request when the standing Goal is missing or legacy', () => {
-    const rows = [session('2026-09-23', 1, { goal_preset: 'hypertrophy' })]
+  // Was "answers a plan with no request when the standing Goal is missing or
+  // legacy": there is no stored Goal to read any more, so nothing withholds it.
+  it('always carries a request, with no Settings refusal', () => {
+    const plan = quickStartPlan([session('2026-09-23', 1, { goal_preset: null })], OPTIONS)
 
-    expect(quickStartPlan(rows, null, OPTIONS)).toMatchObject({
-      input: null,
-      goal: null,
-      goalLabel: null,
-      refusal: QUICK_START_MISSING_GOAL,
-    })
-    expect(quickStartPlan(rows, 'active_recovery', OPTIONS)).toMatchObject({
-      input: null,
-      goal: null,
-      goalLabel: null,
-      refusal: QUICK_START_LEGACY_GOAL,
-    })
+    expect(plan?.input).toMatchObject({ goal: 'balanced' })
+    expect(plan).not.toHaveProperty('refusal')
   })
 
   it('reuses the latest completed request, not deload-adjusted results or old notes', () => {
@@ -181,15 +166,14 @@ describe('quickStartPlan', () => {
           generation_notes: 'Old one-off context',
         }),
       ],
-      'strength',
       OPTIONS,
     )
 
     expect(plan).toMatchObject({
-      goal: 'strength',
-      goalLabel: 'Strength',
+      goal: 'balanced',
+      goalLabel: 'Balanced',
       input: {
-        goal: 'strength',
+        goal: 'balanced',
         focus: 'upper_body',
         requested_duration_mins: 50,
         requested_intensity: 8,

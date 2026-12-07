@@ -11,7 +11,13 @@
  * `composition-lane.ts` does the mounting; `composition-recordings.json` holds
  * the recordings — a customized profile with each repaired optional section
  * (`skill_power`, `carries`, `stability_balance`) and a Minimal-tier request
- * whose main work has no barbell to anchor on. Candidates are not part of a
+ * whose main work has no barbell to anchor on.
+ *
+ * V4 TASK-005 (REQ-005): the request composes the one Balanced program, from the
+ * program's own pools. The customized profile's toggles are now hidden legacy
+ * values: its repaired sections reach no prompt, a response composing them is
+ * refused, and the rest of its recording — the part the program composes —
+ * plays through as before. Candidates are not part of a
  * recording: they are retrieved from the committed seed on every run, so a
  * recording that names an exercise the seed stops resolving fails here.
  *
@@ -29,6 +35,7 @@ import { GenerationFailure, MAX_ATTEMPTS } from '../../../supabase/functions/_sh
 import { PROMPT_VERSION } from '../../../supabase/functions/_shared/prompt.ts'
 import { ErrorCode } from '../../state/errors'
 import { EQUIPMENT_BY_TIER, SECTIONS_BY_GOAL } from '../../state/onboarding'
+import { PROGRAM_SECTIONS } from '../../state/program'
 import {
   CONTRACT_VERSION,
   errorResponseSchema,
@@ -69,11 +76,23 @@ const workoutOf = (name: string): GenerationOutput =>
   generationOutputSchema.parse(file.recordings[name].response)
 
 /**
- * The recording as acceptance carries it: unchanged except for the
+ * The part of a recording the Balanced program composes (REQ-005): its sections
+ * in the program's pools, unchanged. The Minimal recording is all of it.
+ */
+const programWorkoutOf = (name: string): GenerationOutput => {
+  const workout = workoutOf(name)
+  return {
+    ...workout,
+    sections: workout.sections.filter((section) => PROGRAM_SECTIONS.includes(section.section_type)),
+  }
+}
+
+/**
+ * The program's recording as acceptance carries it: unchanged except for the
  * introductions REQ-010 suppresses at hydration, which arrive as null.
  */
 const acceptedWorkoutOf = (name: string): GenerationOutput => {
-  const workout = workoutOf(name)
+  const workout = programWorkoutOf(name)
   return {
     ...workout,
     overview: null,
@@ -134,7 +153,7 @@ function withPrescription(
   return workout
 }
 
-const VALID_REPLY = (name: string) => completion(file.recordings[name].response)
+const VALID_REPLY = (name: string) => completion(programWorkoutOf(name))
 const PROSE_REPLY = completion(file.prose)
 
 // The lane's own guarantee, held for every test in this file: the only `fetch`
@@ -216,12 +235,12 @@ describe('the prompt is built from this request’s per-section candidates', () 
     return { user: call.user, sections: promptCandidates(call.user) }
   }
 
-  it.each(RECORDED)('%s offers a candidate set for each enabled section and no other', async (name) => {
+  it.each(RECORDED)('%s offers a candidate set for each program pool and no other (REQ-005)', async (name) => {
     const { sections } = await promptFor(name)
 
-    expect(Object.keys(sections).sort()).toEqual(
-      [...configurationOf(profileOf(name)).enabledSections].sort(),
-    )
+    // The stored toggles are hidden legacy values: neither the strength
+    // preset's missing conditioning nor the repaired additions decide the pools.
+    expect(Object.keys(sections).sort()).toEqual([...PROGRAM_SECTIONS].sort())
     for (const [section, ids] of Object.entries(sections)) {
       expect(ids.length, section).toBeGreaterThan(0)
     }
@@ -245,21 +264,22 @@ describe('the prompt is built from this request’s per-section candidates', () 
     }
   })
 
-  it.each(RECORDED)('%s offers every exercise its recorded response prescribes', async (name) => {
+  it.each(RECORDED)('%s offers every exercise the program part of its recording prescribes', async (name) => {
     const { sections } = await promptFor(name)
 
-    for (const section of workoutOf(name).sections) {
+    for (const section of programWorkoutOf(name).sections) {
       for (const exercise of section.blocks.flatMap((block) => block.exercises)) {
         expect(sections[section.section_type], section.section_type).toContain(exercise.exercise_id)
       }
     }
   })
 
-  it.each(REPAIRED)('the customized prompt carries candidates for %s', async (section) => {
+  it.each(REPAIRED)('the customized profile’s hidden %s toggle reaches no prompt (REQ-005)', async (section) => {
     const { user, sections } = await promptFor(CUSTOMIZED)
 
-    expect(sections[section].length).toBeGreaterThan(0)
-    expect(user).toMatch(new RegExp(`^enabled_sections: \\[.*\\b${section}\\b.*\\]$`, 'm'))
+    expect(sections[section]).toBeUndefined()
+    expect(user).not.toMatch(new RegExp(`^enabled_sections: \\[.*\\b${section}\\b.*\\]$`, 'm'))
+    expect(user).toMatch(/^enabled_sections: \[.*\bconditioning\b.*\]$/m)
   })
 
   it('the Minimal prompt carries primary-capable main work and nothing that needs a barbell', async () => {
@@ -286,13 +306,21 @@ describe('the prompt is built from this request’s per-section candidates', () 
     for (const section of REPAIRED) expect(minimal.sections[section]).toBeUndefined()
   })
 
-  it('reads the candidates through the goal-scoped retrieval, once', async () => {
+  it('reads the goal-scoped set once, and only the pool its toggles omit on its own', async () => {
     const { lane, run } = laneFor(CUSTOMIZED, [VALID_REPLY(CUSTOMIZED)])
     await run()
 
-    expect(
-      lane.databaseRequests().filter((request) => request.path.includes('generation_candidate')),
-    ).toEqual([{ method: 'POST', path: '/rpc/generation_candidate_sets_for_goal' }])
+    const reads = lane.databaseRequests().filter((request) => request.path.includes('generation_'))
+    expect(reads[0]).toEqual({ method: 'POST', path: '/rpc/generation_candidate_sets_for_goal' })
+    expect(reads.filter((request) => request.path.endsWith('_for_goal'))).toHaveLength(1)
+    // The strength preset stored no conditioning pool: the place's equipment,
+    // then that one pool, strictly and (under the floor) relaxed.
+    expect(reads[1]).toEqual({ method: 'POST', path: '/rpc/generation_equipment' })
+    expect(reads.slice(2).length).toBeGreaterThan(0)
+    expect(reads.slice(2).length).toBeLessThanOrEqual(2)
+    for (const read of reads.slice(2)) {
+      expect(read).toEqual({ method: 'POST', path: '/rpc/generation_candidates' })
+    }
   })
 })
 
@@ -320,7 +348,7 @@ describe('a recorded valid response', () => {
     const { lane } = await accepted(name)
 
     expect(lane.catalogReads()).toHaveLength(1)
-    expect([...lane.catalogReads()[0]].sort()).toEqual(idsOf(workoutOf(name)).sort())
+    expect([...lane.catalogReads()[0]].sort()).toEqual(idsOf(programWorkoutOf(name)).sort())
   })
 
   it('refuses a workout whose prescribed id the catalog cannot hydrate', async () => {
@@ -342,7 +370,8 @@ describe('a recorded valid response', () => {
 
     expect(success.requestId).toBe(REQUEST_ID)
     expect(success.acceptance).toMatchObject({
-      goal_preset: profile.goal,
+      // The resolved program, whatever Goal the request carried (REQ-005).
+      goal_preset: 'balanced',
       session_focus: profile.focus,
       location_id: LANE_LOCATION_ID,
       requested_duration_mins: profile.requestedDurationMins,
@@ -369,7 +398,7 @@ describe('a recorded valid response', () => {
     })
 
     const rows = lane.sessions.store()
-    const recorded = workoutOf(name)
+    const recorded = programWorkoutOf(name)
     expect(rows.sessions).toHaveLength(1)
     expect(rows.sections.map((section) => section.section_type)).toEqual(
       recorded.sections.map((section) => section.section_type),
@@ -379,11 +408,11 @@ describe('a recorded valid response', () => {
     )
   })
 
-  it.each(REPAIRED)('the customized session stores its %s section', async (section) => {
+  it.each(REPAIRED)('the customized session stores no %s section (REQ-005)', async (section) => {
     const { lane, success } = await accepted(CUSTOMIZED)
     await lane.writer(LANE_USER_ID, success.acceptance)
 
-    expect(lane.sessions.store().sections.map((row) => row.section_type)).toContain(section)
+    expect(lane.sessions.store().sections.map((row) => row.section_type)).not.toContain(section)
   })
 })
 
@@ -395,7 +424,7 @@ describe('a recorded valid response', () => {
 const REJECTED: readonly (readonly [string, string, ProviderReply, string, RegExp])[] = [
   [
     'prose instead of a workout',
-    CUSTOMIZED,
+    MINIMAL,
     PROSE_REPLY,
     GenerationFailure.MALFORMED,
     /not valid JSON/,
@@ -410,17 +439,33 @@ const REJECTED: readonly (readonly [string, string, ProviderReply, string, RegEx
   ...REPAIRED.map(
     (section) =>
       [
-        `an exercise outside the ${section} candidates`,
+        `the customized recording’s ${section} section, which only a hidden toggle enabled`,
         CUSTOMIZED,
-        // A real catalog row, and a candidate of this very request's warmup:
-        // eligible somewhere is not eligible here.
-        completion(
-          withPrescription(CUSTOMIZED, section, { exercise_id: 'cat-cow', equipment: 'bodyweight' }),
-        ),
+        // The recording as made under the old toggles (REQ-005): the stored
+        // toggle no longer enables a pool, so the section is refused.
+        completion(workoutOf(CUSTOMIZED)),
         GenerationFailure.INVALID_REFERENCE,
-        new RegExp(`'cat-cow' is not in the ${section} candidate set`),
+        new RegExp(`'${section}' is not an enabled section`),
       ] as const,
   ),
+  [
+    'an exercise outside the conditioning candidates',
+    CUSTOMIZED,
+    // A real catalog row, and a candidate of this very request's primary
+    // work: eligible somewhere is not eligible here.
+    completion({
+      ...programWorkoutOf(CUSTOMIZED),
+      sections: [
+        ...programWorkoutOf(CUSTOMIZED).sections,
+        {
+          ...programWorkoutOf(CUSTOMIZED).sections.find((section) => section.section_type === 'primary_lift'),
+          section_type: 'conditioning',
+        },
+      ],
+    }),
+    GenerationFailure.INVALID_REFERENCE,
+    /'back-squat' is not in the conditioning candidate set/,
+  ],
   [
     'a barbell lift as Minimal main work',
     MINIMAL,
@@ -457,8 +502,11 @@ describe('a rejected response costs exactly one retry', () => {
     const names = REJECTED.map(([what]) => what)
 
     for (const section of REPAIRED) {
-      expect(names).toContain(`an exercise outside the ${section} candidates`)
+      expect(names).toContain(
+        `the customized recording’s ${section} section, which only a hidden toggle enabled`,
+      )
     }
+    expect(names).toContain('an exercise outside the conditioning candidates')
     expect(names).toContain('a barbell lift as Minimal main work')
   })
 

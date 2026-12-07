@@ -332,7 +332,8 @@ test.describe('core loop: a new user, sign-up to Home (REQ-010)', () => {
     await expectScreen('Home', routeOf('Home'), 'Today')
     const contextUser = await client.findUserByEmail(email)
     if (!contextUser) throw new Error('The disposable context-reader athlete is absent.')
-    expect(await contextReader.experience?.(contextUser.id)).toEqual({ ok: true, value: 'some' })
+    // REQ-005: the generation reader has no way to read Experience at all.
+    expect('experience' in contextReader).toBe(false)
     expect(await contextReader.recentHistory(contextUser.id)).toEqual({
       ok: true, value: { focuses: [], patterns: [], exerciseIds: [] },
     })

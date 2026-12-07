@@ -231,7 +231,8 @@ describe('the release journey is gated, single and retained (REQ-024)', () => {
   it('waits for onboarding commit navigation before unchanged authenticated context checks', () => {
     const finish = spec.indexOf("await page.getByRole('button', { name: 'Finish setup', exact: true }).click()")
     const home = spec.indexOf("await expectScreen('Home', routeOf('Home'), 'Today')", finish)
-    const experience = spec.indexOf("expect(await contextReader.experience?.(contextUser.id)).toEqual({ ok: true, value: 'some' })")
+    // V4 REQ-005: the context check now proves the reader has no Experience read.
+    const experience = spec.indexOf("expect('experience' in contextReader).toBe(false)")
     const history = spec.indexOf('expect(await contextReader.recentHistory(contextUser.id)).toEqual({')
     const generate = spec.indexOf("await page.getByRole('button', { name: 'Generate workout', exact: true }).click()", home)
 
