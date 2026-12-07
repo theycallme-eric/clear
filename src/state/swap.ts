@@ -199,8 +199,11 @@ export function undoTarget(
  * least it can: the function the *section* already implies, and an anchor
  * relationship of `neutral`, which claims nothing. Neither value reaches a row;
  * they exist so the payload is the shape `prescriptionSchema` describes.
+ *
+ * Exported for V4 TASK-012: a prepared movement context records its
+ * programming role in the same vocabulary, from the same section.
  */
-const SECTION_FUNCTION: Readonly<Record<SectionType, Prescription['session_function']>> = {
+export const SECTION_FUNCTION: Readonly<Record<SectionType, Prescription['session_function']>> = {
   warmup: 'prep',
   mobility: 'recovery',
   primary_lift: 'primary',

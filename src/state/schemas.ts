@@ -2292,6 +2292,83 @@ export const compactTrainingContextSchema = z.strictObject({
   ),
 })
 
+/**
+ * V4 TASK-012 (REQ-011): the prepared-context refresh a saving call carries —
+ * `complete_session_with_context` and `mutate_set_observation_with_context`
+ * (migration 32) store it in the save's own transaction. Computed by the app
+ * with TASK-011's engine (`src/state/v4-prepared-context.ts`); the database
+ * checks `observations` against the saving session's confirmed set logs and
+ * stores the records, or records the failure, without ever failing the save.
+ */
+export const TRAINING_CONTEXT_REFRESH_VERSION = 1
+
+/** The summary's one record per user (`training_contexts.context_key`). */
+export const SESSION_SUMMARY_CONTEXT_KEY = 'session_summary'
+
+/** The most records one refresh may carry (the evidence window bounds it far lower). */
+export const REFRESH_RECORDS_MAX = 1000
+
+/** One confirmed observation of the saving session: the row and its migration 28 revision. */
+export const observationIdentitySchema = z.strictObject({ id: z.uuid(), revision: safeRevision })
+
+/** One computed record, in `training_contexts`' own columns. */
+export const preparedContextRecordSchema = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('movement'),
+    context_key: nonBlank,
+    exercise_id: nonBlank,
+    equipment_used: nonBlank,
+    policy_version: nonBlank,
+    evidence_digest: sha256Hex,
+    /** The stored record's `source_revision` this refresh was computed against (0: none stored). */
+    base_revision: safeRevision,
+    payload: movementContextPayloadSchema,
+  }),
+  z.strictObject({
+    kind: z.literal('session_summary'),
+    context_key: z.literal(SESSION_SUMMARY_CONTEXT_KEY),
+    exercise_id: z.null(),
+    equipment_used: z.null(),
+    policy_version: nonBlank,
+    evidence_digest: sha256Hex,
+    base_revision: safeRevision,
+    payload: sessionSummaryPayloadSchema,
+  }),
+])
+
+/**
+ * What the completion or the observation write carries: the computed records
+ * and the observations they were computed from, or a failure the database
+ * records against the affected records while the save itself still succeeds.
+ */
+export const trainingContextRefreshSchema = z.discriminatedUnion('status', [
+  z.strictObject({
+    version: z.literal(TRAINING_CONTEXT_REFRESH_VERSION),
+    status: z.literal('computed'),
+    session_id: z.uuid(),
+    /** The evaluation date: the newest confirmed session's training day. */
+    as_of: z.iso.date(),
+    observations: z.array(observationIdentitySchema),
+    records: z.array(preparedContextRecordSchema).max(REFRESH_RECORDS_MAX),
+  }),
+  z.strictObject({
+    version: z.literal(TRAINING_CONTEXT_REFRESH_VERSION),
+    status: z.literal('failed'),
+    session_id: z.uuid(),
+    error_code: z.string().regex(/^[a-z0-9_]{1,64}$/),
+  }),
+])
+
+/** What the saving call answers about the refresh, beside its own outcome. */
+export const trainingContextOutcomeSchema = z.object({
+  status: z.enum(['refreshed', 'stale', 'failed', 'skipped']),
+  written: z.int().min(0).optional(),
+  unchanged: z.int().min(0).optional(),
+  marked: z.int().min(0).optional(),
+  reason: z.string().optional(),
+  error_code: z.string().optional(),
+})
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Parsing at the boundary
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2438,3 +2515,7 @@ export type TrainingContextRow = z.infer<typeof trainingContextRowSchema>
 export type MovementContextPayload = z.infer<typeof movementContextPayloadSchema>
 export type SessionSummaryPayload = z.infer<typeof sessionSummaryPayloadSchema>
 export type CompactTrainingContext = z.infer<typeof compactTrainingContextSchema>
+export type ObservationIdentity = z.infer<typeof observationIdentitySchema>
+export type PreparedContextRecord = z.infer<typeof preparedContextRecordSchema>
+export type TrainingContextRefresh = z.infer<typeof trainingContextRefreshSchema>
+export type TrainingContextOutcome = z.infer<typeof trainingContextOutcomeSchema>

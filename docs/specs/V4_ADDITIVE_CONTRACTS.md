@@ -179,6 +179,19 @@ as `load_anchors`. Raw observations stay authoritative (migrations 27/28); no ra
 is added. Disposition `cross-user` in `scripts/e2e/dispositions.mjs` (unseeded until the hosted
 project has the table).
 
+**Producer (TASK-012, migration 32).** The records are written only inside the call that saves the
+workout or confirms the observation: `complete_session_with_context(p_session_id,
+p_actual_duration_mins, p_training_context)` and `mutate_set_observation_with_context(… eight …,
+p_training_context)`, which wrap the unchanged `complete_session` / `mutate_set_observation`. The
+app computes the refresh (`trainingContextRefreshSchema`) with TASK-011's engine before saving
+(`src/data/v4-prepared-context.ts`). The database stores it in the same transaction after checking
+the saving session's confirmed observations still match (`observations`), never overwrites a record
+another save stored meanwhile (`base_revision`), leaves an identical record untouched (a replay
+moves nothing) and otherwise bumps `source_revision` and stamps it into the decision's evidence.
+A stale computation invalidates the affected records; a failed one marks them `failed`; neither
+fails the save. Consumers read a record with `preparedMovementGuidance`
+(`src/state/v4-prepared-context.ts`).
+
 ## 9. Who consumes what
 
 | Task | Consumes |

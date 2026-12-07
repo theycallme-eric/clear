@@ -44,6 +44,9 @@ export const localVendorFontParser: Parser<Root> = (css, options) => {
   return root
 }
 
+/** Test files that reach the disposable backend when one is configured: run one at a time. */
+const INTEGRATION_TESTS = 'src/**/*.integration.test.{ts,tsx}'
+
 export default defineConfig({
   // Archived reference specimens stay behind the development-only middleware.
   plugins: [react(), specimenServer(), pwaIcons()],
@@ -52,9 +55,36 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
-    include: ['src/**/*.test.{ts,tsx}'],
-    exclude: ['src/design-system/_source/**'],
     setupFiles: './src/test/setup.ts',
+    // Every file is collected exactly once, by one of two projects that share
+    // the settings above (`include`/`exclude` live only in the projects:
+    // `extends` concatenates arrays, so a root list would leak into both). `*.integration.test.ts` files are the ones that reach
+    // the disposable backend when `scripts/e2e/env.mjs` finds it (their offline
+    // cases run either way); that backend is one small hosted instance whose
+    // `authenticated` role cancels a statement at 8 s, and several of these
+    // files at once timed out ordinary calls (V4 TASK-012 repair round 3). So
+    // they run one file at a time, after the rest; everything else keeps its
+    // parallelism.
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'unit',
+          include: ['src/**/*.test.{ts,tsx}'],
+          exclude: ['src/design-system/_source/**', INTEGRATION_TESTS],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'backend-integration',
+          include: [INTEGRATION_TESTS],
+          exclude: ['src/design-system/_source/**'],
+          fileParallelism: false,
+          sequence: { groupOrder: 1 },
+        },
+      },
+    ],
     coverage: {
       // Reported, not gated: no thresholds, ever.
       provider: 'v8',

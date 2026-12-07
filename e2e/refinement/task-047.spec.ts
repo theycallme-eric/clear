@@ -340,7 +340,7 @@ async function syntheticWorld(page: Page, options: { skin: 'clear' | 'signal'; r
           })),
         })
       }
-      if (name === 'complete_session') {
+      if (name === 'complete_session' || name === 'complete_session_with_context') {
         completedAt = new Date().toISOString()
         return reply({ outcome: 'completed', state: 'completed', session: snapshot().session })
       }
