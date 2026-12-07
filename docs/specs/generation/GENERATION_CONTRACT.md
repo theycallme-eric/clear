@@ -188,7 +188,7 @@ policy. The output contract is unchanged (`4.2.0`).
         "session_function": "conditioning", // prep|primary|accessory|balance|core|conditioning|recovery
         "anchor_relationship": "complementary", // direct|complementary|neutral
 
-        "modality": "reps",             // reps|time|distance  — NOT rounds
+        "modality": "reps",             // reps|time|distance  — NOT rounds; new work reps|time (V4 §6)
         "sets": null,                   // null inside open-ended blocks
         "target_kind": "fixed",         // fixed|range|sequence
         "target_value": 15,             // fixed
@@ -324,6 +324,16 @@ must be on `round_rest_seconds`, with member `rest_seconds` zero or null. Positi
 malformed because Workout intentionally reads the block's shared rest, even if Review displays the
 member value. This is not a new database constraint or rest minimum: zero/null shared rest remains
 allowed. Validation rejects rather than silently relocating fields; existing stored rows are unchanged.
+
+**V4 (TASK-010, REQ-009, prompt `5.7.0`).** Generated new work is also refused, through the same
+bounded correction, when it prescribes `distance` (new work is `reps` or `time`; there is no calorie
+modality), when a conditioning-section block mixes modalities (one modality for every movement; the
+block's clock or cap is separate), when a catalog carry is not timed, or when a plain EMOM holds a
+ladder that its minute-by-minute alternation cannot reach — every movement belonging in each window
+— instead of `ladder_timing` `scheduled_starts`. A single swap's replacement also takes the modality
+its block's staying movements hold. The verdict refuses and never rewrites: metres are never
+relabelled as seconds. Rules: `src/state/conditioning-modality.ts`. Storage, the output contract's
+vocabulary and every reader still accept and display a legacy `distance` prescription.
 
 ### Soft — record, never reject
 

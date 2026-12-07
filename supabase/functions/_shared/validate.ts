@@ -45,6 +45,10 @@ import type { Logger } from '../../../src/state/logger.ts'
 import { err, ok, type Result } from '../../../src/state/errors.ts'
 import { programGoalOf, type ResolvedProgram } from '../../../src/state/program.ts'
 import {
+  conditioningModalityViolations,
+  type ModalityRule,
+} from '../../../src/state/conditioning-modality.ts'
+import {
   CONTRACT_VERSION,
   type GenerationOutput,
   type Prescription,
@@ -1112,6 +1116,20 @@ export interface ValidationOptions {
  */
 export const LADDER_TIMING_GENERATION_ACTIVE = true
 
+/**
+ * V4 REQ-009's execution invariants, filed under the §6 check whose subject
+ * they share: the modality a prescription is measured in (check 5's
+ * distance/unit family) and the clock a block runs on (check 6). Like the clock
+ * and superset invariants above, they are generation-only — storage still
+ * accepts, and every reader still reads, a legacy distance prescription.
+ */
+export const MODALITY_CHECKS: Readonly<Record<ModalityRule, number>> = {
+  distance: 5,
+  timed_carry: 5,
+  one_modality: 5,
+  scheduled_ladder: 6,
+}
+
 /** Enough to correct, few enough that the retry addendum stays an addendum. */
 const MAX_REPORTED_VIOLATIONS = 10
 
@@ -1174,6 +1192,22 @@ export function validateComposition(
       }
     })
   })
+
+  // V4 REQ-009 (TASK-010): new work is reps or time, a conditioning block holds
+  // one modality, carries are timed and a ladder done in every window is a
+  // scheduled ladder. Refused, never rewritten — the correction asks the model
+  // for a target of its own, so metres are never relabelled as seconds. Full
+  // generation and both swap modes reach this verdict.
+  for (const violation of conditioningModalityViolations(workout, {
+    sections: new Set(input.request.effectiveSections),
+  })) {
+    violations.push({
+      check: MODALITY_CHECKS[violation.rule],
+      code: GenerationFailure.MALFORMED,
+      path: violation.path,
+      message: violation.message,
+    })
+  }
 
   if (violations.length > 0) {
     options.logger?.warn('composition rejected', {

@@ -57,6 +57,7 @@ import {
 } from '../../../src/state/errors.ts'
 import type { Logger } from '../../../src/state/logger.ts'
 import { readPreparedContext } from '../../../src/state/composition-policy.ts'
+import { keptModality, swapModalityViolations } from '../../../src/state/conditioning-modality.ts'
 import {
   programGoalOf,
   programOfSession,
@@ -348,7 +349,7 @@ export function swapDirective(scope: SwapScope): string {
     // demand only, so only a conditioning slot is told it (REQ-008).
     `- keep its ${section.section_type} role under BALANCED COMPOSITION; nothing outside the slot changes`,
     ...(section.section_type === 'conditioning'
-      ? [`- suit conditioning intensity ${scope.session.effective_intensity}/10`]
+      ? [`- suit conditioning intensity ${scope.session.effective_intensity}/10`, modalityDirective(scope)]
       : []),
     '',
     'RETURN SHAPE',
@@ -361,6 +362,19 @@ export function swapDirective(scope: SwapScope): string {
     `title: name the replacement${unit ? ' group' : ''}. It is recorded nowhere and`,
     'the session keeps its own.',
   ].join('\n')
+}
+
+/**
+ * V4 REQ-009 (TASK-010): a conditioning slot is told the one modality its block
+ * keeps — the staying movements' for a single swap, one chosen for the whole
+ * block in a unit swap — and that carries are timed. `checkSwapShape` and the
+ * validator hold the answer to it.
+ */
+function modalityDirective(scope: SwapScope): string {
+  const kept = scope.mode === 'single' ? keptModality(scope.keptInBlock) : null
+  return kept === null
+    ? '- prescribe one modality, reps or time, for every movement of the block; carries are timed'
+    : `- prescribe ${kept}, as the movements staying in this block do; carries are timed`
 }
 
 /**
@@ -487,6 +501,16 @@ export function checkSwapShape(
       })
     }
   })
+
+  // V4 REQ-009 (TASK-010): a single replacement joins a conditioning block
+  // whose staying movements already hold its one modality.
+  for (const { path, message } of swapModalityViolations(block.exercises, {
+    sectionType: scope.section.section_type,
+    kept: scope.keptInBlock,
+    path: 'sections[0].blocks[0]',
+  })) {
+    violations.push({ path, message })
+  }
 
   return violations
 }

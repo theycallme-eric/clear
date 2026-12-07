@@ -161,7 +161,7 @@ the TASK-002 `request_meaning` document (not yet emitted; see
 ## The Balanced composition policy (workout v4 TASK-009)
 
 One compact policy composes full, section and swap workouts. Its text is the system prompt's
-`BALANCED COMPOSITION` section (`supabase/functions/_shared/prompt.ts`, prompt `5.6.0`); its code
+`BALANCED COMPOSITION` section (`supabase/functions/_shared/prompt.ts`, since prompt `5.6.0`); its code
 half is `composition-policy.ts`, pure and Deno-importable. `resolvePools` decides which empty
 candidate pool refuses a request: preparation, the anchor, the first accessory grouping and the
 cooldown are protected (`PROTECTED_POOLS`), while an empty conditioning or standalone-core pool is
@@ -171,6 +171,20 @@ unreadable is the ordinary baseline — and marks a session as substantial condi
 was completed, measured and strictly over half its allotted time (`isSubstantialConditioning`).
 `readPreparedContext` is the one reader full and swap generation use for the optional lookup
 TASK-013 supplies; it never refuses a workout. No score, weighting window or quota exists here.
+
+## Reps/time conditioning and scheduled ladders (workout v4 TASK-010)
+
+`conditioning-modality.ts` (pure, Deno-importable) states what new work may prescribe, for every
+path that composes: reps or time (`NEW_WORK_MODALITIES`), never distance; one modality for every
+movement of a conditioning block, beside the block's own clock or cap; catalog carries
+(`TIMED_CARRY_IDS`, held to the seed's `carries` section by test) timed, never reps; and a ladder
+whose rungs an alternating EMOM cannot reach — every movement in each window — on `ladder_timing`
+`scheduled_starts`. `validate.ts` refuses a violation through the existing bounded correction (full
+generation and both swap modes); `swapModalityViolations` holds a single replacement to its block's
+modality, and Review's swap offers only movements that can take the slot's prescription
+(`takesPrescription`: no carry for a rep slot, nothing for a legacy distance slot). Nothing is
+rewritten or converted, and `distance` stays readable: its enum, readers, loggers and snapshots are
+unchanged.
 
 ## Confirmed observation evidence (workout v4 TASK-008)
 

@@ -292,7 +292,8 @@ describe('AC-V4-008-03 conditioning is usual; omission needs reliable substantia
       'Allocate time by priority: relevant preparation, a meaningful\nanchor and its rest, the first useful accessory grouping, one meaningful conditioning piece, more\naccessories, then optional standalone core.',
     )
     expect(BALANCED_COMPOSITION).toContain('These are priorities, not required sections; order\nexecution to suit the session.')
-    expect(BALANCED_COMPOSITION).toContain('Include conditioning most of the time; it may be loaded.')
+    // V4 TASK-010 (REQ-009, prompt 5.7.0): conditioning may carry substantial load.
+    expect(BALANCED_COMPOSITION).toContain('Include conditioning most of the time; it may be heavily loaded.')
     expect(BALANCED_COMPOSITION).toContain(
       'It may be omitted only if PREPARED\nCONTEXT marks recent substantial conditioning or no meaningful piece fits; keep accessories either\nway.',
     )
@@ -754,7 +755,8 @@ describe('AC-V4-008-07 one shared composition policy for full, section and swap,
   })
 
   it('leaves the request and output contracts as they were: contract 4.2.0, the same output contract, the same request keys', () => {
-    expect(PROMPT_VERSION).toBe('5.6.0')
+    // V4 TASK-010 (REQ-009) moved the prompt to 5.7.0; the contracts below did not move.
+    expect(PROMPT_VERSION).toBe('5.7.0')
     expect(CONTRACT_VERSION).toBe('4.2.0')
     // The 5.5.0 output contract, byte for byte (sha256 recorded before this change).
     expect(createHash('sha256').update(OUTPUT_CONTRACT).digest('hex')).toBe(
