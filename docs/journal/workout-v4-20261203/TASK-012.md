@@ -411,6 +411,79 @@ completed session of A (including corrected, cleared, late and failed-refresh se
   - Stack and scratch files removed.
 - Hermetic e2e under the V2 host lock (`CI=1`): the four `design-0143` workout specs, 11 passed.
 
+## Repair round 3 (2026-12-07)
+
+Verify `logs/TASK-012-a1-r2-c48b0eda-…-verify.log`: the task check on its own passed 28/28 on the
+hosted backend. Inside `npm test`, 8 cases failed:
+
+- 4 in TASK-008's reader file: two 60 s timeouts and two `read A failed … 57014`.
+- 3 of mine, on ordinary calls: `refresh_timeout`, `accept 2026-11-11 … 57014`, and
+  `as intended at start … 57014`.
+- 1 of mine, the equivalence case: a ZodError with every field undefined.
+
+**Cause.** vitest ran the backend files (TASK-002's `v4-rls`, TASK-008's reader and this task's) in
+parallel against one small hosted instance. That instance's `authenticated` role cancels a statement
+at 8 s, and it is also the live project. The combined load timed out ordinary calls. The ZodError was
+my equivalence case parsing a failed `session_as_performed` body without checking `ok` first.
+
+**Change.**
+
+1. `vite.config.ts`: the `test` block now defines two projects. Both extend the shared settings
+   (jsdom, the setup file, plugins).
+   - **`unit`** collects `src/**/*.test.{ts,tsx}` except `src/**/*.integration.test.{ts,tsx}`, with
+     its parallelism unchanged.
+   - **`backend-integration`** collects only `src/**/*.integration.test.{ts,tsx}`, with
+     `fileParallelism: false` and `sequence: { groupOrder: 1 }`. It runs one file at a time, after
+     the unit group.
+   - **The rule:** `*.integration.test.ts` is exactly the set of files that reach the disposable
+     backend when `scripts/e2e/env.mjs` finds it (`describe.skipIf(!env.hasBackend)`). The other
+     env-aware files use doubles.
+   - **`include`/`exclude` are set per project only.** With them at the root, `extends` concatenated
+     the root list into the integration project, which then collected every file twice (found
+     before committing).
+   - `package.json` is unchanged (`npm test` = `vitest run`); coverage stays at the root.
+2. `v4-prepared-context.integration.test.ts`: every backend answer the case relies on goes through
+   `okBody`. It fails with the status, code, message and recent timings before any body is parsed
+   or compared. This covers the equivalence case's `session_as_performed`, the window read, the
+   history ids, B's own records, every `complete_session_with_context` answer, the B-as-A refusals,
+   the migration probe and the policy-change update.
+
+No product code changed. No case, precondition or per-test timeout changed.
+
+**Proof (local, no backend credentials).**
+
+- **Collection.** `npx vitest list --json` before and after: 6835 tests in 293 files both times, the
+  same multiset of (file, test). After: `unit` 6815 and `backend-integration` 20; the integration
+  project holds exactly the three `*.integration.test.ts` files, and none of them is in `unit`.
+- **Serialization.** A run of the three integration files plus two temporary 2 s sleepers per
+  project (removed afterwards) gave these per-file start and end times from the JSON reporter:
+
+  | File | Start | End |
+  | --- | --- | --- |
+  | Both unit sleepers (parallel) | 0.00 s | 2.00 s |
+  | `v4-prepared-context.integration.test.ts` | 2.59 s | 4.65 s |
+  | `v4-observation-reader.integration.test.ts` | 5.14 s | 5.16 s |
+  | `v4-rls.integration.test.ts` | 5.57 s | 5.59 s |
+  | Integration sleeper a | 5.95 s | 7.96 s |
+  | Integration sleeper b | 8.32 s | 10.33 s |
+
+  The integration files run one after another, never overlapping, after the unit group.
+- **Checks.**
+  - `npx vitest run src/data/v4-prepared-context.integration.test.ts --passWithNoTests=false`:
+    14 passed, 14 skipped.
+  - `npx vitest run src/state/v4-prepared-context.test.ts`: 24 passed.
+  - `npx vitest run src/data/v4-observation-reader.integration.test.ts --passWithNoTests=false`:
+    5 passed, 8 skipped.
+  - `npm test`: exit 0, 293 files, 6835 passed, 32 skipped, in 63.95 s. These are the same counts as
+    round 2.
+  - `npx tsc --noEmit`, `npm run lint` (175 warnings, 0 errors), `npm run lint:ds`, `npm run build`:
+    all exit 0.
+  - `npm run gen:types -- --check`: current.
+- **Flake.** The first `npm test` of this round failed 3 UI cases in `src/ui/block-panel.test.tsx` and
+  `src/ui/ladder-rungs.test.tsx` (elements not found in time). The host's load average was 117 from
+  other worktrees' suites. Both files then passed alone (21/21), and the next full `npm test` passed
+  unchanged.
+
 ## Next action
 
 Controller: review migration 32, apply it to the disposable backend, then run the brief's commands

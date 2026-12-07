@@ -608,6 +608,14 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
     if (refresh.status !== 'computed') throw new Error(`${what}: expected a computed refresh, got ${JSON.stringify(refresh)} (timings: ${recent()})`)
     return refresh
   }
+  /** A backend answer that must have succeeded: its body, or its status, code, message and the timings. */
+  const okBody = (response: { readonly ok: boolean; readonly status: number; readonly body: unknown }, what: string): unknown => {
+    if (!response.ok) {
+      const problem = (response.body ?? {}) as { code?: unknown; message?: unknown }
+      throw new Error(`${what} failed: status ${response.status}, code ${String(problem.code)}, ${String(problem.message)} (timings: ${recent()})`)
+    }
+    return response.body
+  }
   const forCompletion = (sessionId: string, slot: 'a' | 'b' = 'a') => timed(`forCompletion(${slot})`, () => prepared[slot].forCompletion(sessionId))
 
   /** A's stored records, read as A — the way any consumer reads them. */
@@ -728,7 +736,7 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
   it('migration 32 is on the disposable backend', async () => {
     const probe = await completeWith(randomUUID(), null)
     expect(probe.status, `apply supabase/migrations/${MIGRATION} to the disposable backend first: ${JSON.stringify(probe.body)}`).toBe(200)
-    expect(probe.body).toMatchObject({ outcome: 'not_found', training_context: { status: 'skipped' } })
+    expect(okBody(probe, 'migration probe')).toMatchObject({ outcome: 'not_found', training_context: { status: 'skipped' } })
   }, TIMEOUT)
 
   it('AC-V4-011-04: a new user with no history has no prepared record, and every consumer gets ordinary defaults', async () => {
@@ -791,7 +799,7 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
     const b1 = await perform(workout.b, users.b, '2026-11-03', [5, 5, 5])
     const refresh = computedOf(await forCompletion(b1.session.id, 'b'), 'B 11-03')
     const only = await completeWith(b1.session.id, refresh, tokens.b)
-    expect(only.status).toBe(200)
+    expect(okBody(only, 'B’s one completion')).toMatchObject({ outcome: 'completed' })
     // A new tab, later: the session completed and its context ready, with nothing else having run.
     const records = await recordsOf('b')
     expectStatus(records.get(SQUAT_KEY), 'ready', 'B squat')
@@ -806,7 +814,7 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
     const recomputed = computedOf(await forCompletion(s3), 'recomputed 11-09')
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const retried = await completeWith(s3, recomputed)
-      expect(retried.body).toMatchObject({ outcome: 'invalid_transition', state: 'completed', training_context: { status: 'refreshed', written: 0 } })
+      expect(okBody(retried, 'retried completion')).toMatchObject({ outcome: 'invalid_transition', state: 'completed', training_context: { status: 'refreshed', written: 0 } })
     }
     const after = await recordsOf()
     for (const key of before.keys()) {
@@ -857,14 +865,14 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
       ),
     }
     const answer = await completeWith(s3, older)
-    expect(answer.body).toMatchObject({ outcome: 'invalid_transition', state: 'completed', training_context: { status: 'refreshed', written: 0, marked: 1 } })
+    expect(okBody(answer, 'older-based refresh')).toMatchObject({ outcome: 'invalid_transition', state: 'completed', training_context: { status: 'refreshed', written: 0, marked: 1 } })
     const kept = await recordOf(SQUAT_KEY)
     expect(kept).toMatchObject({ status: 'invalidated', source_revision: stored.source_revision, evidence_digest: stored.evidence_digest, payload: stored.payload })
     expect(preparedMovementGuidance(kept, '2026-11-10')).toEqual({ kind: 'defaults', reason: 'invalidated' })
 
     // The next save with a current reading refreshes it, one revision on.
     const current = computedOf(await forCompletion(s3), 'current 11-09')
-    expect((await completeWith(s3, current)).body).toMatchObject({ training_context: { status: 'refreshed', written: 1 } })
+    expect(okBody(await completeWith(s3, current), 'current refresh')).toMatchObject({ training_context: { status: 'refreshed', written: 1 } })
     const refreshed = await recordOf(SQUAT_KEY)
     expectStatus(refreshed, 'ready', 'squat after the next save')
     expect(refreshed).toMatchObject({ source_revision: stored.source_revision + 1, evidence_digest: stored.evidence_digest })
@@ -878,7 +886,7 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
     must(await workout.a.setLogs.mutate(clearOf(logged[s4.session.id][2])), 'clear set 3')
     const finished = await completeWith(s4.session.id, refresh)
     // The completion stands; the stale computation is not stored.
-    expect(finished.body).toMatchObject({ outcome: 'completed', training_context: { status: 'stale' } })
+    expect(okBody(finished, 'completion 11-12')).toMatchObject({ outcome: 'completed', training_context: { status: 'stale' } })
     const squatRow = await recordOf(SQUAT_KEY)
     expectStatus(squatRow, 'invalidated', 'squat after the stale save')
     expectStatus(await recordOf(SESSION_SUMMARY_CONTEXT_KEY), 'invalidated', 'summary after the stale save')
@@ -906,7 +914,7 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
     // The app could not compute (a timeout): the completion carries the failure.
     const s6 = await perform(workout.a, users.a, '2026-11-16', [5, 5, 5], { load: 105 })
     const failed = await completeWith(s6.session.id, failedRefresh(s6.session.id, 'refresh_timeout'))
-    expect(failed.body).toMatchObject({ outcome: 'completed', state: 'completed', training_context: { status: 'failed', error_code: 'refresh_timeout' } })
+    expect(okBody(failed, 'completion 11-16')).toMatchObject({ outcome: 'completed', state: 'completed', training_context: { status: 'failed', error_code: 'refresh_timeout' } })
     const squatRow = await recordOf(SQUAT_KEY)
     expectStatus(squatRow, 'failed', 'squat after the failed refresh')
     expect(squatRow).toMatchObject({ error_code: 'refresh_timeout' })
@@ -917,7 +925,7 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
     const computed = computedOf(await forCompletion(s7.session.id), '11-18')
     const broken = { ...computed, records: computed.records.map((record, index) => (index === 0 ? { ...record, payload: 'not an object' } : record)) }
     const refused = await completeWith(s7.session.id, broken)
-    expect(refused.body).toMatchObject({ outcome: 'completed', training_context: { status: 'failed' } })
+    expect(okBody(refused, 'completion 11-18')).toMatchObject({ outcome: 'completed', training_context: { status: 'failed' } })
     expect(must(await workout.a.sessions.snapshot(s7.session.id), 'snapshot 11-18').session.completed_at).not.toBeNull()
     const stillFailed = await recordOf(SQUAT_KEY)
     expectStatus(stillFailed, 'failed', 'squat after the refused refresh')
@@ -930,7 +938,7 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
     const curl = await recordOf(CURL_KEY)
     const olderPayload = { ...(curl.payload as Record<string, unknown>), decision: { ...((curl.payload as { decision: Record<string, unknown> }).decision), rule_version: 'v4-advisory-load.0' } }
     const aged = await admin.updateAs('training_contexts', { id: `eq.${curl.id}` }, { policy_version: 'v4-advisory-load.0', payload: olderPayload }, tokens.a)
-    expect(aged.status, JSON.stringify(aged.body)).toBe(200)
+    okBody(aged, 'age the curls record')
     // Nothing runs in the background: it stays exactly as stored.
     const waited = await recordOf(CURL_KEY)
     expect(waited).toMatchObject({ policy_version: 'v4-advisory-load.0', status: 'ready' })
@@ -966,22 +974,21 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
       { select: WINDOW_TREE, user_id: `eq.${users.a}`, order: 'date.desc,created_at.desc', limit: String(PREPARED_CONTEXT_WINDOW + 1) },
       tokens.a,
     )
-    expect(window.status, JSON.stringify(window.body)).toBe(200)
-    const trees = window.body as Record<string, unknown>[]
+    const trees = okBody(window, 'window read') as Record<string, unknown>[]
     const completed = trees.filter((tree) => tree.completed_at !== null && tree.abandoned_at === null)
     // Corrected, cleared, late and failed-refresh sessions are all among them by now.
     expect(completed.length).toBeGreaterThan(0)
     for (const tree of completed) {
       const fromTree = performedFromTree(tree, 'unused')
-      const fromRpc = await admin.rpcAs('session_as_performed', { p_session_id: tree.id }, tokens.a)
+      const fromRpc = okBody(await admin.rpcAs('session_as_performed', { p_session_id: tree.id }, tokens.a), `session_as_performed ${String(tree.date)}`)
       expect(fromTree.ok, JSON.stringify(fromTree)).toBe(true)
-      expect(fromTree.ok && fromTree.value, `session ${String(tree.date)}`).toEqual(performedEvidenceSchema.parse(fromRpc.body))
+      expect(fromTree.ok && fromTree.value, `session ${String(tree.date)}`).toEqual(performedEvidenceSchema.parse(fromRpc))
     }
   }, SEEDING_TIMEOUT)
 
   it('a save reads the same few requests however long the history is — no per-session reconstruction', async () => {
     const running = await perform(workout.a, users.a, '2026-11-22', [5, 5, 5])
-    const history = (await admin.selectAs('workout_sessions', { select: 'id', user_id: `eq.${users.a}` }, tokens.a)).body as unknown[]
+    const history = okBody(await admin.selectAs('workout_sessions', { select: 'id', user_id: `eq.${users.a}` }, tokens.a), 'history ids') as unknown[]
     sentByA.length = 0
     const refresh = computedOf(await forCompletion(running.session.id), `refresh over ${history.length} sessions`)
     expect(refresh.records.length).toBeGreaterThan(0)
@@ -1005,7 +1012,7 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
 
     // Reads: nothing of A's for B or anon.
     expectDenied(await admin.selectAs('training_contexts', { user_id: `eq.${users.a}` }, tokens.b), 'B reads A')
-    const bOwn = trainingContextListSchema.parse((await admin.selectAs('training_contexts', {}, tokens.b)).body)
+    const bOwn = trainingContextListSchema.parse(okBody(await admin.selectAs('training_contexts', {}, tokens.b), 'B reads its own'))
     expect(bOwn.length).toBeGreaterThan(0)
     expect(bOwn.every((row) => row.user_id === users.b)).toBe(true)
     expectDenied(await admin.selectAs('training_contexts', {}, env.anonKey!), 'anon reads')
@@ -1020,7 +1027,7 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
     const aSession = target.session.id
     const refresh = computedOf(await forCompletion(aSession), 'A 11-24')
     const asB = await completeWith(aSession, refresh, tokens.b)
-    expect(asB.body).toMatchObject({ outcome: 'not_found', training_context: { status: 'skipped' } })
+    expect(okBody(asB, 'B completes A’s session')).toMatchObject({ outcome: 'not_found', training_context: { status: 'skipped' } })
     const aPrescription = target.sections[0].blocks[0].exercises[0].exercise.id
     const bLate = insertMutation(aPrescription, 4, { actual_reps: 5, weight: 105 })
     const lateAsB = await admin.rpcAs(
@@ -1028,7 +1035,7 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
       { p_observation_id: bLate.observation_id, p_mutation_id: bLate.mutation_id, p_revision: 1, p_expected_revision: 0, p_operation: 'insert', p_exercise_id: aPrescription, p_set_number: 4, p_values: bLate.values, p_training_context: refresh },
       tokens.b,
     )
-    expect(lateAsB.body).toMatchObject({ outcome: 'not_found', training_context: { status: 'skipped' } })
+    expect(okBody(lateAsB, 'B confirms a set on A’s prescription')).toMatchObject({ outcome: 'not_found', training_context: { status: 'skipped' } })
     // The shared body never runs on its own — not for B, not for A.
     for (const token of [tokens.b, tokens.a]) {
       const alone = await admin.rpcAs('apply_training_context_refresh', { p_session_id: aSession, p_refresh: refresh }, token)
