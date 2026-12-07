@@ -426,6 +426,13 @@ on the confirm step's validation line as an alert and keeps the draft.
 `src/test/generation-reliability/onboarding-viability.test.ts` follows it end to end over
 `src/test/onboarding-double.ts`, the commit transcribed.
 
+V4 TASK-003 (REQ-003) moves the screen to the equipment-centred setup: two steps, Equipment and
+Review your setup, committed by `user-data.ts`'s `completeSetup` through `complete_setup`
+(migration 31), which runs the same evaluation and stores the setup defaults with their version and
+no Experience. Its refusal sentence is `setupRefusalMessage`, which offers only the equipment remedy
+setup has. `complete_onboarding` and `completeOnboarding` stay for older clients and their tests;
+`src/state/v4-onboarding.test.ts` and `e2e/v4/task-003-setup.spec.ts` are the setup's proof.
+
 REQ-012 is the first caller, and it is the database rather than a screen.
 `20261002000022_settings_viability_guard.sql` puts one trigger on `profiles` (Goal, enabled sections)
 and one on `user_constraints` (a persistent `exclude`): each runs `generation_viability` for every

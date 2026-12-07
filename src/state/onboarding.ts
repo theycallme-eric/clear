@@ -1,12 +1,23 @@
 /**
- * ONB-01 — the onboarding wizard as data and one pure reducer.
+ * ONB-01, V4 REQ-003 — the setup wizard as data and one pure reducer, and the
+ * vocabularies every screen that asks about equipment, goals, sections or
+ * limitations shares.
  *
- * `src/app/Onboarding.tsx` renders this and owns nothing else about it. The
- * split is what makes two of the requirement's acceptance criteria testable
- * without a browser: "back-navigation preserves entered values" is a property
- * of a draft that lives above the step rather than inside it, and "every
- * preference lands correctly" is `toAnswers` — one function from the draft to
- * the payload `complete_onboarding` receives.
+ * `src/app/Onboarding.tsx` renders the wizard and owns nothing else about it.
+ * The split is what makes the acceptance criteria testable without a browser:
+ * "Back returns to Equipment with edits retained" is a property of a draft that
+ * lives above the step rather than inside it, and "a valid onboarding commit
+ * with default-provenance program values and no fabricated Experience" is
+ * `toSetupCommit` — one function from the draft to the payload `complete_setup`
+ * receives.
+ *
+ * V4 (TASK-003): setup's present job is equipment. The wizard is two steps —
+ * Equipment (the place's name, the gym setup and its equipment) and Review your
+ * setup — and asks no Goal, Experience or Limitations question. The program
+ * values a first setup needs are `V4_SETUP_DEFAULTS` (TASK-002), committed with
+ * their version so no reader takes them for answers; no Experience is sent at
+ * all. The Goal, Experience, section and pattern vocabularies below stay: they
+ * read the values earlier users stored, and Settings' limitations use them.
  *
  * Three things the vocabularies below are, and one thing they are not.
  *
@@ -36,7 +47,7 @@ import type {
   Database,
 } from '../data/database.types'
 import type { ViabilityFailure } from '../data/viability'
-import type { OnboardingAnswers } from './schemas'
+import { V4_SETUP_DEFAULTS, type SetupCommit } from './schemas'
 import { NON_SELECTABLE_SECTIONS } from './section-selectability'
 
 type EquipmentTier = Database['public']['Enums']['equipment_tier']
@@ -49,24 +60,19 @@ type MovementPattern = Database['public']['Enums']['movement_pattern']
 // Steps
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** The five steps, in order. The wizard's whole route is this array. */
-export const ONBOARDING_STEPS = [
-  'location',
-  'experience',
-  'goals',
-  'limitations',
-  'confirm',
-] as const
+/**
+ * The two steps, in order (V4 REQ-003). The wizard's whole route is this
+ * array: the place and its equipment, then the review. No Goal, Experience or
+ * Limitations step is asked, and none is hidden behind one.
+ */
+export const ONBOARDING_STEPS = ['location', 'confirm'] as const
 
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number]
 
-/** Every step's own heading — the question, asked once. */
+/** Every step's own heading, as the approved setup names it (UI-D01). */
 export const STEP_TITLES: Record<OnboardingStep, string> = {
-  location: 'What’s your gym setup?',
-  experience: 'How familiar are you with the gym?',
-  goals: 'What are you going for?',
-  limitations: 'Any ongoing limitations?',
-  confirm: 'Here’s your setup',
+  location: 'Equipment',
+  confirm: 'Review your setup',
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -187,8 +193,9 @@ export const GOALS: readonly Option<GoalPreset>[] = [
 ] as const
 
 /**
- * Which sections a preset turns on. Onboarding shows the result as a read-only
- * preview (U10 / U16) and commits it unchanged; Settings is where it is edited.
+ * Which sections a preset turns on — the pool a Goal correction stores
+ * (`settings.ts`) and the earlier five-step onboarding committed. The V4 setup
+ * asks no Goal: its first-setup sections are `V4_SETUP_DEFAULTS`.
  */
 export const SECTIONS_BY_GOAL: Record<GoalPreset, readonly SectionType[]> = {
   strength: ['warmup', 'primary_lift', 'accessory', 'core', 'cooldown'],
@@ -203,8 +210,8 @@ export const SECTIONS_BY_GOAL: Record<GoalPreset, readonly SectionType[]> = {
     'conditioning',
     'cooldown',
   ],
-  // Not offered by this screen (see the header); present so the record stays
-  // total over the enum rather than partial over the four that are.
+  // Not offered as a standing goal (see the header); present so the record
+  // stays total over the enum rather than partial over the four that are.
   active_recovery: ['warmup', 'mobility', 'cooldown'],
 }
 
@@ -306,39 +313,32 @@ export const MOVEMENT_PATTERNS: readonly Option<MovementPattern>[] =
  * Everything the user has entered, at any point in the wizard.
  *
  * It is one flat object rather than a value per step, and that is the whole of
- * "back-navigation preserves entered values": the step index is a separate
- * piece of state that nothing here reads, so moving between steps cannot
- * discard anything by construction.
+ * "Back returns to Equipment with edits retained": the step index is a
+ * separate piece of state that nothing here reads, so moving between steps
+ * cannot discard anything by construction.
+ *
+ * It holds only what setup asks — the place's name, its gym setup and its
+ * equipment. Nothing here can carry a Goal, an Experience or a limitation, so
+ * none can be committed as though it had been answered.
  */
 export interface OnboardingDraft {
   readonly tier: EquipmentTier | null
+  /** The place's name as typed; trimmed only when it is committed. */
+  readonly name: string
   readonly equipment: readonly string[]
-  readonly experience: ExperienceLevel | null
-  readonly goal: GoalPreset | null
-  readonly sections: readonly SectionType[]
-  readonly avoidPatterns: readonly MovementPattern[]
-  readonly note: string
 }
 
-/** Nothing answered. Every step starts as a question, not as a default. */
+/** Nothing answered. The gym setup starts as a question, not as a default. */
 export const EMPTY_DRAFT: OnboardingDraft = {
   tier: null,
+  name: '',
   equipment: [],
-  experience: null,
-  goal: null,
-  sections: [],
-  avoidPatterns: [],
-  note: '',
 }
 
 export type OnboardingAction =
   | { readonly type: 'tier'; readonly value: EquipmentTier }
+  | { readonly type: 'name'; readonly value: string }
   | { readonly type: 'equipment'; readonly value: string }
-  | { readonly type: 'experience'; readonly value: ExperienceLevel }
-  | { readonly type: 'goal'; readonly value: GoalPreset }
-  | { readonly type: 'section'; readonly value: SectionType }
-  | { readonly type: 'pattern'; readonly value: MovementPattern }
-  | { readonly type: 'note'; readonly value: string }
 
 function toggle<T>(list: readonly T[], value: T): readonly T[] {
   return list.includes(value) ? list.filter((item) => item !== value) : [...list, value]
@@ -350,28 +350,36 @@ function ordered<T>(vocabulary: readonly T[], chosen: readonly T[]): readonly T[
 }
 
 /**
- * The reducer. Two rules are worth stating because they are the difference
+ * The reducer. Three rules are worth stating because they are the difference
  * between a preset and a trap:
  *
- *   * Picking a tier or a goal **replaces** the set it presets — that is what
+ *   * Picking a gym setup **replaces** the equipment it presets — that is what
  *     the wireframe means by "populates equipment toggles".
  *   * Picking the one already picked replaces nothing. Otherwise every return
- *     visit to step 1 would silently undo the edits the accordion was for, and
- *     "back-navigation preserves entered values" would be false for exactly
- *     the users who used it.
+ *     visit to Equipment would silently undo the edits the list was for, and
+ *     "Back returns to Equipment with edits retained" would be false for
+ *     exactly the users who used it.
+ *   * The place is named after its setup until the athlete names it. A blank
+ *     name, or the name the previous setup gave it, follows the setup; a name
+ *     the athlete typed is never overwritten.
  */
 export function onboardingReducer(
   draft: OnboardingDraft,
   action: OnboardingAction,
 ): OnboardingDraft {
   switch (action.type) {
-    case 'tier':
+    case 'tier': {
       if (draft.tier === action.value) return draft
+      const named =
+        draft.name.trim() !== '' && (draft.tier === null || draft.name !== locationName(draft.tier))
       return {
-        ...draft,
         tier: action.value,
+        name: named ? draft.name : locationName(action.value),
         equipment: EQUIPMENT_BY_TIER[action.value],
       }
+    }
+    case 'name':
+      return draft.name === action.value ? draft : { ...draft, name: action.value }
     case 'equipment':
       return {
         ...draft,
@@ -380,36 +388,6 @@ export function onboardingReducer(
           toggle(draft.equipment, action.value),
         ),
       }
-    case 'experience':
-      return { ...draft, experience: action.value }
-    case 'goal':
-      if (draft.goal === action.value) return draft
-      return {
-        ...draft,
-        goal: action.value,
-        // The preview shows these, so they are only sections a person can be offered.
-        sections: SECTIONS_BY_GOAL[action.value].filter(
-          (section) => !NON_SELECTABLE_SECTIONS.includes(section),
-        ),
-      }
-    case 'section':
-      return {
-        ...draft,
-        sections: ordered(
-          Constants.public.Enums.section_type,
-          toggle(draft.sections, action.value),
-        ),
-      }
-    case 'pattern':
-      return {
-        ...draft,
-        avoidPatterns: ordered(
-          Constants.public.Enums.movement_pattern,
-          toggle(draft.avoidPatterns, action.value),
-        ),
-      }
-    case 'note':
-      return { ...draft, note: action.value }
   }
 }
 
@@ -417,25 +395,24 @@ export function onboardingReducer(
 // What a step needs, and what the whole thing produces
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** Why Equipment cannot be left before a gym setup is chosen. */
+export const CHOOSE_SETUP_REASON = 'Choose the setup closest to yours.'
+
+/** Why Equipment cannot be left with a blank place name (`locations_name_not_blank`). */
+export const NAME_PLACE_REASON = 'Give this place a name.'
+
 /**
  * Why a step cannot be left yet, or null when it can.
  *
- * A sentence rather than a boolean: a disabled Next with no reason attached is
- * a dead control, and the screen puts this text where the control is.
+ * A sentence rather than a boolean: a disabled Continue with no reason
+ * attached is a dead control, and the screen puts this text where the control
+ * is. These are the only two things setup requires, and both are on screen.
  */
 export function blockedReason(step: OnboardingStep, draft: OnboardingDraft): string | null {
   switch (step) {
     case 'location':
-      return draft.tier === null ? 'Choose the setup closest to yours.' : null
-    case 'experience':
-      return draft.experience === null ? 'Choose the description that fits you.' : null
-    case 'goals':
-      if (draft.goal === null) return 'Choose what you’re training for.'
-      // `profiles_enabled_sections_not_empty`. Unticking every section is the
-      // one edit the accordion allows that the database will not hold.
-      return draft.sections.length === 0 ? 'A workout needs at least one section.' : null
-    // Limitations are optional — this is the step the wireframe gives a skip.
-    case 'limitations':
+      if (draft.tier === null) return CHOOSE_SETUP_REASON
+      return draft.name.trim() === '' ? NAME_PLACE_REASON : null
     case 'confirm':
       return null
   }
@@ -445,7 +422,7 @@ export function canAdvance(step: OnboardingStep, draft: OnboardingDraft): boolea
   return blockedReason(step, draft) === null
 }
 
-/** The default location's name. Derived, because the wizard never asks. */
+/** The name a place takes from its gym setup until the athlete names it. */
 export function locationName(tier: EquipmentTier): string {
   return TIERS.find((option) => option.value === tier)?.label ?? tier
 }
@@ -485,6 +462,24 @@ function patternName(pattern: string): string {
  * Turning it off is then not a correction, and the sentence does not offer it.
  */
 export function viabilityRefusalMessage(failures: readonly ViabilityFailure[]): string {
+  return refusalMessage(failures, true)
+}
+
+/**
+ * V4 REQ-003. The same sentences for a refused setup commit, offering only the
+ * correction setup has. The setup asks no Goal and shows no section, so its
+ * sections are the setup defaults, not something the athlete turned on: no
+ * sentence tells them to turn a section off or to work around less. What
+ * Equipment can change is the equipment, so that is the one remedy named.
+ */
+export function setupRefusalMessage(failures: readonly ViabilityFailure[]): string {
+  return refusalMessage(failures, false)
+}
+
+function refusalMessage(
+  failures: readonly ViabilityFailure[],
+  sectionsAreChoices: boolean,
+): string {
   const sentences: string[] = []
 
   const sectionsOf = (matching: readonly ViabilityFailure[]) =>
@@ -497,7 +492,7 @@ export function viabilityRefusalMessage(failures: readonly ViabilityFailure[]): 
 
   /** Whether the athlete turned the failing sections on, and so can turn them off. */
   const chosen = (matching: readonly ViabilityFailure[]) =>
-    matching.every((failure) => failure.blocksProposedGoal)
+    sectionsAreChoices && matching.every((failure) => failure.blocksProposedGoal)
 
   if (failures.some((failure) => failure.failureClass === 'no_sections')) {
     sentences.push('A workout needs at least one section.')
@@ -528,9 +523,11 @@ export function viabilityRefusalMessage(failures: readonly ViabilityFailure[]): 
       `Nothing in ${sections} can be done with ${
         held.length === 0 ? 'no equipment chosen' : `the equipment you chose (${held.join(', ')})`
       }. ${
-        chosen(unequipped)
-          ? `Add equipment to your setup, or turn off ${sections}.`
-          : `Recovery sessions always include ${sections}, so add equipment to your setup.`
+        !sectionsAreChoices
+          ? 'Add equipment to your setup.'
+          : chosen(unequipped)
+            ? `Add equipment to your setup, or turn off ${sections}.`
+            : `Recovery sessions always include ${sections}, so add equipment to your setup.`
       }`,
     )
   }
@@ -547,12 +544,15 @@ export function viabilityRefusalMessage(failures: readonly ViabilityFailure[]): 
     )
     const named = listed([...new Set(targets)])
 
+    const subject = `Working around ${named === '' ? 'these movements' : named} leaves nothing for ${sections}.`
     sentences.push(
-      `Working around ${named === '' ? 'these movements' : named} leaves nothing for ${sections}. ${
-        chosen(excluded)
-          ? `Work around less, or turn off ${sections}.`
-          : `Recovery sessions always include ${sections}, so work around less.`
-      }`,
+      !sectionsAreChoices
+        ? subject
+        : `${subject} ${
+            chosen(excluded)
+              ? `Work around less, or turn off ${sections}.`
+              : `Recovery sessions always include ${sections}, so work around less.`
+          }`,
     )
   }
 
@@ -560,30 +560,30 @@ export function viabilityRefusalMessage(failures: readonly ViabilityFailure[]): 
 }
 
 /**
- * The draft as the payload `complete_onboarding` receives, or `null` when it
- * is not one yet.
+ * The draft as the payload `complete_setup` receives (V4 REQ-003), or `null`
+ * when it is not one yet.
+ *
+ * The place, its gym setup and its equipment are the athlete's answers; the
+ * Goal and sections are `V4_SETUP_DEFAULTS`, sent with the version that names
+ * them so the commit stamps their default provenance. No Experience is sent —
+ * `setupCommitSchema` has no key for one — and no limitation: the commit
+ * leaves constraints as they are.
  *
  * Null rather than a thrown error or a half-filled payload: the screen only
- * reaches the commit through `canAdvance` on every step before it, so a null
+ * reaches the commit through `canAdvance` on the step before it, so a null
  * here means the wizard was driven somewhere it cannot be driven by hand, and
  * the button that would have sent it is disabled instead.
  */
-export function toAnswers(draft: OnboardingDraft): OnboardingAnswers | null {
-  if (draft.tier === null || draft.experience === null || draft.goal === null) return null
-  if (draft.sections.length === 0) return null
-
-  const note = draft.note.trim()
+export function toSetupCommit(draft: OnboardingDraft): SetupCommit | null {
+  const name = draft.name.trim()
+  if (draft.tier === null || name === '') return null
 
   return {
-    location_name: locationName(draft.tier),
+    location_name: name,
     location_tier: draft.tier,
     equipment: [...draft.equipment],
-    experience_level: draft.experience,
-    goal_preset: draft.goal,
-    enabled_sections: [...draft.sections],
-    avoid_patterns: [...draft.avoidPatterns],
-    // A note with nothing to attach it to is not context, it is a stray row's
-    // worth of text. DATA-05 only stores it on a constraint.
-    note: note === '' || draft.avoidPatterns.length === 0 ? null : note,
+    goal_preset: V4_SETUP_DEFAULTS.goal_preset,
+    enabled_sections: [...V4_SETUP_DEFAULTS.enabled_sections],
+    defaults_version: V4_SETUP_DEFAULTS.defaults_version,
   }
 }

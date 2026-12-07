@@ -1181,22 +1181,23 @@ backendTest('JOURNEY-020: Summary feeling is one 1–5 row at 390x844, keyboard-
 
 test.describe('onboarding', () => {
   test.use({ onboarded: false })
-  backendTest('JOURNEY-002: all five onboarding steps keep readable controls and concise grouping', async ({
+  // V4 TASK-003: Setup is two steps, Equipment and Review your setup.
+  backendTest('JOURNEY-002: both onboarding steps keep readable controls and concise grouping', async ({
     page, visit, world,
   }, testInfo) => {
     test.skip(testInfo.project.name !== 'mobile', 'JOURNEY-002 is proven at the 390 by 844 phone viewport')
     void world
     await visit('/onboarding')
     await reached(page, '/onboarding', 'Set up CLEAR')
-    for (let step = 0; step < 5; step += 1) {
+    for (let step = 0; step < 2; step += 1) {
       await expect(page.locator('main .clr-card')).toHaveCount(1)
       await expectContainedRoute(page, `/onboarding step ${step + 1}`)
       await expectEnlargedFits(page, `/onboarding step ${step + 1}`)
-      if (step < 3) await page.getByRole('radio').first().click()
-      if (step < 4) await page.getByRole('button', { name: /^(Next|Skip)$/ }).click()
+      if (step < 1) await page.getByRole('radio').first().click()
+      if (step < 1) await page.getByRole('button', { name: 'Continue', exact: true }).click()
     }
     // Review the final grouping without submitting onboarding or generating.
-    await expect(page.getByRole('button', { name: 'Finish setup', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Save setup', exact: true })).toBeVisible()
   })
   backendTest('onboarding: the guard serves a new athlete and the contract holds', async ({
     page, visit, checkA11y, world,

@@ -836,7 +836,9 @@ test.describe('U09 — checkbox activation on the phone', () => {
     expect(await checkedNames(group), 'the reload reads the saved set').toEqual(expected)
   })
 
-  test('ENTRY-013 — onboarding equipment and limitations: box, label, Space, Finish, reload', async ({
+  // V4 TASK-003 (REQ-003): Setup asks for the place and its equipment only;
+  // limitations are Settings' (the cases above), and Setup stores none.
+  test('ENTRY-013 — onboarding equipment: box, label, Space, Save setup, reload', async ({
     page,
     visit,
   }, testInfo) => {
@@ -844,41 +846,27 @@ test.describe('U09 — checkbox activation on the phone', () => {
     await signIn(page, 'onboarding', testInfo.project.name)
 
     await visit('/onboarding')
-    await expect(page.getByRole('heading', { name: 'What’s your gym setup?' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 2, name: 'Equipment', exact: true })).toBeVisible()
     await page.getByRole('radio', { name: /^Home gym/ }).click()
     const equipment = await exerciseChecklist(
       page,
       page.getByRole('group', { name: 'Equipment', exact: true }),
       { probe: 'Barbell', add: 'Plyo box', remove: 'Dumbbells' },
     )
-    const next = page.getByRole('button', { name: 'Next', exact: true })
-    await next.click()
-    await page.getByRole('radio', { name: /^Some experience/ }).click()
-    await next.click()
-    await page.getByRole('radio', { name: /^Balanced/ }).click()
-    await next.click()
-    await expect(page.getByRole('heading', { name: 'Any ongoing limitations?' })).toBeVisible()
+    await page.getByRole('button', { name: 'Continue', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Review your setup' })).toBeVisible()
+    await expect(page.getByRole('group', { name: 'Work around', exact: true })).toHaveCount(0)
 
-    // Nothing is ticked yet, so this run's removal is of a choice it ticks.
-    const limitations = page.getByRole('group', { name: 'Work around', exact: true })
-    await activateOnce(page, limitations, 'Squatting', 'Space')
-    const avoided = await exerciseChecklist(page, limitations, {
-      probe: 'Pressing',
-      add: 'Pulling',
-      remove: 'Squatting',
-    })
-
-    await page.getByRole('button', { name: 'Next', exact: true }).click()
     const committed = page.waitForResponse(
       (response) =>
-        response.url().includes('/rest/v1/rpc/complete_onboarding') &&
+        response.url().includes('/rest/v1/rpc/complete_setup') &&
         response.request().method() === 'POST',
     )
-    await page.getByRole('button', { name: 'Finish setup', exact: true }).click()
-    expect((await committed).status(), 'finishing setup').toBe(200)
+    await page.getByRole('button', { name: 'Save setup', exact: true }).click()
+    expect((await committed).status(), 'saving setup').toBe(200)
     await expect(page).toHaveURL((url) => url.pathname === '/')
 
-    // The onboarding commit is read back by the screens that edit it.
+    // The setup commit is read back by the screens that edit it.
     await page.reload()
     await visit('/settings/locations')
     await page.getByRole('button', { name: 'Edit', exact: true }).click()
@@ -890,9 +878,8 @@ test.describe('U09 — checkbox activation on the phone', () => {
       .toEqual(equipment)
     await page.getByRole('button', { name: 'Cancel', exact: true }).click()
     await visit('/settings')
-    await expect(limitations.getByRole('checkbox', { name: 'Pulling', exact: true })).toBeChecked()
-    expect(await checkedNames(limitations), 'the limitations are what onboarding ticked').toEqual(
-      avoided,
-    )
+    const limitations = page.getByRole('group', { name: 'Work around', exact: true })
+    await expect(limitations.getByRole('checkbox', { name: 'Pulling', exact: true })).toBeVisible()
+    expect(await checkedNames(limitations), 'Setup stored no limitation').toEqual([])
   })
 })

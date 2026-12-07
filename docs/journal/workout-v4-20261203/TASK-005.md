@@ -292,6 +292,35 @@ skipped. Where noted, a whole block was replaced.
 - `e2e/core-loop.spec.ts` is also likely to be edited by TASK-003 (onboarding steps). My change is
   one line near "Home".
 
+## Repair round 1 (2026-12-07): merge of the integration branch after TASK-003
+
+- Merged `origin/build/workout-v4-2026-12-03` at `8817e49d` (TASK-003, PR #789) into this branch.
+  This was a merge, not a rebase, and nothing was pushed.
+- There were three conflicts, each resolved keeping both sides:
+  - `e2e/core-loop.spec.ts`: TASK-003's two-step Setup (`Continue`, `Review your setup`,
+    `Save setup`, `complete_setup`) is kept. TASK-003's old line checked the reader's
+    `experience` for `null`. That reader no longer exists, so its intent ("Setup stores no
+    Experience") is now a service read of the profile: `experience_level` is `null`. It follows my
+    `expect('experience' in contextReader).toBe(false)`.
+  - `src/test/generation-reliability/release-gate.test.ts`: the anchors are TASK-003's `Save setup`
+    and my reader check, with the new stored-`null` check ordered between that check and the
+    history check.
+  - `e2e/generation-browser-new-user.spec.ts`: both sides expect `Balanced`, so I kept one combined
+    comment.
+- Non-conflicting interactions I checked:
+  - `e2e/generation-deployed-matrix.spec.ts` merged TASK-003's setup flow with my Balanced Goal
+    assertion.
+  - TASK-003's `e2e/v4/task-003-setup.spec.ts` asserts no goal correction on `/generate`, which my
+    change makes true for every athlete.
+  - Nothing of mine expects the old onboarding answers or `complete_onboarding` from new users.
+- Verification on the merged tree:
+  - `npx vitest run src/data/v4-program-resolution.test.ts --passWithNoTests=false`: 22 passed.
+  - `npm test`: exit 0, 283 files, 6589 passed and 10 skipped (TASK-002's backend cases).
+  - `tsc --noEmit`: exit 0.
+  - `npm run lint`: exit 0, 0 errors and 175 warnings, the same as base.
+  - `npm run build`: exit 0.
+  - No Playwright or backend run.
+
 ## Next action
 
 The controller runs the brief's commands and the independent review. TASK-007 wires `request_meaning`
