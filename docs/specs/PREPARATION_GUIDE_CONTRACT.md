@@ -90,7 +90,9 @@ section.
 
 The recorded generation response (`src/test/generation-response-fixtures.ts`, `VALID_RESPONSE`),
 parsed by the edge parser, composes a two-movement Warm-up (`cat cow`, `worlds greatest stretch`,
-each 2 sets with 30 s rest): 2 × (2 × 40 + 30) + 2 × 30 = 280 s, read as `~5 minutes`. It composes
+each 2 sets with 30 s rest; the stretch is per side): (2 × 40 + 30) + (2 × 2 × 40 + 30) + 2 × 30 =
+360 s, read as `~6 minutes`. Since V4 TASK-009 (AC-V4-008-05) GEN-06 counts separate sides, so the
+per-side stretch works each side; before that the same Warm-up read 280 s, `~5 minutes`. It composes
 no Cooldown, so its Cooldown reading is `missing` / `not-composed`.
 
 ## 5. Limitations and open owner review

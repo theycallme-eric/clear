@@ -37,14 +37,24 @@ export const handleRequest = createEdgeFunction({
   route: 'generate-workout',
   schema: generationRequestSchema,
   verifyToken: createTokenVerifier({ url, anonKey }),
-  handle: async ({ requestId, user, body, accessToken, logger, generationAttemptLimit }) => {
+  handle: async ({
+    requestId,
+    user,
+    body,
+    accessToken,
+    logger,
+    generationAttemptLimit,
+    readerContract,
+  }) => {
     const apiKey = apiKeyFromEnv((name) => Deno.env.get(name))
     if (!apiKey.ok) return err({ ...apiKey.error, requestId })
 
     const credentials = { url, anonKey, accessToken }
     return performGeneration(
       body,
-      { userId: user.id, requestId, logger },
+      // V4 TASK-009: Warm-up and Cooldown travel as saved guides only to the
+      // 4.3.0 reader the caller named; every other caller is unchanged.
+      { userId: user.id, requestId, logger, readerContract },
       {
         db: createGenerationDatabase({ ...credentials, logger }),
         catalog: createCatalogReader(credentials),

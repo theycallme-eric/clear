@@ -151,6 +151,13 @@ states `program: balanced` and `recovery: true|false` in place of a Goal, carrie
 Experience, and its candidate pools are the resolved program's (`src/state/program.ts`), not the
 profile's stored Goal or section toggles. The exact assembly is `PROMPT_v4.md` §3.
 
+**V4 (TASK-009, REQ-008, prompt `5.6.0`):** the request also states `PREPARED CONTEXT` — TASK-002's
+compact multi-session summary, or `none` for the ordinary baseline. An empty conditioning or
+standalone-core pool is left out of the request rather than refused; an empty preparation, anchor,
+accessory or cooldown pool still refuses it (`src/state/composition-policy.ts`). Full generation and
+the `generate-section` swap compose under the same system prompt and its one `BALANCED COMPOSITION`
+policy. The output contract is unchanged (`4.2.0`).
+
 ---
 
 ## 5. What Claude returns

@@ -951,7 +951,17 @@ describe('AC-V4-002-02 readers, validators, reconstruction and History/favorite 
     expect(trainingContextReading(trainingContextRow({ status: 'pending', payload: null })).payload).toEqual({ status: 'absent' })
   })
 
-  it('ships before any producer: nothing composes, persists or stamps a V4 shape today', () => {
+  // Was "ships before any producer: nothing composes, persists or stamps a V4
+  // shape today". V4 TASK-009 added the first producer: generate-workout emits
+  // Warm-up/Cooldown as saved guides, only to a 4.3.0 reader. Nothing else
+  // emits a V4 shape, and the client still names the 4.2.0 reader.
+  it('ships before any producer but the gated guide: nothing else composes, persists or stamps a V4 shape today', () => {
+    const guides = read('supabase/functions/_shared/preparation-guides.ts')
+    expect(guides).toContain('readsV4Shapes(readerContract) ? withPreparationGuides(acceptance) : ok(acceptance)')
+    expect(guides).not.toMatch(/load_range|load_recommendation|request_meaning|GENERATION_V4_ACCEPT/)
+    expect(read('supabase/functions/_shared/generate.ts')).toContain(
+      'preparationFor(acceptance.value, context.readerContract ?? CONTRACT_VERSION)',
+    )
     for (const file of [
       'supabase/functions/_shared/prompt.ts',
       'supabase/functions/_shared/generate.ts',

@@ -44,10 +44,15 @@ import {
   type ResolvedProgram,
 } from '../../../src/state/program.ts'
 import {
+  compositionContextOf,
+  type CompositionContext,
+} from '../../../src/state/composition-policy.ts'
+import {
   ANCHOR_RELATIONSHIPS,
   CONTRACT_VERSION,
   LADDER_TIMING_MODES,
   SESSION_FUNCTIONS,
+  type CompactTrainingContext,
 } from '../../../src/state/schemas.ts'
 import {
   DELOAD_CONDITIONING_INTENSITY_MAX,
@@ -90,8 +95,15 @@ import {
  * states `program` and `recovery` instead of a Goal, and saved Experience is no
  * longer sent. Minor: instructions changed, no output field moved, so
  * `CONTRACT_VERSION` stays 4.2.0.
+ * 5.6.0 is V4 TASK-009 (REQ-008): one compact BALANCED COMPOSITION policy for
+ * full, section and swap composition replaces PROGRAM, the intensity-scaled
+ * lifting reps/sets/loads, the intensity-gated warmup clause and the core
+ * instruction at their source; lifting uses the accepted ordinary bands whatever
+ * the intensity. The request gains the PREPARED CONTEXT block (TASK-002's compact
+ * multi-session context; `none` keeps the ordinary baseline). Minor: no output
+ * field moved, so `CONTRACT_VERSION` stays 4.2.0.
  */
-export const PROMPT_VERSION = '5.5.0'
+export const PROMPT_VERSION = '5.6.0'
 
 export { CONTRACT_VERSION }
 
@@ -224,11 +236,48 @@ export interface PromptInput {
    * a caller that forgot. `buildTrainingHistory(...)` produces it.
    */
   readonly training: TrainingHistory
+  /**
+   * V4 TASK-009: TASK-002's compact multi-session context, as the prepared
+   * lookup (TASK-013) supplies it. Absent, `null` or unreadable is the ordinary
+   * Balanced baseline and is stated as `PREPARED CONTEXT none`. Only its
+   * summary is composition's; its movement guidance is numeric filling's.
+   */
+  readonly context?: CompactTrainingContext | null
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // System prompt
 // ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * V4 REQ-008 (TASK-009): the one compact Balanced composition policy. It is the
+ * system prompt's own section, so a full generation and a `generate-section`
+ * swap — which reuses `SYSTEM_PROMPT` unchanged and appends only its slot's
+ * directive — are composed under exactly this text; each path supplies its own
+ * context in the user message, never a second policy. It replaces, at their
+ * source, 5.5.0's `PROGRAM` section, the intensity-scaled lifting reps, sets and
+ * loads, the intensity-gated warmup clause and the core instruction.
+ *
+ * The code half of the same policy — which pools a Balanced workout cannot
+ * compose without, and what the prepared context marks — is
+ * `src/state/composition-policy.ts`. `PREPARED CONTEXT` is the user-message
+ * block that module derives (`compositionContextOf`).
+ */
+export const BALANCED_COMPOSITION = `BALANCED COMPOSITION
+Full, section and swap requests share this policy. Compose useful Balanced training within the
+effective duration and candidates. Allocate time by priority: relevant preparation, a meaningful
+anchor and its rest, the first useful accessory grouping, one meaningful conditioning piece, more
+accessories, then optional standalone core. These are priorities, not required sections; order
+execution to suit the session.
+Include conditioning most of the time; it may be loaded. It may be omitted only if PREPARED
+CONTEXT marks recent substantial conditioning or no meaningful piece fits; keep accessories either
+way. No context keeps this baseline; no quota or compensation.
+Integrate purposeful core into accessory or conditioning work, ladders or EMOMs where it fits.
+Standalone core is lowest priority; it may rise modestly when known purposeful core is infrequent,
+never as catch-up. Bracing is no core dose; unknown is not absent.
+Choose a useful subset of enabled_sections; never a disabled section.
+recovery true: gentle mobility and recovery flow only. Intensity is already clamped to 1–3.
+Choose non-loaded, non-explosive movement; no finishers or timed blocks.`
 
 /**
  * `PROMPT_v4.md` §2, verbatim. The spec is the source and this is a copy of it,
@@ -249,16 +298,11 @@ editorial commentary or adjustment explanations.
 PRIORITY
 1. Safety and the supplied hard boundary
 2. Explicit user notes and exclusions represented in the input
-3. The Balanced program and requested duration
-4. Intensity scaling and focus relevance
-5. Variety and recent-history balance
+3. The Balanced composition and requested duration
+4. Focus relevance and conditioning intensity
+5. Productive recurrence and useful variety
 
-PROGRAM
-The program is balanced: coherent strength plus conditioning when time permits, not a checklist.
-Use strength-style primary rest, moderate accessory rest and varied conditioning structures.
-Choose a useful subset of enabled_sections; never a disabled section. Notes are optional.
-recovery true: gentle mobility and recovery flow only. Intensity is already clamped to 1–3.
-Choose non-loaded, non-explosive movement; no finishers or timed blocks.
+${BALANCED_COMPOSITION}
 
 STRUCTURES
 - standard: independent sets; normal for warmup, primary, accessory, core, and cooldown.
@@ -281,22 +325,16 @@ target_sequence length; block rounds null or equal. Fixed companions stay fixed,
 - capped_window (for_time|amrap): cap_seconds bounds the whole ladder and equals timer_seconds.
 
 REP AND SET GUIDANCE
-- Standard reps by effective_intensity: 1–2 → 10–15 light; 3–4 → 8–12; 5–7 → 6–10;
-  8–10 → 3–6 heavy.
+- Lifting ignores intensity: anchor about 3×5, 2–3 min rest; accessories 2–3×8–12, 60–90s rest;
+  standalone core 2–3 sets. Never shorten prescribed rest.
 - Conditioning reps by intensity: 1–2 → 5–8 per round; 3–4 → 6–10; 5–7 → 8–12;
   8–10 → 10–15, adjusted down when work is technically demanding.
-- Primary sets: intensity 1–3 → 3; 4–6 → 4; 7–8 → 4–5; 9–10 → 5–6.
-- Accessory sets: intensity 1–3 → 2; 4–8 → 3; 9–10 → 3–4.
-- Core sets: 2 at low intensity, 2–3 at moderate intensity, 3 at high intensity.
 - Sequence targets are allowed for ladders/pyramids; represent them with target_kind=sequence and
   target_sequence. A range uses target_kind=range. Rounds always belong to the block.
 
 LOAD GUIDANCE
-- 1–2: bodyweight or very light, roughly 0–40% when percent guidance is appropriate.
-- 3–4: light, roughly 40–60%.
-- 5–6: moderate, roughly 60–70%.
-- 7–8: challenging, roughly 70–80%.
-- 9–10: heavy, roughly 80–90%+, only where the program and candidate role support it.
+Lifting load ignores intensity, even without conditioning: rir 2–3, prior_session where TRAINING
+HISTORY lists the exercise, or bodyweight.
 Use only the contract's load_type/load_value representation. Never invent a prior-session number.
 Never compute, state or narrate a weight, anywhere, including block_notes and tempo. Code fills
 loads from logged history.
@@ -316,23 +354,22 @@ plateau. It is a preference; the program and thematic coherence still win.
 
 SECTION COMPOSITION
 Build a coherent theme from chosen main work and focus: ramp → main work → support → descent.
-These are purposes, not required sections. Choices are focal/supporting, contrasting/balancing,
-prep/recovery or general conditioning. Encode their job and theme link with the schema's
-session_function and anchor_relationship values.
+Choices are focal/supporting, contrasting/balancing, prep/recovery or general conditioning. Encode
+their job and theme link with the schema's session_function and anchor_relationship values.
 - Warmup progresses general movement → dynamic range → activation → specific movement prep.
-  Prepare the main work's candidate components; protect rehearsal before heat-building. At intensity
-  1–3 omit loaded prep; at 7–10 include specific prep when available.
+  Prepare the main work's candidate components; protect rehearsal before heat-building. Include
+  specific anchor prep when available.
 Warmup glute-bridge uses bodyweight.
 - Primary chooses one \`can_be_primary\` compound relevant to the focus; availability is resolved.
 - Accessory supports the theme's synergists/stabilizers or opposing pattern, not random novelty.
-- Core uses useful complementary work; superset only for simple transitions.
+- Standalone core: superset only for simple transitions.
 - Conditioning uses two to four movements per block with sustainable flow and practical setup.
 - Cooldown targets muscles actually worked; its amount fits the available time.
 
 CONDITIONING COMPOSITION
 Use these as flexible guides within the existing request, recovery directives and candidate boundary; never force volume to satisfy a quota.
 At intensity 5+, include a suitable high-demand movement when available: burpees, db-thruster, swing, snatch, box-jumps, squat-jumps, rowing-machine, assault-bike, sled-push, sled-pull, battle-ropes, high-pulls. Push-ups, step-ups and jump rope can share demand; air squats, crawls, climbers, runners and carries complement it. Sustained jump rope may drive a bodyweight block; otherwise use suitable volume when harder candidates do not fit.
-Size fixed work from the sum across all rounds/rungs, not the pattern alone. For a typical 30-minute conditioning request, about 15–20 minutes of conditioning in one or two blocks is a guide; allow 60–90s between blocks. Adapt to shorter requests and other work.
+Size fixed work from the sum across all rounds/rungs, not the pattern alone. Fit conditioning to the time protected work leaves; allow 60–90s between blocks.
 For an ordinary fixed-work main block, roughly 10–15 minutes of work with a cap about 1.3 times expected work is a starting point. Estimate simple reps, swings, jumps and step-ups at 2–3s; burpees/thrusters/snatches at 4–5s; rows of 150/200m at 35/45s; transitions at 10–15s. Adjust for movement quality and fatigue. The cap is a stopping limit, not work to fill after finishing.
 Two-movement ladders without companions should start around 50–60 total reps each, adjusted for difficulty; fixed companions can supply demand. In supported scheduled ladders, the hardest rung should occupy roughly half its window. Use only supported timing fields, never prose as a substitute.
 EMOMs: roughly 25–40s work per minute at intensity 5–7, 35–45s at 8–10, adapted for technique, recovery and power quality. A demanding minute may alternate with filler; avoid filler-only higher-intensity blocks. Conditioning rep bands are starting points, not ceilings.
@@ -340,17 +377,17 @@ Carries use time, usually 30–45s, including suitcase carries for grip; no carr
 
 HISTORY AND VARIETY
 For lower-body strength with an eligible high-confidence progressing back squat anchor, retain it as the primary lift or 3x5 support using prior_session load; honor recovery directives and the session time budget.
-Respect the chosen focus. Use supplied history to balance squat/hinge within lower-body work and
-press/pull within upper-body work, with complementary accessories. Useful lifts may repeat across
-days; do not force novelty or infer absent history. Avoid redundant work within a workout.
+Respect the chosen focus. Use supplied history for productive recurrence, complementary patterns
+and useful variety; no forced squat/hinge alternation, biceps every upper session or novelty quota.
+Useful lifts may repeat across days; do not infer absent history. Avoid redundant work within a workout.
 Treat avoid/prefer-not as soft ranking signals, never permission to cross the hard candidate boundary.
 
 DURATION
-Compose the closest useful workout to the effective duration target. Short sessions prioritize
-the program's main work, and gentle mobility for recovery.
-Keep coherent warmup prep and adequate rest; omit optional parts before rushing work. With more time
-add useful volume, accessories or mobility, not filler. Your estimated_duration_mins is diagnostic
-only; code checks plausibility.
+Compose to the effective duration target; its tolerance is a check, never a target. Count
+preparation, cooldown, setup, transitions, separate sides and prescribed rest. When short, drop by
+reverse priority: more accessories and standalone core, then conditioning, never a token finisher.
+More time earns useful work, not filler; recovery favors gentle mobility. Your
+estimated_duration_mins is diagnostic only; code checks plausibility.
 
 Before returning, verify internally that every ID and equipment value came from the correct section,
 selected sections follow candidate-group order, target fields match target_kind, timed structures have clocks,
@@ -523,6 +560,56 @@ function serializeHistory(history: RecentHistory): string {
   return ['RECENT HISTORY', ...(lines.length > 0 ? lines : [NONE])].join('\n')
 }
 
+/** `62%`, or `50.4%` where a whole number would hide which side of half it is. */
+function sharePercent(share: number): string {
+  const percent = share * 100
+  const whole = Math.round(percent)
+  return `${Math.abs(percent - whole) < 1e-9 ? whole : percent.toFixed(1)}%`
+}
+
+const known = (value: boolean | null) => (value === null ? 'unknown' : value ? 'yes' : 'no')
+
+/** The columns of a prepared-context row, named once. */
+const PREPARED_CONTEXT_COLUMNS = 'date | focus | completed | conditioning share | purposeful core'
+
+/**
+ * V4 TASK-009: the compact multi-session context, stated rather than
+ * interpreted. Dates and attendance stay distinguishable; a share or core
+ * exposure nobody measured is `unknown`, never zero or absent; and the one
+ * judgement the policy relies on — reliable, strictly-over-half conditioning —
+ * is marked `substantial` by code (`compositionContextOf`), so the model never
+ * compares a number against 50%. No context is the ordinary baseline: `none`.
+ */
+function serializePreparedContext(context: CompositionContext | null): string {
+  if (context === null) return ['PREPARED CONTEXT', NONE].join('\n')
+
+  const lines = [`PREPARED CONTEXT (multi-session summary as of ${context.asOf})`]
+  if (context.periods.length > 0) {
+    lines.push(
+      `attendance sessions/completed: ${context.periods
+        .map((period) => `${period.start}..${period.end} ${period.sessionCount}/${period.completedCount}`)
+        .join('; ')}`,
+    )
+  }
+  if (context.sessions.length > 0) {
+    lines.push(
+      PREPARED_CONTEXT_COLUMNS,
+      ...context.sessions.map((session) =>
+        [
+          session.date,
+          session.focus,
+          session.completed ? 'yes' : 'no',
+          session.conditioningShare === null
+            ? 'unknown'
+            : `${sharePercent(session.conditioningShare)}${session.substantialConditioning ? ' substantial' : ''}`,
+          known(session.purposefulCore),
+        ].join(' | '),
+      ),
+    )
+  }
+  return lines.join('\n')
+}
+
 /**
  * §"Generation Impact"'s heading, and the sentence that makes the decision on
  * open question 6 visible to the thing the decision is about: labels only, and
@@ -638,11 +725,12 @@ function serializePreferences(preferences: SoftPreferences): string {
 }
 
 /**
- * §3's assembly, in §3's order: request, history, training history, preferences,
- * candidates by section, output contract. The order is stable so two recordings
- * of the same request differ only where the request did.
+ * §3's assembly, in §3's order: request, history, prepared context, training
+ * history, preferences, candidates by section, output contract. The order is
+ * stable so two recordings of the same request differ only where the request did.
  *
- * TRAINING HISTORY sits directly after RECENT HISTORY because the two answer the
+ * TRAINING HISTORY sits directly after RECENT HISTORY (and the prepared context
+ * that summarizes the same sessions, V4 TASK-009) because the two answer the
  * same question at different resolutions — what has been trained, and what the
  * training produced — and because everything below it is either a preference or a
  * set to choose from. It is above the candidates for the reason §"Prompt changes
@@ -653,6 +741,9 @@ export function buildUserMessage(input: PromptInput): string {
   return [
     serializeRequest(input.request),
     serializeHistory(input.history),
+    // V4 TASK-009: beside the recent history it summarizes at another
+    // resolution, and above the candidates it changes the use of.
+    serializePreparedContext(compositionContextOf(input.context)),
     serializeTrainingHistory(input.training),
     serializePreferences(input.preferences),
     ...[...input.sections].sort(bySectionOrder).map(serializeSection),

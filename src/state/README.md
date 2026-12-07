@@ -143,8 +143,8 @@ optional conditioning load range, accepted-recommendation provenance and the req
 plus the setup commit, the prepared training-context row and payloads, and the client capability
 (`GENERATION_V4_ACCEPT`, `generationAccept`, `shapesUnreadableBy`). `v4-contracts.ts` is how
 anything reads them: absent is the legacy shape, a known version is read, anything else is
-`unreadable` and never guessed. No producer emits them yet. Contract:
-`docs/specs/V4_ADDITIVE_CONTRACTS.md`.
+`unreadable` and never guessed. The one producer so far is the Warm-up/Cooldown guide, emitted by
+generation only to a 4.3.0 reader (TASK-009). Contract: `docs/specs/V4_ADDITIVE_CONTRACTS.md`.
 
 ## The V4 program (workout v4 TASK-005)
 
@@ -157,6 +157,20 @@ request, the session snapshot, the intensity range and the advisory load rules s
 `programOfSession` resolves a stored or reviewed session; `requestMeaningFor` maps the program onto
 the TASK-002 `request_meaning` document (not yet emitted; see
 `docs/journal/workout-v4-20261203/TASK-005.md`).
+
+## The Balanced composition policy (workout v4 TASK-009)
+
+One compact policy composes full, section and swap workouts. Its text is the system prompt's
+`BALANCED COMPOSITION` section (`supabase/functions/_shared/prompt.ts`, prompt `5.6.0`); its code
+half is `composition-policy.ts`, pure and Deno-importable. `resolvePools` decides which empty
+candidate pool refuses a request: preparation, the anchor, the first accessory grouping and the
+cooldown are protected (`PROTECTED_POOLS`), while an empty conditioning or standalone-core pool is
+left out (`OPTIONAL_POOLS`); an explicit Recovery session keeps its three required pools.
+`compositionContextOf` reads TASK-002's compact multi-session context for composition — absent or
+unreadable is the ordinary baseline — and marks a session as substantial conditioning only when it
+was completed, measured and strictly over half its allotted time (`isSubstantialConditioning`).
+`readPreparedContext` is the one reader full and swap generation use for the optional lookup
+TASK-013 supplies; it never refuses a workout. No score, weighting window or quota exists here.
 
 ## Confirmed observation evidence (workout v4 TASK-008)
 

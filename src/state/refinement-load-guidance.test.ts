@@ -195,8 +195,13 @@ describe('TASK-036 load-guidance source and actual-versus-target contract', () =
       expect(source, file).not.toMatch(/from '[^']*\/(dev|test)\//)
       expect(source, file).not.toMatch(/\d+\s*[–-]\s*\d+\s*%|\d+\s*(lb|kg)\b['`]/)
     }
-    // The prompt's LOAD GUIDANCE bands stay composition instructions.
-    expect(read('supabase/functions/_shared/prompt.ts')).toMatch(/LOAD GUIDANCE\n- 1–2: bodyweight or very light, roughly 0–40%/)
+    // The prompt's LOAD GUIDANCE stays a composition instruction and code fills
+    // every load. V4 TASK-009 (prompt 5.6.0, REQ-008) removed its intensity
+    // percent bands at the source: lifting load no longer scales by intensity.
+    const prompt = read('supabase/functions/_shared/prompt.ts')
+    expect(prompt).toMatch(/LOAD GUIDANCE\nLifting load ignores intensity/)
+    expect(prompt).toContain('Code fills\nloads from logged history.')
+    expect(prompt).not.toMatch(/roughly 0–40%|80–90%\+/)
     // A prescription holds one value. Workout v4 TASK-002 (AC-V4-002-01) adds
     // the range as its own versioned document, `load_range`, beside that value
     // — never a second scalar weight column — and no producer emits it yet, so

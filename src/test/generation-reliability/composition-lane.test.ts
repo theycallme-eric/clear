@@ -667,7 +667,9 @@ describe('the generation envelope', () => {
       "route: 'generate-workout',",
       'schema: generationRequestSchema,',
       'const credentials = { url, anonKey, accessToken }',
-      '{ userId: user.id, requestId, logger },',
+      // V4 TASK-009: the reader the caller named decides whether Warm-up and
+      // Cooldown travel as saved guides.
+      '{ userId: user.id, requestId, logger, readerContract },',
       'db: createGenerationDatabase({ ...credentials, logger }),',
       'catalog: createCatalogReader(credentials),',
       'composer: createGenerationComposer({',

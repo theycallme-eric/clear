@@ -330,12 +330,20 @@ export function createCompositionLane(
     schema: generationRequestSchema,
     verifyToken,
     sink,
-    handle: async ({ requestId, user, body, accessToken, logger, generationAttemptLimit }) => {
+    handle: async ({
+      requestId,
+      user,
+      body,
+      accessToken,
+      logger,
+      generationAttemptLimit,
+      readerContract,
+    }) => {
       const credentials = { url: PROJECT_URL, anonKey: ANON_KEY, accessToken, fetch: database }
 
       return performGeneration(
         body,
-        { userId: user.id, requestId, logger },
+        { userId: user.id, requestId, logger, readerContract },
         {
           db: createGenerationDatabase(credentials),
           catalog: createCatalogReader(credentials),

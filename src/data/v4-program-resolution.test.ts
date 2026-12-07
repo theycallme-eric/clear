@@ -686,12 +686,16 @@ describe('AC-V4-005-04 superseded Goal and Experience instructions are gone at t
     expect(SYSTEM_PROMPT).not.toMatch(/goal/i)
     expect(SYSTEM_PROMPT).not.toMatch(/hypertrophy|experience/i)
     expect(SYSTEM_PROMPT).not.toMatch(/^- (strength|hypertrophy|conditioning|balanced|active_recovery):/m)
-    expect(SYSTEM_PROMPT.match(/^PROGRAM$/gm)).toEqual(['PROGRAM'])
-    expect(SYSTEM_PROMPT).toContain('The program is balanced: coherent strength plus conditioning when time permits')
+    // V4 TASK-009 (prompt 5.6.0) replaced the one PROGRAM section, at its
+    // source, with the one shared BALANCED COMPOSITION policy: still exactly
+    // one program section, and still no Goal shape or level anywhere.
+    expect(SYSTEM_PROMPT.match(/^PROGRAM$/gm)).toBeNull()
+    expect(SYSTEM_PROMPT.match(/^BALANCED COMPOSITION$/gm)).toEqual(['BALANCED COMPOSITION'])
+    expect(SYSTEM_PROMPT).toContain('Compose useful Balanced training')
     expect(SYSTEM_PROMPT).toContain('recovery true: gentle mobility and recovery flow only.')
     // Nothing is appended after the prompt's own closing instruction.
     expect(SYSTEM_PROMPT.endsWith('and the JSON matches the schema. Return JSON only.')).toBe(true)
-    expect(PROMPT_VERSION).toBe('5.5.0')
+    expect(PROMPT_VERSION).toBe('5.6.0')
     expect(CONTRACT_VERSION).toBe('4.2.0')
   })
 
