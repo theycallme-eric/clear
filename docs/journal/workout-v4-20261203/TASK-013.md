@@ -314,8 +314,19 @@ TASK-012); the tests' own raw admin-client calls did not.
   - `v4-generation-context.integration.test.ts`: the admin client's `selectAsService`. The lookup's
     recording transport also retries beneath the record, so one recorded request is still one lookup
     request; the seed inserts go once.
-- Not changed: TASK-012's `v4-prepared-context.integration.test.ts` also has a raw
-  `rpcAs('session_as_performed')` (the equivalence case). It was outside this round's named files.
+- Follow-up on the coordinator's request: TASK-012's `v4-prepared-context.integration.test.ts` now
+  uses the same transport for its admin client.
+  - Retried: `selectAs` (the window read, history ids, and B's and anon's `training_contexts` reads)
+    and the equivalence case's `rpcAs('session_as_performed')`.
+  - Once: the saving calls (`complete_session_with_context`, `mutate_set_observation_with_context`),
+    `apply_training_context_refresh`, and the `insertAs` / `updateAs` / `deleteAs` writes.
+  - Unchanged: every assertion, including the `okBody` checks. The product clients' own transport is
+    untouched; their reads already retry.
+  - `npx vitest run src/data/v4-prepared-context.integration.test.ts --passWithNoTests=false`: 14 passed,
+    14 skipped.
+  - `npm test`: exit 0, 300 files (299 passed, 1 skipped), 6903 passed, 37 skipped.
+  - `npx tsc --noEmit`: exit 0.
+  - `npm run lint`: exit 0, 0 errors, 175 warnings (none in a changed file).
 
 **Verification (exact; no backend credentials here, so backend cases skip and are not proof).**
 
