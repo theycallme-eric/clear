@@ -1672,6 +1672,19 @@ export const sessionReconstructionSchema = z.object({
 })
 
 /**
+ * Workout v4 TASK-008 (REQ-010): `session_as_performed` as the confirmed
+ * observation reader reads it — the same envelope, with the session's
+ * `is_deload` tag kept. `workoutSessionRowSchema` does not name the tag (no
+ * screen reads it, so it is stripped), but capacity evidence must: anchor
+ * evidence has excluded a deload since OVR-01a, and the reader keeps that
+ * meaning. Required, not defaulted: the column is NOT NULL, and a read that
+ * lacks it is malformed rather than "not a deload".
+ */
+export const performedEvidenceSchema = sessionReconstructionSchema.extend({
+  session: workoutSessionRowSchema.extend({ is_deload: z.boolean() }),
+})
+
+/**
  * A page of `streak_sessions(...)` (SES-01c): one completed session each, in
  * the three columns a streak is derived from. `completed_at` is not nullable
  * here where the row schema has it nullable, because the function's own
@@ -2348,6 +2361,7 @@ export type FavoriteResult = z.infer<typeof favoriteResultSchema>
 export type ReviewHandoff = z.infer<typeof reviewHandoffSchema>
 export type ReconstructionKind = z.infer<typeof reconstructionKindSchema>
 export type SessionReconstruction = z.infer<typeof sessionReconstructionSchema>
+export type PerformedEvidence = z.infer<typeof performedEvidenceSchema>
 export type SessionOutcome = z.infer<typeof sessionOutcomeSchema>
 export type SessionTransition = z.infer<typeof sessionTransitionSchema>
 export type BlockSwapOutcome = z.infer<typeof blockSwapOutcomeSchema>

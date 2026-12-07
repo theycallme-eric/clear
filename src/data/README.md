@@ -79,3 +79,13 @@ Catalog access, Supabase clients, repositories, and persistence adapters belong 
   `src/state/block-completion-provider.tsx` (TASK-015) for a timed block whose log reported an
   effort or a typed movement entry. A project without the migrations refuses them with
   `details.migration`.
+- `v4-observation-reader.ts` (workout v4 TASK-008, REQ-010) — the bounded, user-scoped reader of
+  confirmed observation evidence. Read-only and made of existing reads: HIST-01's history page
+  (`limit` ≤ 60 sessions, `offset` for an older window), `session_as_performed` for each completed
+  session in it (parsed with `performedEvidenceSchema`, four at a time, failing closed), and
+  `readRestDays`. Active and abandoned sessions are not final and are not read. Owner-only RLS is the
+  boundary: another user's id reads nothing. No writer, no RPC that writes, no browser draft or
+  queue. The meaning is `src/state/v4-observation-evidence.ts`; `anchor_evidence` is unchanged.
+  Proof: `v4-observation-reader.integration.test.ts` (offline binding to TASK-030's matrix and a
+  rehearsal over the logging double; the disposable-backend cases run when `scripts/e2e/env.mjs`
+  finds the backend).

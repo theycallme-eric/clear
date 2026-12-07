@@ -652,6 +652,17 @@ per-session override exists only as Review state until Start, when `applyLoadOve
 into the acceptance payload as that prescription's `absolute` load. Nothing on Review writes an
 anchor.
 
+Workout v4 TASK-008 adds the evidence V4's prepared training context reads, beside the anchor read
+rather than inside it. `src/data/v4-observation-reader.ts` is read-only and made of existing reads:
+HIST-01's history page bounds the window, `session_as_performed` supplies each completed session's
+final confirmed observations (set logs at their migration 28 revision, block results, MIG-B
+movement results, superseded prescriptions with their sets), and HOME-02's rest-day read supplies
+rest days. `src/state/v4-observation-evidence.ts` is the pure derivation: each observation with its
+immutable prescription, role, format, units, equipment, target, date, coverage and categorical
+Effort, classified into TASK-030's 16 logging contexts, with the anchor rule set kept as named
+exclusions and performed time read only from measured time. `anchor_evidence` and
+`src/state/anchors.ts` are unchanged; no writer, migration or browser draft is involved.
+
 One thing genuinely cannot follow a token, and that is why `src/app/favicon.ts` exists: a favicon
 reads no stylesheet. The mark is therefore committed once per skin under `public/icons/`, outside
 `src/` because those two hexes are literal values the DS-08 gate correctly refuses in app-owned

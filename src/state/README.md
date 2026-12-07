@@ -145,3 +145,18 @@ plus the setup commit, the prepared training-context row and payloads, and the c
 anything reads them: absent is the legacy shape, a known version is read, anything else is
 `unreadable` and never guessed. No producer emits them yet. Contract:
 `docs/specs/V4_ADDITIVE_CONTRACTS.md`.
+
+## Confirmed observation evidence (workout v4 TASK-008)
+
+`v4-observation-evidence.ts` derives, purely, the evidence a `session_as_performed` payload holds
+(`performedEvidenceSchema` keeps the session's `is_deload`): every set log at its final confirmed
+revision (`mutation_revision`, `last_mutation_id`), every block result and MIG-B movement result,
+each with its immutable prescription, role (section), format family (the shell's ladder override
+included), units, equipment, target, date, set coverage and categorical Effort. It names TASK-030's
+16 logging contexts (`OBSERVATION_CONTEXTS`, `CONTEXT_TREATMENT`) and reads each matrix column or
+says why not (`EVIDENCE_SOURCES`). Null, zero, performed-unmeasured and absent stay four answers;
+Effort is never a number; nothing is filled from a target, range, timer or schedule; performed time
+is measured time only. Working-capacity and comparable-load eligibility keep the anchor rule set as
+named exclusions (`EvidenceExclusion`). `setEvidence` and `evidenceIdentities` feed TASK-002's
+`canonicalEvidence` / `evidenceDigest`. The bounded, user-scoped read is
+`src/data/v4-observation-reader.ts`.
