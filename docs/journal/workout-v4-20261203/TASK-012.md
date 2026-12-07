@@ -554,6 +554,37 @@ context". No text in either was changed.
 
 No older test was updated or deleted in attempt 2. The UAT list above is unchanged.
 
+**Attempt 2, repair round 1 (test support only).** The review found that TASK-016's synthetic e2e
+harness `e2e/support/v4-offline-generation.ts` forwarded `complete_session` but not
+`complete_session_with_context`. Finish got the harness's 503 PGRST000, which is not "no such
+function", so the client did not fall back. ENTRY-015 in `e2e/v4/task-016-guides.spec.ts` then
+stayed on `/workout` at line 342 whenever no backend was configured. CI's Preview E2E runs that way.
+The harness now forwards `complete_session_with_context` to the store's `complete_session` with
+`p_training_context` removed. That is how attempt 1's design-0143 stubs answer: like a database with
+migration 32 that completes the session and says nothing about the refresh. Its `training_contexts`
+and `exercise_pattern_weights` reads were already empty reads. No product code changed.
+
+Other e2e stubs searched:
+
+- The four design-0143 workout specs and `refinement/task-047` already accept the new call.
+- `task-040-lifecycle`'s Finish fault uses the glob `rpc/complete_session*`, which also matches the
+  new call.
+- The TASK-007/010 v4 stubs never finish through the UI.
+- Nine UI stubs answer `mutate_set_observation` but not `mutate_set_observation_with_context`. They
+  are left as they are, as attempt 1 left `workout-circuit`. The client sends the with-context call
+  only for a queued set from a session other than the open workout (`set-logging-provider.tsx`),
+  and none of these single-session stubs queues one.
+
+Results (synthetic mode, V2 host lock):
+
+- `npx playwright test e2e/v4/task-016-guides.spec.ts --project=mobile`: 2 passed. With the fix
+  stashed, ENTRY-015 failed at line 342 (Received `/workout`).
+- `e2e/v4/task-009-composition.spec.ts`, the harness's only other user: 3 passed.
+- `e2e/v4/task-017-sections.spec.ts` does not exist on this base.
+- `npm test`: exit 0, 296 files, 6869 passed, 32 skipped.
+- `npx tsc --noEmit`: exit 0.
+- `npm run lint`: exit 0, 0 errors, 175 warnings.
+
 ## Next action
 
 Controller: run the brief's commands with the backend credentials (the 14 backend cases are the
