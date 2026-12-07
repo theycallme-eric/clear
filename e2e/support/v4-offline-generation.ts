@@ -273,13 +273,17 @@ async function installSynthetic(
       const rows = Array.isArray(posted) ? posted : [posted]
       return reply(rows.map((entry) => {
         blockResults.push(entry)
-        return {
+        const row = {
           id: `00000000-0000-4000-8000-${String(blockResults.length).padStart(12, '0')}`,
           elapsed_seconds: null, completed_under_cap: null, rounds_completed: null, partial_round_reps: null,
           minutes_completed: null, highest_rung: null, perceived_effort: null, notes: null, effort: null,
           created_at: new Date().toISOString(),
           ...entry,
         }
+        // V4 TASK-017: kept in the transcribed store too, so the performed read a
+        // reloaded workout makes finds the section saved, as the database would.
+        store.recordBlockResult(row as Parameters<typeof store.recordBlockResult>[0])
+        return row
       }), 201)
     }
     if (request.method() === 'POST' && url.pathname.includes('/rpc/')) {
