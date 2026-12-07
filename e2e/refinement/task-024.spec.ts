@@ -41,6 +41,13 @@ import { expect, test as scanned } from '../fixtures'
  * Synthetic and contained: an intercepted session for a fictional user and
  * synthetic reads only. The generation request is answered here — held, or
  * refused — and never forwarded, so no model is called; nothing is written.
+ *
+ * V4 TASK-006 (REQ-006; gallery clear-workout-v4 @ dbaacf3, UI-D03): the
+ * choices the Focus value opens are now the shared Focus dialog (`Close
+ * focus`), Recovery is switched inside it and committed with a focus, offers
+ * no Power, and a committed Recovery stays in view as the Focus value
+ * (`Lower body · Recovery`) with its note; the Intensity has no helper. The
+ * journeys below read that; every other AC-R024 read is unchanged.
  */
 const OWNER = '00000000-0000-4000-8000-000000002401'
 const PLACE = '00000000-0000-4000-8000-000000002411'
@@ -123,7 +130,9 @@ const VIEWPORTS: ReadonlyArray<{ name: string; viewport: Viewport }> = [
 ]
 
 const ANCHORS = ['Upper body', 'Lower body', 'Full body', 'Power']
-const FOCUS_GROUP = 'Focus for this workout'
+const FOCUS_DIALOG = 'Focus'
+const RECOVERY_FOCUS_DIALOG = 'Recovery focus'
+const CLOSE_FOCUS = 'Close focus'
 const RECOVERY = 'Recovery session'
 const GENERATE = 'Generate workout'
 const REMOVED_HELPERS = ['Uses this place’s equipment.', 'Optional, today only. Ongoing limits go in Settings.']
@@ -375,24 +384,16 @@ function expectAcceptedScreen(reading: Reading, label: string) {
   expect(reading.notesPlaceholder, `${label}: the Notes placeholder is kept`).toBe(NOTES_PLACEHOLDER)
 }
 
-/** The Focus choices region the Focus control names, and its parts. */
-async function readChoices(page: Page) {
-  return page.evaluate(({ focusGroup, recovery, name }) => {
-    // The Focus control: its name is the value it shows, then the action (WCAG 2.5.3).
-    const control = [...document.querySelectorAll<HTMLButtonElement>('main button')]
-      .find((button) => button.getAttribute('aria-label') === `${button.textContent?.trim()}${name}`)!
-    // Round 7: the control names the group of the four focuses; Recovery sits
-    // beside that group in the choices it opens.
-    const region = document.getElementById(control.getAttribute('aria-controls') ?? '')?.parentElement ?? null
-    const group = region?.querySelector(`[role="group"][aria-label="${focusGroup}"]`) ?? null
-    const chip = [...(region?.querySelectorAll('button') ?? [])].find((button) => button.textContent?.trim() === recovery)
-    return {
-      expanded: control.getAttribute('aria-expanded'),
-      focuses: [...(group?.querySelectorAll('button') ?? [])].map((button) => button.textContent?.trim()),
-      recoveryInRegion: chip !== undefined,
-      recoveryInFocusGroup: chip !== undefined && group !== null && group.contains(chip),
-    }
-  }, { focusGroup: FOCUS_GROUP, recovery: RECOVERY, name: CHANGE_FOCUS })
+/** V4 UI-D03: the Focus dialog the Focus control opens, and its parts. */
+async function readChoices(page: Page, title = FOCUS_DIALOG) {
+  const dialog = page.getByRole('dialog', { name: title, exact: true })
+  await expect(dialog).toBeVisible()
+  const recovery = dialog.getByRole('button', { name: RECOVERY, exact: true })
+  return {
+    focuses: await dialog.getByRole('radio').allTextContents(),
+    recoveryInDialog: await recovery.count() === 1,
+    recoveryInFocusGroup: await dialog.getByRole('radiogroup').getByRole('button', { name: RECOVERY, exact: true }).count() === 1,
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -414,36 +415,37 @@ test.describe('TASK-024 Generate hierarchy, focus interaction and exact copy', (
       await expect(focus).toHaveAccessibleName(changeFocusName('Lower body'))
       await expect(focus).toHaveText('Lower body')
       await expect(summaryItem(main, 'Focus')).toContainText('Lower body')
-      await expect(focus).toHaveAttribute('aria-expanded', 'false')
+      await expect(focus).toHaveAttribute('aria-haspopup', 'dialog')
       await expect(recoveryChip(main)).toHaveCount(0)
       await noHorizontalOverflow(page)
       await attachScreen(page, `generate-returning-${name}`)
 
-      // Open the Focus choices by touch: four focuses, and Recovery apart from them.
+      // Open the Focus dialog by touch: four focuses, and Recovery apart from them.
       await focus.tap()
-      await expect(focus).toHaveAttribute('aria-expanded', 'true')
       expect(await readChoices(page)).toEqual({
-        expanded: 'true', focuses: ANCHORS, recoveryInRegion: true, recoveryInFocusGroup: false,
+        focuses: ANCHORS, recoveryInDialog: true, recoveryInFocusGroup: false,
       })
       await checkA11y()
 
-      // Recovery on: a session mode; the movement focus is unchanged.
-      await recoveryChip(main).tap()
-      await expect(recoveryChip(main)).toHaveAttribute('aria-pressed', 'true')
-      await expect(main.getByRole('group', { name: FOCUS_GROUP }).getByRole('button', { name: /Lower body/ })).toHaveAttribute('aria-pressed', 'true')
-      await expect(focus).toHaveAccessibleName(changeFocusName('Lower body'))
-      await expect(focus).toHaveText('Lower body')
+      // Recovery switched on: a session mode, offering the three body focuses;
+      // committed with the movement focus, which is unchanged.
+      await recoveryChip(page.getByRole('dialog')).tap()
+      expect(await readChoices(page, RECOVERY_FOCUS_DIALOG)).toEqual({
+        focuses: ANCHORS.slice(0, 3), recoveryInDialog: true, recoveryInFocusGroup: false,
+      })
+      await expect(recoveryChip(page.getByRole('dialog'))).toHaveAttribute('aria-pressed', 'true')
+      await page.getByRole('dialog').getByRole('radio', { name: 'Lower body' }).tap()
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      await expect(focus).toHaveAccessibleName(changeFocusName('Lower body · Recovery'))
+      await expect(focus).toHaveText('Lower body · Recovery')
       await expect(page).toHaveURL(/\/generate\?recovery=1$/)
       await noHorizontalOverflow(page)
       await attachScreen(page, `generate-recovery-${name}`)
 
-      // Owner decision 4 (2026-11-18): closed, the pressed Recovery chip and its note stay in view.
-      await focus.tap()
-      await expect(focus).toHaveAttribute('aria-expanded', 'false')
-      await expect(main.getByRole('group', { name: FOCUS_GROUP })).toHaveCount(0)
-      await expect(recoveryChip(main)).toBeVisible()
-      await expect(recoveryChip(main)).toHaveAttribute('aria-pressed', 'true')
-      await expect(main.getByText(/^Recovery works at 1 to 3/).first()).toBeVisible()
+      // Owner decision 4 (2026-11-18), V4 UI-D03: closed, Recovery stays in view in the Focus value, with its note.
+      await expect(recoveryChip(main)).toHaveCount(0)
+      await expect(main.getByText(/^A lighter workout, for today only\./)).toBeVisible()
+      await expect(main.getByText(/works at|composed as/)).toHaveCount(0)
       await expect(page).toHaveURL(/\/generate\?recovery=1$/)
       await noHorizontalOverflow(page)
       await attachScreen(page, `generate-recovery-closed-${name}`)
@@ -457,7 +459,7 @@ test.describe('TASK-024 Generate hierarchy, focus interaction and exact copy', (
       await cancel.tap()
       // The draft comes back as it was left.
       await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName('Generate')
-      await expect(recoveryChip(main)).toHaveAttribute('aria-pressed', 'true')
+      await expect(focus).toHaveText('Lower body · Recovery')
       await expect(page).toHaveURL(/\/generate\?recovery=1$/)
       app.releaseGeneration()
       app.assertContained({ generations: 1 })
@@ -512,32 +514,39 @@ test.describe('TASK-024 Generate hierarchy, focus interaction and exact copy', (
     await expect(main.getByRole('button', { name: 'Home', exact: true })).toBeFocused()
     await focus.focus()
     await expect(focus).toBeFocused()
+    // V4 UI-D03: Enter opens the Focus dialog on its Close focus X; the radio
+    // group is one Tab stop on its checked focus; Enter on another commits.
     await page.keyboard.press('Enter')
-    await expect(focus).toHaveAttribute('aria-expanded', 'true')
+    const dialog = page.getByRole('dialog', { name: FOCUS_DIALOG, exact: true })
+    await expect(dialog.getByRole('button', { name: CLOSE_FOCUS, exact: true })).toBeFocused()
     await page.keyboard.press('Tab')
-    const upper = main.getByRole('group', { name: FOCUS_GROUP }).getByRole('button', { name: /Upper body/ })
-    await expect(upper).toBeFocused()
+    await expect(dialog.getByRole('radio', { name: 'Lower body' })).toBeFocused()
+    await dialog.getByRole('radio', { name: 'Upper body' }).focus()
     await page.keyboard.press('Enter')
+    await expect(dialog).toHaveCount(0)
+    await expect(focus).toBeFocused()
     await expect(focus).toHaveAccessibleName(changeFocusName('Upper body'))
     await expect(focus).toHaveText('Upper body')
     await expect(summaryItem(main, 'Focus')).toContainText('this workout only')
     await expect(page).toHaveURL(/\/generate\?override=upper_body$/)
     await checkA11y()
 
-    // Reopen: the override and its open choices come back from the address.
+    // Reopen: the override comes back from the address, collapsed.
     await page.reload()
     await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName('Generate')
     await settle(page)
     await expect(focus).toHaveAccessibleName(changeFocusName('Upper body'))
     await expect(focus).toHaveText('Upper body')
-    await expect(focus).toHaveAttribute('aria-expanded', 'true')
-    await expect(upper).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
     expectAcceptedScreen(await readScreen(page), 'reopened')
 
-    // Space closes the choices and returns to the recommendation.
+    // Space opens the dialog on the override; the way back returns to the recommendation.
     await focus.focus()
     await page.keyboard.press('Space')
-    await expect(focus).toHaveAttribute('aria-expanded', 'false')
+    await expect(dialog.getByRole('radio', { name: 'Upper body' })).toHaveAttribute('aria-checked', 'true')
+    await dialog.getByRole('button', { name: 'Use the recommended focus', exact: true }).focus()
+    await page.keyboard.press('Enter')
+    await expect(dialog).toHaveCount(0)
     await expect(focus).toHaveAccessibleName(changeFocusName('Lower body'))
     await expect(focus).toHaveText('Lower body')
     await expect(page).toHaveURL(/\/generate$/)
@@ -557,10 +566,11 @@ test.describe('TASK-024 Generate hierarchy, focus interaction and exact copy', (
 
     const main = page.locator('main')
     const focus = focusControl(main)
+    // V4 UI-D03: Recovery is switched in the Focus dialog and committed with Upper body.
     await focus.tap()
-    const focuses = main.getByRole('group', { name: FOCUS_GROUP })
-    await focuses.getByRole('button', { name: /Upper body/ }).tap()
-    await recoveryChip(main).tap()
+    await recoveryChip(page.getByRole('dialog')).tap()
+    await page.getByRole('dialog', { name: RECOVERY_FOCUS_DIALOG, exact: true }).getByRole('radio', { name: 'Upper body' }).tap()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
     await main.getByLabel('Notes', { exact: true }).fill('Left shoulder is tight.')
     await expect(page).toHaveURL(/\/generate\?override=upper_body&recovery=1$/)
     await generateButton(page).tap()
@@ -578,11 +588,9 @@ test.describe('TASK-024 Generate hierarchy, focus interaction and exact copy', (
 
     // Nothing was discarded: the same override, Recovery and note.
     await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName('Generate')
-    await expect(focus).toHaveAccessibleName(changeFocusName('Upper body'))
-    await expect(focus).toHaveText('Upper body')
+    await expect(focus).toHaveAccessibleName(changeFocusName('Upper body · Recovery'))
+    await expect(focus).toHaveText('Upper body · Recovery')
     await expect(summaryItem(main, 'Focus')).toContainText('this workout only')
-    await expect(focus).toHaveAttribute('aria-expanded', 'true')
-    await expect(recoveryChip(main)).toHaveAttribute('aria-pressed', 'true')
     await expect(main.getByLabel('Notes', { exact: true })).toHaveValue('Left shoulder is tight.')
     await expect(page).toHaveURL(/\/generate\?override=upper_body&recovery=1$/)
     await expect(generateButton(page)).toBeEnabled()

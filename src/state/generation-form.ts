@@ -111,8 +111,9 @@ export const NOTES_MAX_LENGTH = 2000
 
 /**
  * §2.3: Active Recovery composes mobility, so Power is not one of its anchors.
- * Stated as a refusal with a reason rather than a hidden button — a control
- * that vanishes has not explained anything.
+ * V4 REQ-006 (TASK-006): Recovery offers only Upper, Lower and Full body, so
+ * Power is not drawn under it; this sentence, beside the Recovery note, says
+ * why it is not there.
  */
 export const POWER_REFUSAL = 'Power isn’t offered for recovery.'
 
@@ -388,23 +389,6 @@ export function initialDraft(
     durationMins: String(request.durationMins ?? DEFAULT_DURATION_MINS),
     notes: '',
   }
-}
-
-/**
- * U27: what the intensity choice says about itself. The choice is 1–10 for
- * every Goal; this states the Goal's range and, when the requested number is
- * outside it, the effective number the workout is composed at — so the
- * interpretation is said rather than hidden in a narrower slider.
- */
-export function intensityNote(goal: GoalPreset | null, requested: number): string {
-  if (goal === null) return 'Your goal sets how it is used.'
-  const label = GENERATION_GOALS.find((option) => option.value === goal)?.label ?? goal
-  const { min, max } = INTENSITY_BY_GOAL[goal]
-  const effective = effectiveIntensity(goal, requested)
-  const range = `${label} works at ${min} to ${max}`
-  return effective === requested
-    ? `${range}.`
-    : `${range}, so ${requested} is composed as ${effective}.`
 }
 
 /**

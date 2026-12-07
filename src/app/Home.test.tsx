@@ -857,7 +857,8 @@ describe('Home’s one next-workout entry (REQ-007, U20)', () => {
     // history's intensity — and nothing has been sent.
     expect(minutes()).toHaveValue(35)
     expect(place()).toHaveValue(GYM_ID)
-    expect(screen.getByText('Upper body')).toBeInTheDocument()
+    // V4 TASK-006: the recommended focus is the Focus value (the closed Focus dialog also names it).
+    expect(screen.getByRole('button', { name: 'Upper body, change focus' })).toHaveTextContent(/^Upper body$/)
     expect(screen.queryByRole('group', { name: 'Anchor' })).not.toBeInTheDocument()
     expect(screen.getByRole('slider')).toHaveValue('7')
     expect(generation.calls).toEqual([])
@@ -937,11 +938,13 @@ describe('Home’s one next-workout entry (REQ-007, U20)', () => {
     expect(minutes()).toHaveValue(20)
     // TASK-024: Recovery is reached inside the Focus choices, which open closed.
     // (Owner decision of 2026-11-30, WCAG 2.5.3: the Focus control's name starts with the value it shows.)
+    // V4 TASK-006 (UI-D03): the choices are the Focus dialog the value opens.
     const focus = screen.getByRole('button', { name: 'Upper body, change focus' })
     expect(focus).toHaveTextContent(/^Upper body$/)
-    expect(focus).toHaveAttribute('aria-expanded', 'false')
+    expect(focus).toHaveAttribute('aria-haspopup', 'dialog')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     await user.click(focus)
-    expect(screen.getByRole('button', { name: 'Recovery session' })).toHaveAttribute(
+    expect(within(screen.getByRole('dialog', { name: 'Focus' })).getByRole('button', { name: 'Recovery session' })).toHaveAttribute(
       'aria-pressed',
       'false',
     )
