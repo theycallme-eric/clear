@@ -136,7 +136,11 @@ describe('AC-V4-011-01: per-context records and the compact dated summary', () =
         evidence: { context_key: SQUAT_KEY, source_revision: null, digest: squatRecord.evidence_digest },
       },
       conditioning_range: null,
+      // V4 TASK-013: the engine's own last day for the increase (the newest of
+      // the three upper-target dates, 2026-11-09, plus 14), carried for readers.
+      increase_valid_through: direct.outcome.increaseValidThrough,
     })
+    expect(direct.outcome.increaseValidThrough).toBe('2026-11-23')
     expect(movementContextPayloadSchema.safeParse(squatRecord.payload).success).toBe(true)
 
     expect(movement(records, CURL_KEY).payload).toMatchObject({
@@ -154,7 +158,7 @@ describe('AC-V4-011-01: per-context records and the compact dated summary', () =
     for (const record of computed) {
       if (record.kind !== 'movement') continue
       expect(record.payload.conditioning_range).toBeNull()
-      expect(Object.keys(record.payload).sort()).toEqual(['conditioning_range', 'decision', 'evidence', 'reference', 'role', 'structure_type', 'version'])
+      expect(Object.keys(record.payload).sort()).toEqual(['conditioning_range', 'decision', 'evidence', 'increase_valid_through', 'reference', 'role', 'structure_type', 'version'])
     }
     // Conditioning stays its own fact in the summary: a share of time, never a load.
     expect(summary(computed).payload.sessions.find((session) => session.date === '2026-11-05')?.conditioning_share).toBe(0.5556)

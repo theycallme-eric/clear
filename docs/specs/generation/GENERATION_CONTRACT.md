@@ -171,6 +171,14 @@ and deload/re-entry caps apply independently. A `4.3.0` reader also receives the
 composition holds no conditioning had no applied conditioning effect and is not labelled with an
 Intensity. The output contract is unchanged (`4.2.0`).
 
+**V4 (TASK-013, REQ-013, prompt `5.9.0`):** the request's `PREPARED CONTEXT` comes from one bounded,
+authenticated, user-scoped read of the stored prepared context (`_shared/prepared-context.ts`): the
+summary's recent sessions and periods, then movement guidance rows for this request's candidates —
+movement, equipment, section, rep band and the direction of the code-owned load decision, never a
+load. The block is held to the declared `PREPARED_CONTEXT_BOUND` (600 bytes,
+`v4-prepared-context-bound.1`); a failed, slow or unreadable read is the ordinary baseline. Request
+keys and the output contract are unchanged (`4.2.0`).
+
 **V4 (TASK-016, REQ-008 AC-V4-008-06):** `generate-section` also takes `mode: 'section'`
 (`sectionRegenerationRequestSchema`): one section of the unsaved composition Review holds, by
 position, with that composition as context. The function reads the athlete's constraints and the

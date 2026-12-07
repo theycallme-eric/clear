@@ -57,6 +57,8 @@ import {
 } from '../../../src/state/errors.ts'
 import type { Logger } from '../../../src/state/logger.ts'
 import { readPreparedContext } from '../../../src/state/composition-policy.ts'
+import type { PreparedContextScope } from '../../../src/state/v4-generation-context.ts'
+import { createPreparedContextLookup } from './prepared-context.ts'
 import { keptModality, swapModalityViolations } from '../../../src/state/conditioning-modality.ts'
 import { CONDITIONING_DIRECTIVE_KEY } from '../../../src/state/conditioning-intensity.ts'
 import {
@@ -643,11 +645,12 @@ export interface SwapDatabase {
     revisions: readonly BlockRevisionRequest[],
   ): Promise<Result<BlockSwapResult, AppError>>
   /**
-   * V4 TASK-009: the same optional prepared-context lookup generation has
-   * (`GenerationDatabase.trainingContext`). Not wired yet: TASK-013 supplies the
-   * real one; without it the swap composes on the ordinary baseline.
+   * V4 TASK-009 / TASK-013: the same bounded prepared-context lookup generation
+   * has (`GenerationDatabase.trainingContext`, `prepared-context.ts`), scoped to
+   * the one section being composed. Without it, or when it fails, the swap
+   * composes on the ordinary baseline.
    */
-  trainingContext?(userId: string): Promise<Result<unknown, AppError>>
+  trainingContext?(userId: string, scope: PreparedContextScope): Promise<Result<unknown, AppError>>
 }
 
 export function createSwapDatabase(config: SwapDatabaseConfig): SwapDatabase {
@@ -775,7 +778,32 @@ export function createSwapDatabase(config: SwapDatabaseConfig): SwapDatabase {
         code: ErrorCode.PERSISTENCE_WRITE_FAILED,
       })
     },
+
+    // V4 TASK-013: the one bounded, authenticated, user-scoped lookup.
+    trainingContext: createPreparedContextLookup({
+      url: config.url,
+      anonKey: config.anonKey,
+      accessToken: config.accessToken,
+      fetch: config.fetch,
+    }),
   }
+}
+
+/**
+ * V4 TASK-013: the prepared context for one section's composition — the same
+ * bounded lookup, scoped to that section's candidates, the session's Recovery
+ * and the day. Never refuses: a failure is the ordinary baseline.
+ */
+function preparedContextFor(
+  deps: SwapDependencies,
+  context: SwapContext,
+  scope: PreparedContextScope,
+): Promise<CompactTrainingContext | null> {
+  const lookup = deps.db.trainingContext
+  return readPreparedContext(
+    lookup === undefined ? undefined : () => lookup.call(deps.db, context.userId, scope),
+    { logger: context.logger, requestId: context.requestId },
+  )
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -864,15 +892,17 @@ export async function performSwap(
     )
   }
 
+  const today = (deps.today ?? isoDate)()
   const input = swapPromptInput(
     scope.value,
     section,
     constraints.value,
-    (deps.today ?? isoDate)(),
+    today,
     requestId,
-    await readPreparedContext(deps.db.trainingContext?.bind(deps.db, context.userId), {
-      logger,
-      requestId,
+    await preparedContextFor(deps, context, {
+      date: today,
+      recovery: programOfSession(scope.value.session).recovery,
+      sections: [section],
     }),
   )
 
@@ -1296,16 +1326,18 @@ export async function performSectionRegeneration(
     )
   }
 
+  const today = (deps.today ?? isoDate)()
   const input = sectionPromptInput(
     acceptance,
     sectionIndex,
     pool,
     constraints.value,
-    (deps.today ?? isoDate)(),
+    today,
     requestId,
-    await readPreparedContext(deps.db.trainingContext?.bind(deps.db, context.userId), {
-      logger,
-      requestId,
+    await preparedContextFor(deps, context, {
+      date: today,
+      recovery: programOfSession(acceptance).recovery,
+      sections: [pool],
     }),
   )
 

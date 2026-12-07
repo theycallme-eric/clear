@@ -52,9 +52,7 @@ import {
   sessionSummaryPayloadSchema,
   TRAINING_CONTEXT_PAYLOAD_VERSION,
   TRAINING_CONTEXT_REFRESH_VERSION,
-  type AdvisoryDecision,
   type ExerciseSetLogRow,
-  type LoadAmount,
   type MovementContextPayload,
   type ObservationIdentity,
   type PerformedEvidence,
@@ -72,18 +70,18 @@ import {
   advisoryAttempts,
   advisoryContexts,
   decideAdvisoryLoad,
-  isCurrentAdvisoryDecision,
   type AdvisoryAttempt,
   type AdvisoryEvidenceOptions,
   type ComparableContext,
 } from './v4-advisory-policy'
-import { evidenceDigest, trainingContextReading } from './v4-contracts'
+import { evidenceDigest } from './v4-contracts'
 import {
   evidenceIdentities,
   setEvidence,
   type ObservationEvidence,
   type SessionEvidence,
 } from './v4-observation-evidence'
+import { SESSION_SUMMARY_POLICY_VERSION } from './v4-prepared-versions'
 
 export {
   observationIdentitySchema,
@@ -106,8 +104,12 @@ type SectionType = Enums<'section_type'>
 // Versions and bounds
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** The summary derivation's version; bump when its rules change. */
-export const SESSION_SUMMARY_POLICY_VERSION = 'v4-prepared-summary.1'
+/**
+ * The summary derivation's version; bump when its rules change. Declared in
+ * `v4-prepared-versions.ts` (Deno-importable, so generation's lookup reads the
+ * stored summary against this exact version) and re-exported here unchanged.
+ */
+export { SESSION_SUMMARY_POLICY_VERSION }
 
 /** Attendance is counted in seven-day periods ending on the evaluation date. */
 export const SUMMARY_PERIOD_DAYS = 7
@@ -357,6 +359,9 @@ async function movementRecord(
     decision,
     // Conditioning load ranges ship switched off (owner decision 4).
     conditioning_range: null,
+    // V4 TASK-013: the engine's own last day for an increase, so no reader
+    // honours it a day longer than TASK-011 does. Null for every other kind.
+    increase_valid_through: outcome.increaseValidThrough,
   }
 
   return {
@@ -525,72 +530,23 @@ function purposefulCore(session: SessionEvidence): boolean | null {
   return session.blocks.some((block) => block.role === 'core' && block.performance === 'recorded') ? true : null
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Reading a stored record: the one fallback every consumer uses
-// ─────────────────────────────────────────────────────────────────────────────
-
-type StoredReference = NonNullable<MovementContextPayload['reference']>
-
-/**
- * What a consumer may show or apply for one movement context.
- *
- *   · `decision` — a ready record under the current policy, its decision still
- *     applicable (an increase only within 14 days of the reference it rests
- *     on; `none` is never a decision).
- *   · `reference` — hold the still-valid demonstrated load: an increase that
- *     has expired, a decision from another policy version, or a refresh that
- *     failed (new evidence was not folded in; the demonstrated load stands).
- *   · `defaults` — ordinary program defaults: no record, an unreadable one, no
- *     number, or a record that is pending or invalidated — the evidence it
- *     rested on changed (a correction or clear among it), so its number is
- *     suppressed until the next save refreshes it.
- */
-export type PreparedGuidance =
-  | { readonly kind: 'decision'; readonly decision: AdvisoryDecision; readonly reference: StoredReference | null }
-  | {
-      readonly kind: 'reference'
-      readonly load: LoadAmount
-      readonly reference: StoredReference
-      readonly reason: 'increase_expired' | 'older_policy' | 'refresh_failed'
-    }
-  | {
-      readonly kind: 'defaults'
-      readonly reason: 'no_record' | 'unreadable' | 'pending' | 'invalidated' | 'no_number' | 'no_reference'
-    }
-
 /** Whole days added to a `YYYY-MM-DD` date. */
 function addDays(date: string, days: number): string {
   const ms = Date.parse(`${date}T00:00:00Z`)
   return new Date(ms + days * 86_400_000).toISOString().slice(0, 10)
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Reading a stored record: the one fallback every consumer uses
+// ─────────────────────────────────────────────────────────────────────────────
+
 /**
- * The guidance one stored movement record supports on `today` (the request's
- * training day). Never an increase from a record that is not ready, current and
- * unexpired; never a number from a pending or invalidated one.
+ * `preparedMovementGuidance` — what a consumer may apply for one stored movement
+ * record — is declared beside generation's bounded lookup
+ * (`v4-generation-context.ts`, V4 TASK-013), which the Edge Functions can
+ * import, and re-exported here unchanged in meaning: one fallback for every
+ * consumer. TASK-013 made one change: an increase is honoured only through the
+ * engine's own `increase_valid_through` (carried in the payload below), never
+ * the earlier approximation of 14 days from the reference.
  */
-export function preparedMovementGuidance(row: TrainingContextRow | null | undefined, today: string): PreparedGuidance {
-  if (row === null || row === undefined) return { kind: 'defaults', reason: 'no_record' }
-  if (row.status === 'pending') return { kind: 'defaults', reason: 'pending' }
-  if (row.status === 'invalidated') return { kind: 'defaults', reason: 'invalidated' }
-
-  const reading = trainingContextReading(row)
-  if (reading.payload.status !== 'ready' || reading.payload.value.kind !== 'movement') {
-    return { kind: 'defaults', reason: 'unreadable' }
-  }
-  const { payload } = reading.payload.value
-  const reference = payload.reference
-  const hold = (reason: 'increase_expired' | 'older_policy' | 'refresh_failed'): PreparedGuidance =>
-    reference === null ? { kind: 'defaults', reason: 'no_reference' } : { kind: 'reference', load: reference.load, reference, reason }
-
-  if (row.status === 'failed') return hold('refresh_failed')
-  const { decision } = payload
-  if (decision === null || row.policy_version !== ADVISORY_POLICY_VERSION || !isCurrentAdvisoryDecision(decision)) {
-    return hold('older_policy')
-  }
-  if (decision.kind === 'none') return { kind: 'defaults', reason: 'no_number' }
-  if (decision.kind === 'increase') {
-    if (reference === null || today > addDays(reference.date, ADVISORY_POLICY.increase.newestWithinDays)) return hold('increase_expired')
-  }
-  return { kind: 'decision', decision, reference }
-}
+export { preparedMovementGuidance, type GuidanceOptions, type PreparedGuidance } from './v4-generation-context'

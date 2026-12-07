@@ -1,6 +1,6 @@
 # CLEAR composition prompt — contract 4.2
 
-> **Prompt version:** `5.8.0`\
+> **Prompt version:** `5.9.0`\
 > **Contract version:** `4.2.0`\
 > **Status:** implementation-ready baseline  
 > **Why the filename says v4:** it marks the v4 architecture checkpoint. The prompt itself is
@@ -87,6 +87,16 @@ and structures only; code validates, hydrates facts, and persists.
 > intensity since 5.6.0); code no longer derives a lifting RIR from intensity either. No output
 > field moved; contract version unchanged.
 
+> **5.9.0 (V4 TASK-013, REQ-013):** `PREPARED CONTEXT` is filled by one bounded, authenticated,
+> user-scoped lookup of the stored prepared context (`supabase/functions/_shared/prepared-context.ts`,
+> `src/state/v4-generation-context.ts`): the summary's recent sessions and periods, then — when this
+> request's candidates have supported guidance — movement guidance rows naming the movement, its
+> equipment, the section and rep band a code-owned load decision is for, and that decision's
+> direction (`increase`, `hold` or `decrease`). Never a load: the app fills every load after
+> generation. The whole block is held to the declared, versioned `PREPARED_CONTEXT_BOUND`
+> (`v4-prepared-context-bound.1`, 600 bytes), which the strict assembled-prompt check covers. The
+> system prompt is byte-identical; no output field moved; contract version unchanged.
+
 ## 1. Inputs and ownership
 
 The caller supplies:
@@ -99,10 +109,12 @@ The caller supplies:
   sections (never a stored Goal or the profile's hidden section toggles; `src/state/program.ts`);
 - no athlete Experience level: it is not sent and chooses no pool, branch, format or number;
 - recent-history summary and explicit soft preferences;
-- the prepared compact multi-session context (TASK-002 `compactTrainingContextSchema`; the lookup is
-  TASK-013's), or nothing: absent, failed or unreadable context is the ordinary Balanced baseline and
-  never refuses the request. Only its summary is composition's; its movement guidance is numeric
-  filling's;
+- the prepared compact multi-session context (TASK-002 `compactTrainingContextSchema`), from
+  TASK-013's one bounded lookup of the stored records for this request's candidates, or nothing:
+  absent, failed, timed-out or unreadable context is the ordinary Balanced baseline and never refuses
+  the request. Its summary is composition's; its movement guidance is numeric filling's, and the
+  request states only which candidate, section and rep band a load decision is for and its
+  direction, never the load;
 - the program's composable pools: an empty preparation, anchor, accessory or cooldown pool refuses
   the request before any model call, while an empty conditioning or standalone-core pool is left out
   of `enabled_sections` (`src/state/composition-policy.ts`);
@@ -263,7 +275,10 @@ attendance sessions/completed: <start>..<end> <n>/<n>; …
 date | focus | completed | conditioning share | purposeful core
 <one row per summarized session, newest first: share as a percentage or "unknown", marked
 "substantial" only when completed, measured and strictly over 50%; core yes | no | unknown>
-<or, with no usable context: "PREPARED CONTEXT" then "none">
+movement | equipment | section | reps | load decision
+<one row per candidate with supported guidance: rep band "5" or "8-12"; increase | hold | decrease>
+<the heading has no "(multi-session summary …)" when only movement guidance is known; with no
+usable context at all: "PREPARED CONTEXT" then "none">
 
 TRAINING HISTORY (labels and confidence only — the app fills every load after generation)
 exercise_id | equipment | confidence | sessions | last trained | note
@@ -290,6 +305,16 @@ deterministic the same way — most recently trained first, then exercise ID, th
 attendance stay distinguishable, a share or core exposure nobody measured is `unknown` (never zero or
 absent), and code marks the one comparison the policy relies on — `substantial` — so the model never
 compares a number against 50%. There is no score, weighting window or quota.
+
+The movement guidance rows (5.9.0) say which candidate, in which section and at which rep band, has a
+code-owned load decision, and its direction: `increase` only from a ready, current decision still
+inside the engine's own validity date and never under an explicit Recovery request; `hold` for a hold,
+a recognized higher actual, or any still-valid demonstrated reference held after a failed refresh,
+another policy version or a lapsed increase; `decrease`. Pending, invalidated or number-less records
+are not stated. No load or unit appears, for the reason `TRAINING HISTORY` gives below. The block is
+bounded (`PREPARED_CONTEXT_BOUND`): at most the three newest sessions and two periods of the last 14
+days, three movement rows and 600 bytes, rows left out from the last movement, then the oldest session
+and period, if a block would still exceed it.
 
 `TRAINING HISTORY` carries labels and confidence and **never an anchor value**, which is
 `OVR-01_progressive-overload.md` open question 6 decided: the model selects and structures, code fills

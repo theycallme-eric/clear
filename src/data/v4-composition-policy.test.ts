@@ -761,9 +761,9 @@ describe('AC-V4-008-07 one shared composition policy for full, section and swap,
   })
 
   it('leaves the request and output contracts as they were: contract 4.2.0, the same output contract, the same request keys', () => {
-    // V4 TASK-010 (REQ-009) moved the prompt to 5.7.0 and V4 TASK-007 (REQ-007)
-    // to 5.8.0; the contracts below did not move.
-    expect(PROMPT_VERSION).toBe('5.8.0')
+    // V4 TASK-010 (REQ-009) moved the prompt to 5.7.0, V4 TASK-007 (REQ-007) to
+    // 5.8.0 and V4 TASK-013 (REQ-013) to 5.9.0; the contracts below did not move.
+    expect(PROMPT_VERSION).toBe('5.9.0')
     expect(CONTRACT_VERSION).toBe('4.2.0')
     // The 5.5.0 output contract, byte for byte (sha256 recorded before this change).
     expect(createHash('sha256').update(OUTPUT_CONTRACT).digest('hex')).toBe(

@@ -49,6 +49,10 @@ import {
   type ProgramProvenance,
 } from '../../../src/state/program.ts'
 import {
+  PREPARED_CONTEXT_BOUND,
+  type PreparedContextScope,
+} from '../../../src/state/v4-generation-context.ts'
+import {
   CONTRACT_VERSION,
   conditioningHistorySchema,
   exerciseSetLogRowSchema,
@@ -74,8 +78,12 @@ import {
 import { hydrate, type CatalogReader } from './hydrate.ts'
 import { acceptanceFor } from './persist.ts'
 import { preparationFor } from './preparation-guides.ts'
+import { createPreparedContextLookup } from './prepared-context.ts'
 import { requestMeaningForReader, withRequestMeaning } from './request-meaning.ts'
 import {
+  PREPARED_CONTEXT_NONE,
+  byteLength,
+  preparedContextBlock,
   resolveEffectiveRequest,
   type PromptInput,
   type RecentHistory,
@@ -116,6 +124,8 @@ export interface GenerationDatabaseConfig {
   readonly accessToken: string
   readonly fetch?: typeof globalThis.fetch
   readonly logger?: Logger
+  /** Injected in tests; `PREPARED_CONTEXT_BOUND.lookupTimeoutMs` otherwise. */
+  readonly contextTimeoutMs?: number
 }
 
 export interface GenerationDatabase {
@@ -134,12 +144,14 @@ export interface GenerationDatabase {
   /** OVR-03: the scored conditioning blocks the density directive is read over. */
   conditioning(userId: string): Promise<Result<readonly ConditioningHistoryRow[], AppError>>
   /**
-   * V4 TASK-009: TASK-002's compact multi-session context, when a lookup is
-   * wired (TASK-013 supplies the real, bounded one). Optional: without it, or
-   * when it fails or answers something unreadable, composition keeps the
-   * ordinary Balanced baseline and the workout is never refused for it.
+   * V4 TASK-009 / TASK-013: TASK-002's compact context for this composition —
+   * the recent summary and the guidance of the scope's candidates — from one
+   * bounded read of the stored prepared context (`prepared-context.ts`).
+   * Optional: without it, or when it fails or answers something unreadable,
+   * composition keeps the ordinary Balanced baseline and the workout is never
+   * refused for it.
    */
-  trainingContext?(userId: string): Promise<Result<unknown, AppError>>
+  trainingContext?(userId: string, scope: PreparedContextScope): Promise<Result<unknown, AppError>>
   /**
    * V4 TASK-007: the profile's stored Goal and setup-defaults stamp, read only
    * for a 4.3.0 reader and only to record where Balanced came from
@@ -467,6 +479,15 @@ export function createGenerationDatabase(config: GenerationDatabaseConfig): Gene
       if (!rows.ok) return rows
       return ok(rows.value[0] ?? null)
     },
+
+    // V4 TASK-013: the one bounded, authenticated, user-scoped lookup.
+    trainingContext: createPreparedContextLookup({
+      url: config.url,
+      anonKey: config.anonKey,
+      accessToken: config.accessToken,
+      fetch: config.fetch,
+      timeoutMs: config.contextTimeoutMs,
+    }),
   }
 }
 
@@ -535,21 +556,35 @@ export async function performGeneration(
   // its Recovery, place, time and focus. The profile is not read for it.
   const program = resolveProgramContext(request)
 
+  // V4 TASK-013: the prepared context is read once, for this request's
+  // candidates, as soon as they are known — beside the other reads, timed on
+  // its own. It reads stored records only and never refuses the workout.
+  const lookup = deps.db.trainingContext
+  const candidatesAndContext = async () => {
+    const candidates = await deps.db.candidates(program, userId)
+    if (!candidates.ok || lookup === undefined) return { candidates, trainingContext: null, lookupMs: null }
+    const scope: PreparedContextScope = { date: request.date, recovery: program.recovery, sections: candidates.value }
+    const lookupStartedAt = now()
+    const trainingContext = await readPreparedContext(() => lookup.call(deps.db, userId, scope), {
+      logger,
+      requestId,
+    })
+    return { candidates, trainingContext, lookupMs: now() - lookupStartedAt }
+  }
+
   const [
-    candidateResult,
+    { candidates: candidateResult, trainingContext, lookupMs: contextLookupMs },
     constraintResult,
     historyResult,
     anchorResult,
     conditioningResult,
-    trainingContext,
     provenance,
   ] = await Promise.all([
-    deps.db.candidates(program, userId),
+    candidatesAndContext(),
     deps.db.constraints(userId),
     deps.db.recentHistory(userId),
     deps.db.anchors(userId),
     deps.db.conditioning(userId),
-    readPreparedContext(deps.db.trainingContext?.bind(deps.db, userId), { logger, requestId }),
     // V4 TASK-007: provenance only, and only for the reader that receives it.
     readsV4Shapes(readerContract)
       ? readProvenance(deps.db.programProvenance?.bind(deps.db, userId), { logger, requestId })
@@ -615,6 +650,16 @@ export async function performGeneration(
     context: trainingContext,
   }
 
+  // V4 TASK-013: what the prepared context cost, measured apart from each
+  // other and from the end-to-end time: the lookup's own latency, and the
+  // bytes its block adds to the request over the baseline's `none`.
+  const preparedContextCost = {
+    bound: PREPARED_CONTEXT_BOUND.version,
+    lookupMs: contextLookupMs,
+    addedBytes: byteLength(preparedContextBlock(input)) - byteLength(PREPARED_CONTEXT_NONE),
+    movements: trainingContext?.movements.length ?? 0,
+  }
+
   logger?.info('generation context resolved', {
     requestId,
     // The resolved program, beside the counts it scoped: a retrieval that
@@ -640,6 +685,7 @@ export async function performGeneration(
     conditioningOmissionSupported: supportsConditioningOmission(
       compositionContextOf(trainingContext),
     ),
+    preparedContextCost,
     elapsedMs: now() - startedAt,
   })
 
@@ -693,6 +739,9 @@ export async function performGeneration(
     intensityEffect: acceptanceIntensityEffect(delivered.value).kind,
     attempts: composed.value.attempts,
     promptBytes: composed.value.measurement.totalBytes,
+    // V4 TASK-013: lookup latency and added bytes, beside (never folded into)
+    // the end-to-end `elapsedMs` below.
+    preparedContextCost,
     // Not `inputTokens`/`outputTokens`: CORE-02's denylist masks any key
     // containing `token`, and a masked count diagnoses nothing.
     usage: {

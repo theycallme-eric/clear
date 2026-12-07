@@ -57,6 +57,7 @@ import {
   trainingContextRefreshSchema,
   type TrainingContextRefresh,
 } from '../state/v4-prepared-context'
+import { retryingAdminFetch } from '../test/retrying-admin-fetch'
 import { amrap, curls, performedSession, squat, windowTreeOf } from '../test/v4-prepared-context-fixtures'
 import type { PerformedEvidence } from '../state/schemas'
 
@@ -692,7 +693,12 @@ describe.skipIf(!env.hasBackend)('prepared training context on the disposable ba
   beforeAll(async () => {
     const { url, anonKey, serviceRoleKey } = env
     if (url === null || anonKey === null || serviceRoleKey === null) throw new Error(env.missingReason)
-    admin = createAdminClient({ url, anonKey, serviceRoleKey })
+    // The test's own raw reads (`selectAs` and `rpcAs('session_as_performed')`)
+    // retry a cancelled statement, a gateway error or a dropped connection as the
+    // product's reads do (`src/data/read-retry.ts`); every write — the saving
+    // calls, `apply_training_context_refresh`, inserts, updates, deletes — goes
+    // out once.
+    admin = createAdminClient({ url, anonKey, serviceRoleKey, fetch: retryingAdminFetch() })
     supabase = { url, anonKey }
 
     for (const slot of ['a', 'b'] as const) expect(isHarnessEmail(email(slot))).toBe(true)

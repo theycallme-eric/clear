@@ -301,11 +301,14 @@ export function createCompositionLane(
         return retrieval(null).fetch(input, init)
       // The athlete this lane composes for has no exclusions and no history:
       // each is another lane's subject, and an empty answer is a complete one.
+      // That includes V4 TASK-013's prepared-context lookup (`training_contexts`):
+      // no records yet, so composition runs on the ordinary baseline.
       case '/rpc/constraints_in_force':
       case '/rpc/conditioning_history':
       case '/workout_sessions':
       case '/profiles':
       case '/load_anchors':
+      case '/training_contexts':
         return json([])
       case `/${CATALOG_VIEW}`: {
         const ids = idsOf(url.searchParams.get('id'))

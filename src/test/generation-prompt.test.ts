@@ -160,8 +160,8 @@ describe('the system prompt against PROMPT_v4.md §2', () => {
     expect(read(SPEC)).toContain('**5.2.0 (REQ-010, U31):**')
   })
 
-  it('stamps V4 REQ-007 as 5.8.0 over V4 REQ-009, REQ-008 and REQ-005, with unchanged contract 4.2.0 and readable 4.1.0', () => {
-    expect(PROMPT_VERSION).toBe('5.8.0')
+  it('stamps V4 REQ-013 as 5.9.0 over V4 REQ-007, REQ-009, REQ-008 and REQ-005, with unchanged contract 4.2.0 and readable 4.1.0', () => {
+    expect(PROMPT_VERSION).toBe('5.9.0')
     expect(CONTRACT_VERSION).toBe('4.2.0')
     expect(read(SPEC)).toContain('**5.3.0 (REQ-018, E03):**')
     expect(read(SPEC)).toContain('**5.4.0 (reviewed V3):**')
@@ -169,6 +169,7 @@ describe('the system prompt against PROMPT_v4.md §2', () => {
     expect(read(SPEC)).toContain('**5.6.0 (V4 TASK-009, REQ-008):**')
     expect(read(SPEC)).toContain('**5.7.0 (V4 TASK-010, REQ-009):**')
     expect(read(SPEC)).toContain('**5.8.0 (V4 TASK-007, REQ-007):**')
+    expect(read(SPEC)).toContain('**5.9.0 (V4 TASK-013, REQ-013):**')
     // Additive: sessions and favorites stamped before the key still restore.
     // 4.3.0 is TASK-002's V4 reader (optional keys only): the prompt still
     // stamps 4.2.0, and every older stamp reads through the same schema.

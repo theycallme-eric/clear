@@ -54,6 +54,7 @@ import {
   sectionPreparation,
   trainingContextReading,
 } from '../state/v4-contracts'
+import { retryingAdminFetch } from '../test/retrying-admin-fetch'
 
 const MIGRATION = '20261203000031_v4_additive_contracts.sql'
 
@@ -114,7 +115,11 @@ describe.skipIf(!env.hasBackend)('V4 schema on the disposable backend (TASK-002)
   beforeAll(async () => {
     const { url, anonKey, serviceRoleKey } = env
     if (url === null || anonKey === null || serviceRoleKey === null) throw new Error(env.missingReason)
-    client = createAdminClient({ url, anonKey, serviceRoleKey })
+    // The test's own raw reads (`selectAs`, `selectAsService` and the read-only
+    // `session_snapshot`) retry a cancelled statement, a gateway error or a
+    // dropped connection as the product's reads do (`src/data/read-retry.ts`);
+    // writes (`persist_session`, inserts, updates, deletes) still go out once.
+    client = createAdminClient({ url, anonKey, serviceRoleKey, fetch: retryingAdminFetch(['session_snapshot']) })
 
     for (const slot of ['a', 'b'] as const) expect(isHarnessEmail(email(slot))).toBe(true)
     const a = await client.ensureConfirmedUser(email('a'))

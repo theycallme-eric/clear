@@ -66,6 +66,7 @@ import {
   LOGGING_DOUBLE_TOKEN,
   LOGGING_DOUBLE_URL,
 } from '../test/logging-contract-double'
+import { retryingAdminFetch } from '../test/retrying-admin-fetch'
 import { snapshotFixture } from '../test/workout-double'
 
 const REPO_ROOT = join(import.meta.dirname, '..', '..')
@@ -507,7 +508,11 @@ describe.skipIf(!env.hasBackend)('confirmed observation evidence on the disposab
   beforeAll(async () => {
     const { url, anonKey, serviceRoleKey } = env
     if (url === null || anonKey === null || serviceRoleKey === null) throw new Error(env.missingReason)
-    admin = createAdminClient({ url, anonKey, serviceRoleKey })
+    // The test's own raw reads (`selectAs`, `rpcAs('session_as_performed')` and
+    // the read-only `anchor_evidence`) retry a cancelled statement, a gateway
+    // error or a dropped connection as the product's reads do
+    // (`src/data/read-retry.ts`); writes still go out once.
+    admin = createAdminClient({ url, anonKey, serviceRoleKey, fetch: retryingAdminFetch(['anchor_evidence']) })
     supabase = { url, anonKey }
 
     for (const slot of ['a', 'b'] as const) expect(isHarnessEmail(email(slot))).toBe(true)

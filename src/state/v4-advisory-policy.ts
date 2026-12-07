@@ -72,6 +72,7 @@ import {
   type LoadAnchorInput,
 } from './schemas'
 import { evidenceDigest } from './v4-contracts'
+import { ADVISORY_POLICY_VERSION, isCurrentAdvisoryDecision } from './v4-prepared-versions'
 import type {
   BlockEvidence,
   EvidenceExclusion,
@@ -95,9 +96,11 @@ type MovementPattern = Enums<'movement_pattern'>
 /**
  * The rule version every decision records. A change to any rule, default or
  * configured step below is a new version, so a stored decision from another
- * version is known to need a refresh (`isCurrentAdvisoryDecision`).
+ * version is known to need a refresh (`isCurrentAdvisoryDecision`). Declared
+ * in `v4-prepared-versions.ts` (Deno-importable, so generation's lookup reads
+ * a stored record against this exact version) and re-exported here unchanged.
  */
-export const ADVISORY_POLICY_VERSION = 'v4-advisory-load.1'
+export { ADVISORY_POLICY_VERSION, isCurrentAdvisoryDecision }
 
 /** The owner-accepted starting defaults (BRIEF §4.2, §4.7). */
 export const ADVISORY_POLICY = {
@@ -118,10 +121,6 @@ export const ADVISORY_POLICY = {
   },
 } as const
 
-/** Whether a stored decision was made under this policy version. */
-export function isCurrentAdvisoryDecision(decision: Pick<AdvisoryDecision, 'rule_version'>): boolean {
-  return decision.rule_version === ADVISORY_POLICY_VERSION
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The comparable context

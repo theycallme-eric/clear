@@ -122,6 +122,16 @@ The envelope is a plain `(Request) => Promise<Response>` and touches no runtime 
 tested with Vitest from `src/test/generation-envelope.test.ts` like any other module. Only the
 entry point calls `Deno.serve`, and it is asserted as a file rather than imported.
 
+## The prepared-context lookup (workout v4 TASK-013)
+
+`_shared/prepared-context.ts` is the one read of the stored prepared training context both functions
+make (`GenerationDatabase.trainingContext`, `SwapDatabase.trainingContext`): a single `GET
+training_contexts` with the caller's token for the summary and the movement records of the
+composition's candidates, bounded in rows, time and request bytes (`PREPARED_CONTEXT_BOUND` in
+`src/state/v4-generation-context.ts`). `performGeneration` runs it as soon as the candidates resolve,
+beside the other reads, and logs `preparedContextCost` (lookup ms, added request bytes) apart from
+`elapsedMs`. Any failure is logged and composition proceeds on the ordinary baseline.
+
 ## Sections regenerated on Review (workout v4 TASK-016)
 
 `generate-section` mounts `generateSectionRequestSchema`: the saved-session swaps (`single`,

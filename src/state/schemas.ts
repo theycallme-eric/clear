@@ -2235,6 +2235,14 @@ export const movementContextPayloadSchema = z.strictObject({
     .nullable(),
   decision: advisoryDecisionSchema.nullable(),
   conditioning_range: loadRangeSchema.nullable(),
+  /**
+   * V4 TASK-013: the last day an `increase` decision holds without newer
+   * evidence — TASK-011's own `increaseValidThrough`, carried so a reader
+   * never honours an increase the engine has let lapse. Null for every other
+   * kind. Absent on a record written before it was carried: such an increase
+   * is not honoured (`preparedMovementGuidance` holds the reference).
+   */
+  increase_valid_through: z.iso.date().nullable().optional(),
 })
 
 /**
@@ -2273,7 +2281,8 @@ export const sessionSummaryPayloadSchema = z.strictObject({
  * the summary and the relevant movement guidance, each carrying the status of
  * the record it came from so a consumer can refuse a stale increase. Absent
  * (`null` at the call site) keeps the ordinary baseline. Its size bound is
- * declared with the lookup that fills it (TASK-013).
+ * declared with the lookup that fills it (TASK-013:
+ * `PREPARED_CONTEXT_BOUND` in `src/state/v4-generation-context.ts`).
  */
 export const COMPACT_TRAINING_CONTEXT_VERSION = 1
 export const compactTrainingContextSchema = z.strictObject({
@@ -2288,6 +2297,13 @@ export const compactTrainingContextSchema = z.strictObject({
       reference: movementContextPayloadSchema.shape.reference,
       decision: advisoryDecisionSchema.nullable(),
       conditioning_range: loadRangeSchema.nullable(),
+      /**
+       * V4 TASK-013: the record's `training_contexts.context_key` (TASK-011's
+       * `advisoryContextKey`: section, format, unit and rep band). The lookup
+       * always sets it; the request states guidance only for an entry whose key
+       * names the section and rep band it applies to.
+       */
+      context_key: nonBlank.optional(),
     }),
   ),
 })

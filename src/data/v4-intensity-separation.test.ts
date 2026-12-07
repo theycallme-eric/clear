@@ -725,6 +725,7 @@ describe('AC-V4-007-04 the slider value with a versioned compact directive, cons
     }
     expect(read('src/state/session-suggestion.ts')).not.toMatch(/meanIntensity|INTENSITY_HISTORY_COUNT|averaged intensity/)
     // Unchanged contracts: the request keys and the output contract did not move.
-    expect(PROMPT_VERSION).toBe('5.8.0')
+    // (V4 TASK-013, REQ-013, moved the prompt version from 5.8.0 to 5.9.0.)
+    expect(PROMPT_VERSION).toBe('5.9.0')
   })
 })
