@@ -50,11 +50,14 @@ import type { Candidate, SectionCandidates, SectionType } from '../data/candidat
 import type { SwapResult } from '../data/sessions'
 import { prescriptionSiteKey } from './load-suggestions'
 import type {
+  LoadRange,
+  LoadRecommendation,
   Prescription,
   SessionAcceptance,
   SessionSnapshot,
   WorkoutExerciseRow,
 } from './schemas'
+import { readLoadRange, readLoadRecommendation } from './v4-contracts'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // What may replace a slot
@@ -227,6 +230,9 @@ export function prescriptionFor(
   exercise: { readonly exerciseId: string; readonly equipment: string },
   sectionType: SectionType,
 ): Prescription | null {
+  const v4 = carriedV4Load(row, exercise)
+  if (v4 === null) return null
+
   const common = {
     exercise_id: exercise.exerciseId,
     equipment: exercise.equipment,
@@ -244,6 +250,7 @@ export function prescriptionFor(
     load_type: row.load_type ?? 'none',
     load_value: row.load_value,
     is_interval_exercise: row.is_interval_exercise,
+    ...v4,
   } as const
 
   switch (row.target_kind) {
@@ -277,6 +284,31 @@ export function prescriptionFor(
         target_min: null,
         target_max: null,
       }
+  }
+}
+
+/**
+ * V4 (TASK-002): a row's load range and accepted-recommendation provenance,
+ * carried only while the movement and its equipment stay the same — a
+ * favorite or an undo keeps them, a replacement movement does not inherit
+ * guidance or evidence that belongs to another one. Absent keys stay absent, so
+ * a legacy row converts to exactly the payload it did before. `null` for a
+ * document this build cannot read: carrying it on unread would be the silent
+ * loss the reader exists to prevent.
+ */
+function carriedV4Load(
+  row: WorkoutExerciseRow,
+  exercise: { readonly exerciseId: string; readonly equipment: string },
+): { load_range?: LoadRange; load_recommendation?: LoadRecommendation } | null {
+  if (exercise.exerciseId !== row.exercise_id || exercise.equipment !== row.equipment_used) return {}
+
+  const range = readLoadRange(row.load_range)
+  const recommendation = readLoadRecommendation(row.load_recommendation)
+  if (range.status === 'unreadable' || recommendation.status === 'unreadable') return null
+
+  return {
+    ...(range.status === 'ready' ? { load_range: range.value } : {}),
+    ...(recommendation.status === 'ready' ? { load_recommendation: recommendation.value } : {}),
   }
 }
 

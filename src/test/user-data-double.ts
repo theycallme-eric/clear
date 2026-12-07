@@ -46,6 +46,8 @@ export function onboardedProfile(overrides: Partial<Profile> = {}): Profile {
     enabled_sections: ['warmup', 'primary_lift', 'cooldown'],
     weight_unit: 'kg',
     onboarded_at: TIMESTAMP,
+    // V4 (TASK-002): a legacy-interview profile carries no defaults version.
+    program_defaults_version: null,
     ...overrides,
   }
 }

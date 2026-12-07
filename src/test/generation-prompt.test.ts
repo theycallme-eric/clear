@@ -144,8 +144,11 @@ describe('the system prompt against PROMPT_v4.md §2', () => {
     expect(CONTRACT_VERSION).toBe('4.2.0')
     expect(read(SPEC)).toContain('**5.3.0 (REQ-018, E03):**')
     // Additive: sessions and favorites stamped before the key still restore.
-    expect(Object.keys(SNAPSHOT_SCHEMAS).sort()).toEqual(['4.1.0', '4.2.0'])
+    // 4.3.0 is TASK-002's V4 reader (optional keys only): the prompt still
+    // stamps 4.2.0, and every older stamp reads through the same schema.
+    expect(Object.keys(SNAPSHOT_SCHEMAS).sort()).toEqual(['4.1.0', '4.2.0', '4.3.0'])
     expect(SNAPSHOT_SCHEMAS[LEGACY_CONTRACT_VERSION]).toBe(SNAPSHOT_SCHEMAS[CONTRACT_VERSION])
+    expect(SNAPSHOT_SCHEMAS['4.3.0']).toBe(SNAPSHOT_SCHEMAS[CONTRACT_VERSION])
     expect(read('docs/specs/generation/GENERATION_CONTRACT.md')).toContain(
       'Contract `4.2.0` with prompt `5.3.0` (REQ-018, E03)',
     )

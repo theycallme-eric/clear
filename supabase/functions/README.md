@@ -20,6 +20,12 @@ What the shell guarantees, which is what makes it worth being a module:
   prior terminal `generation.exhausted` representation with no added field; their
   outdated wording is not an accurate attempt count. Retry counts,
   provider details and every other `AppError.details` value stay server-side.
+- A composed workout carrying a V4 shape (a saved guide, a load range, recommendation provenance
+  or a request meaning — contract `4.3.0`) is sent only to a client that names the exact
+  `GENERATION_V4_ACCEPT` (or `GENERATION_V4_SINGLE_ATTEMPT_ACCEPT`) capability. Every other
+  client is a `4.2.0` reader: the handler is told so (`readerContract`) and composes the
+  `4.2.0` shape, and the shell refuses rather than sends anything that slips through
+  (workout v4 TASK-002, `docs/specs/V4_ADDITIVE_CONTRACTS.md` §6).
 - Every response — success, refusal, or a handler that threw — echoes the client's
   `X-Request-ID`, in the body and in the response header.
 - One log line per request, with four fields picked by name. No header map, no request object and

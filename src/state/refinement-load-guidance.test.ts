@@ -197,10 +197,19 @@ describe('TASK-036 load-guidance source and actual-versus-target contract', () =
     }
     // The prompt's LOAD GUIDANCE bands stay composition instructions.
     expect(read('supabase/functions/_shared/prompt.ts')).toMatch(/LOAD GUIDANCE\n- 1–2: bodyweight or very light, roughly 0–40%/)
-    // A prescription holds one value; no range column exists.
+    // A prescription holds one value. Workout v4 TASK-002 (AC-V4-002-01) adds
+    // the range as its own versioned document, `load_range`, beside that value
+    // — never a second scalar weight column — and no producer emits it yet, so
+    // this read model still states no range.
     const types = read('src/data/database.types.ts')
     expect(types).toMatch(/load_value: number \| null/)
-    expect(types).not.toMatch(/load_(min|max|low|high|range)\b|weight_suggested/)
+    expect(types).not.toMatch(/load_(min|max|low|high)\b|weight_suggested/)
+    expect([...types.matchAll(/load_range\??: (.+)/g)].map((match) => match[1])).toEqual([
+      'Json | null',
+      'Json | null',
+      'Json | null',
+    ])
+    expect(prescribedLoad({ load_type: 'none', load_value: null, equipment_used: 'dumbbells' }, 'lb').range).toBeNull()
   })
 
   // A3 TASK-110 (F8): the build's case, restored once TASK-003's evidence

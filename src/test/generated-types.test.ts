@@ -75,6 +75,7 @@ describe('the generated types are current (DATA-03)', () => {
       'saved_workout_completions',
       'saved_workouts',
       'set_observation_mutations',
+      'training_contexts',
       'user_constraints',
       'workout_blocks',
       'workout_exercises',
@@ -186,6 +187,7 @@ describe('the SQL reader fails loudly rather than quietly (DATA-03)', () => {
       '20261027000028_set_observation_mutations.sql',
       '20261110000029_block_result_effort.sql',
       '20261110000030_block_movement_results.sql',
+      '20261203000031_v4_additive_contracts.sql',
     ])
   })
 
