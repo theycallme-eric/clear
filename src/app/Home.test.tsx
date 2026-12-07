@@ -4,6 +4,7 @@ import { RouterProvider } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createError, err, ErrorCode, ok } from '../state/errors'
+import { INTENSITY_BY_GOAL } from '../state/intensity'
 import { favoriteRunsQueryKey } from '../state/favorite-queries'
 import { QueryClient } from '../state/query'
 import type { Profile, RestDayRow, WorkoutSessionRow } from '../state/schemas'
@@ -853,14 +854,15 @@ describe('Home’s one next-workout entry (REQ-007, U20)', () => {
 
     await openGenerate(user)
 
-    // Prefilled: the request's minutes and place, the recommended focus and
-    // history's intensity — and nothing has been sent.
+    // Prefilled: the request's minutes and place and the recommended focus —
+    // and nothing has been sent. V4 TASK-007 (REQ-007): no intensity is
+    // averaged from history; the slider opens at the Balanced program's start.
     expect(minutes()).toHaveValue(35)
     expect(place()).toHaveValue(GYM_ID)
     // V4 TASK-006: the recommended focus is the Focus value (the closed Focus dialog also names it).
     expect(screen.getByRole('button', { name: 'Upper body, change focus' })).toHaveTextContent(/^Upper body$/)
     expect(screen.queryByRole('group', { name: 'Anchor' })).not.toBeInTheDocument()
-    expect(screen.getByRole('slider')).toHaveValue('7')
+    expect(screen.getByRole('slider')).toHaveValue(String(INTENSITY_BY_GOAL.balanced.start))
     expect(generation.calls).toEqual([])
 
     // The athlete's own press is what sends, with the carried values.
@@ -871,7 +873,7 @@ describe('Home’s one next-workout entry (REQ-007, U20)', () => {
       goal: 'balanced',
       focus: 'upper_body',
       requested_duration_mins: 35,
-      requested_intensity: 7,
+      requested_intensity: INTENSITY_BY_GOAL.balanced.start,
       location_id: GYM_ID,
     })
   })

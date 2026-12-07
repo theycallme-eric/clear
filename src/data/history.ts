@@ -16,6 +16,10 @@
  *   * **The bound.** Every read is a page. `hasMore` is answered by asking for
  *     one row more than the page and throwing it away — a count header would be
  *     a second round trip to learn something the rows already said.
+ *   * **What a row may be labelled with.** V4 TASK-007: each row embeds its
+ *     sections' types (`workout_sections(section_type)`), so a list shows a V4
+ *     session's Intensity only when its composition held conditioning for it
+ *     to apply to. Legacy rows are labelled as before.
  *   * **Nothing else.** Rest days are not read because they are not rows
  *     (`workout_sessions` cannot hold one), and status is not filtered in SQL
  *     because no column stores it — both are derivations, and they live in
@@ -32,7 +36,7 @@ import { ErrorCode, isErr, ok, type Result } from '../state/errors'
 import {
   parseBoundary,
   workoutSessionListSchema,
-  type WorkoutSessionRow,
+  type HistorySessionRow,
 } from '../state/schemas'
 import { createSupabaseClient, type SupabaseConfig } from './supabase'
 
@@ -52,8 +56,11 @@ export const HISTORY_PAGE_SIZE = 20
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface HistoryPage {
-  /** Newest first. The rows themselves, as the database stores them. */
-  readonly sessions: readonly WorkoutSessionRow[]
+  /**
+   * Newest first. The rows themselves, as the database stores them, each with
+   * the section types its composition holds (V4 TASK-007).
+   */
+  readonly sessions: readonly HistorySessionRow[]
   /** Whether at least one older session exists beyond this page. */
   readonly hasMore: boolean
 }
@@ -82,6 +89,10 @@ export function createHistoryClient(config: HistoryClientConfig): HistoryClient 
       const offset = query.offset ?? 0
 
       const rows = await db.from('workout_sessions').select({
+        // V4 TASK-007: each session's section types, in the same request, so a
+        // list can tell whether a V4 session's Intensity set any conditioning
+        // demand before it labels the workout with it.
+        embed: { workout_sections: ['section_type'] },
         where: { user_id: userId },
         order: [
           { column: 'date', ascending: false },

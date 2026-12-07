@@ -8,12 +8,12 @@ import { createSessionDouble } from './session-double'
 import type { GenerationOutput, Prescription } from '../state/schemas'
 import {
   DELOAD_ANCHOR_FACTOR,
+  LIFTING_TARGET_RIR,
   fillFields,
   fillSuggestedLoads,
   resolveTargetRir,
   suggestedLoadFields,
   targetRepsOf,
-  targetRirFor,
   type AnchorFact,
 } from '../../supabase/functions/_shared/weight-fill.ts'
 import { promptInput, TODAY } from './generation-prompt-fixtures'
@@ -111,35 +111,41 @@ describe('which rep target a load is inverted at', () => {
 })
 
 describe('the target RIR', () => {
-  it('follows the system prompt’s own intensity bands', () => {
-    expect(targetRirFor(1)).toBe(5)
-    expect(targetRirFor(5)).toBe(3)
-    expect(targetRirFor(8)).toBe(2)
-    expect(targetRirFor(10)).toBe(1)
+  // Was "follows the system prompt’s own intensity bands" (intensity 1 → RIR 5 …
+  // 10 → RIR 1). V4 TASK-007 (REQ-007): Intensity is conditioning demand only,
+  // so the lifting RIR no longer reads it; the ordinary value is the lighter end
+  // of LOAD GUIDANCE's RIR 2–3.
+  it('inverts at the ordinary lifting RIR whatever the intensity, which is not an argument', () => {
+    expect(LIFTING_TARGET_RIR).toBe(3)
+    expect(resolveTargetRir.length).toBe(2)
+    expect(resolveTargetRir(prescription({ load_type: 'prior_session', load_value: null }), 'normal')).toEqual(
+      { rir: LIFTING_TARGET_RIR, rpeCap: null },
+    )
   })
 
   it('honours an RIR the model stated, which is a prescription and not a weight', () => {
-    expect(resolveTargetRir(prescription({ load_type: 'rir', load_value: 4 }), 8, 'normal')).toEqual(
+    expect(resolveTargetRir(prescription({ load_type: 'rir', load_value: 4 }), 'normal')).toEqual(
       { rir: 4, rpeCap: null },
     )
   })
 
-  it('falls back to the intensity when the model gave a percentage instead', () => {
+  // Was "falls back to the intensity when the model gave a percentage instead".
+  it('falls back to the ordinary lifting RIR when the model gave a percentage instead', () => {
     expect(
-      resolveTargetRir(prescription({ load_type: 'percent_1rm', load_value: 75 }), 8, 'normal'),
-    ).toEqual({ rir: 2, rpeCap: null })
+      resolveTargetRir(prescription({ load_type: 'percent_1rm', load_value: 75 }), 'normal'),
+    ).toEqual({ rir: LIFTING_TARGET_RIR, rpeCap: null })
   })
 
   it('raises the floor under a directive’s cap and never lowers it', () => {
-    expect(resolveTargetRir(prescription({ load_value: 2 }), 8, 'deload')).toEqual({
+    expect(resolveTargetRir(prescription({ load_value: 2 }), 'deload')).toEqual({
       rir: 3,
       rpeCap: 7,
     })
-    expect(resolveTargetRir(prescription({ load_value: 2 }), 8, 're_entry')).toEqual({
+    expect(resolveTargetRir(prescription({ load_value: 2 }), 're_entry')).toEqual({
       rir: 2,
       rpeCap: 8,
     })
-    expect(resolveTargetRir(prescription({ load_value: 5 }), 8, 'deload').rir).toBe(5)
+    expect(resolveTargetRir(prescription({ load_value: 5 }), 'deload').rir).toBe(5)
   })
 })
 

@@ -1340,8 +1340,19 @@ export const workoutSessionRowSchema = z.object({
   request_meaning: storedV4Document,
 })
 
+/**
+ * A history row: the session, plus — V4 TASK-007 — the section types its
+ * composition holds, embedded by the history read (`workout_sections`). Optional:
+ * a row read any other way has none, and the session's own fields are
+ * unchanged. Only what a list needs to tell whether Intensity had an applied
+ * conditioning effect; a label is never claimed without it.
+ */
+export const historySessionRowSchema = workoutSessionRowSchema.extend({
+  workout_sections: z.array(z.object({ section_type: sectionTypeSchema })).optional(),
+})
+
 /** A page of sessions, as HIST-01's history read returns them. */
-export const workoutSessionListSchema = z.array(workoutSessionRowSchema)
+export const workoutSessionListSchema = z.array(historySessionRowSchema)
 
 /** `workout_sections` (DATA-01c §4). */
 export const workoutSectionRowSchema = z.object({
@@ -2332,6 +2343,7 @@ export type OnboardingCommit = z.infer<typeof onboardingCommitSchema>
 export type UserConstraintRow = z.infer<typeof userConstraintRowSchema>
 export type SessionAcceptance = z.infer<typeof sessionAcceptanceSchema>
 export type WorkoutSessionRow = z.infer<typeof workoutSessionRowSchema>
+export type HistorySessionRow = z.infer<typeof historySessionRowSchema>
 export type WorkoutSectionRow = z.infer<typeof workoutSectionRowSchema>
 export type WorkoutBlockRow = z.infer<typeof workoutBlockRowSchema>
 export type WorkoutExerciseRow = z.infer<typeof workoutExerciseRowSchema>

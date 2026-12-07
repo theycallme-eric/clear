@@ -953,31 +953,41 @@ describe('AC-V4-002-02 readers, validators, reconstruction and History/favorite 
 
   // Was "ships before any producer: nothing composes, persists or stamps a V4
   // shape today". V4 TASK-009 added the first producer: generate-workout emits
-  // Warm-up/Cooldown as saved guides, only to a 4.3.0 reader. Nothing else
-  // emits a V4 shape, and the client still names the 4.2.0 reader.
-  it('ships before any producer but the gated guide: nothing else composes, persists or stamps a V4 shape today', () => {
+  // Warm-up/Cooldown as saved guides, only to a 4.3.0 reader. V4 TASK-007 added
+  // the second: what the request meant (`request_meaning`), only to the same
+  // reader, and the client now names that reader. Nothing else emits a V4 shape.
+  it('ships before any producer but the gated guide and request meaning: nothing else composes, persists or stamps a V4 shape today', () => {
     const guides = read('supabase/functions/_shared/preparation-guides.ts')
     expect(guides).toContain('readsV4Shapes(readerContract) ? withPreparationGuides(acceptance) : ok(acceptance)')
     expect(guides).not.toMatch(/load_range|load_recommendation|request_meaning|GENERATION_V4_ACCEPT/)
-    expect(read('supabase/functions/_shared/generate.ts')).toContain(
+    const meaning = read('supabase/functions/_shared/request-meaning.ts')
+    expect(meaning).toContain('if (!readsV4Shapes(readerContract)) return null')
+    expect(meaning).not.toMatch(/preparation_guide|load_range|load_recommendation|GENERATION_V4_ACCEPT/)
+    const generate = read('supabase/functions/_shared/generate.ts')
+    expect(generate).toContain(
       'preparationFor(acceptance.value, context.readerContract ?? CONTRACT_VERSION)',
     )
+    expect(generate).toContain(
+      'requestMeaningForReader(readerContract, program, provenance, COMPOSITION_POLICY_VERSION)',
+    )
+    // generate.ts calls the two gated producers and composes no V4 key itself.
+    expect(generate).not.toMatch(/request_meaning:|preparation_guide:|load_range|load_recommendation|V4_CONTRACT_VERSION|GENERATION_V4_ACCEPT/)
     for (const file of [
       'supabase/functions/_shared/prompt.ts',
-      'supabase/functions/_shared/generate.ts',
       'supabase/functions/_shared/persist.ts',
       'supabase/functions/_shared/swap.ts',
       'supabase/functions/_shared/weight-fill.ts',
-      'src/data/generation.ts',
       'src/data/sessions.ts',
       'src/state/review.ts',
       'src/state/load-suggestions.ts',
     ]) {
       expect(read(file), file).not.toMatch(/preparation_guide|load_range|load_recommendation|request_meaning|V4_CONTRACT_VERSION|GENERATION_V4_ACCEPT/)
     }
-    // The client keeps advertising the 4.2.0 reader until the deployed
-    // function understands the capability (release order: server first).
-    expect(read('src/data/generation.ts')).toContain('accept: GENERATION_ERROR_ACCEPT')
+    // The client names the 4.3.0 reader now that a producer's shape is true
+    // (release order: the functions are deployed before this client).
+    const client = read('src/data/generation.ts')
+    expect(client).toContain('accept: GENERATION_V4_ACCEPT')
+    expect(client).not.toMatch(/preparation_guide|load_range|load_recommendation|request_meaning/)
   })
 })
 

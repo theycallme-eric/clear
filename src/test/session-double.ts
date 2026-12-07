@@ -24,15 +24,33 @@
  * assertion is about the order and not about the clock.
  */
 
-import type {
-  BlockResultRow,
-  ExerciseSetLogRow,
-  ReconstructionKind,
-  WorkoutBlockRow,
-  WorkoutExerciseRow,
-  WorkoutSectionRow,
-  WorkoutSessionRow,
+import {
+  preparationGuideSchema,
+  requestMeaningSchema,
+  type BlockResultRow,
+  type ExerciseSetLogRow,
+  type ReconstructionKind,
+  type WorkoutBlockRow,
+  type WorkoutExerciseRow,
+  type WorkoutSectionRow,
+  type WorkoutSessionRow,
 } from '../state/schemas'
+
+/**
+ * V4 (migration 20261203000031): a jsonb document stored as sent —
+ * `nullif(p -> key, 'null')`, so absent and null are both NULL — and held to
+ * the shape CHECK the zod schema mirrors. Only a stored document adds the key,
+ * so a legacy payload builds exactly the row it always did.
+ */
+function v4Document(
+  key: 'request_meaning' | 'preparation_guide',
+  value: unknown,
+  schema: { safeParse(input: unknown): { success: boolean } },
+): Record<string, unknown> {
+  if (value === undefined || value === null) return {}
+  if (!schema.safeParse(value).success) throw new CheckViolation(`${key} shape`)
+  return { [key]: value }
+}
 
 export interface SessionDoubleOptions {
   /** The project URL the client is configured with. */
@@ -365,6 +383,8 @@ export function createSessionDouble(options: SessionDoubleOptions): SessionDoubl
       mood: null,
       session_notes: null,
       counts_for_streak: true,
+      // V4 TASK-007's producer: what the request meant, saved with the session.
+      ...v4Document('request_meaning', payload.request_meaning, requestMeaningSchema),
     }
 
     workout.sections.forEach((entry, sectionIndex) => {
@@ -379,6 +399,8 @@ export function createSessionDouble(options: SessionDoubleOptions): SessionDoubl
         order_index: sectionIndex,
         section_title: source.section_title as string,
         section_notes: (source.section_notes ?? null) as string | null,
+        // V4 TASK-009's guide section: the saved guide, and no blocks.
+        ...v4Document('preparation_guide', source.preparation_guide, preparationGuideSchema),
       }
       stagedSections.push(section)
 

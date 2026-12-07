@@ -19,10 +19,12 @@
  *     missing or legacy one stays stored and changes nothing here. The draft
  *     holds no Goal at all, only whether this one workout is a Recovery session.
  *   * **Intensity is a value the program constrains, not one it owns.** It
- *     starts where recent history averaged, or at the program's own start when
- *     there is no recommendation, and is applied downstream at the program's
- *     range — Recovery's 1–3 (§2.2). A number the athlete set is kept rather
- *     than reset, so switching Recovery on and off discards nothing.
+ *     starts at the program's own start unless the athlete (or an explicit
+ *     prefill) set it, and is applied downstream at the program's range —
+ *     Recovery's 1–3 (§2.2) — as conditioning demand only (V4 TASK-007). It is
+ *     never averaged from recent sessions' prescribed intensity. A number the
+ *     athlete set is kept rather than reset, so switching Recovery on and off
+ *     discards nothing.
  *   * **A draft is never partially valid.** `requestFrom` either answers a
  *     parsed `GenerationRequest` or an `AppError` carrying the field paths
  *     CORE-03 named. There is no third answer where a screen sends something it
@@ -134,10 +136,11 @@ export const RECOVERY_NOTE = 'A lighter workout, for today only.'
  * `GenerationIntent` for the parameter that does.
  *
  * Deliberately a pair and not a draft. A prefill is a suggestion about what to
- * train, so it carries the two things history can support — HOME-03's
- * least-recently-trained focus and the intensity recent sessions averaged — and
- * nothing about the goal, the place, the time or the notes, each of which is
- * either the user's standing preference or a question only today can answer.
+ * train — a focus, and an explicit slider value — and nothing about the goal,
+ * the place, the time or the notes, each of which is either the user's standing
+ * preference or a question only today can answer. No screen builds one from an
+ * average of past prescribed intensity any more (V4 TASK-007): HOME-03's
+ * suggestion carries a focus only.
  */
 export interface GenerationPrefill {
   readonly focus: SessionFocus
@@ -351,7 +354,7 @@ export interface GenerationDraft {
    * leaves it to the recommendation.
    */
   readonly anchor: SessionFocus | null
-  /** The intensity the athlete set. Null leaves it to history or the Goal's start. */
+  /** The intensity the athlete set. Null leaves it to the program's start. */
   readonly intensity: number | null
   readonly locationId: string | null
   readonly durationMins: string
@@ -361,8 +364,7 @@ export interface GenerationDraft {
 /**
  * The screen's opening state: the place and minutes the last request carried
  * (U20), else the profile's default place and the standard time; the intensity
- * HOME-03's suggestion prefilled; and whatever one-workout intent the URL
- * carried.
+ * an explicit prefill carried; and whatever one-workout intent the URL carried.
  *
  * It carries no Goal and no recommended Focus — those are `resolveGeneration`'s
  * to supply from the profile and from history, so a draft nobody has touched
@@ -434,7 +436,6 @@ export type FocusHistory =
   | {
       readonly status: 'recommended'
       readonly focus: SessionFocus
-      readonly intensity: number
       readonly reason: string
     }
   | { readonly status: 'no-completed-history' }
@@ -490,9 +491,10 @@ export type GenerationResolution =
  * the athlete's own choice when they made one and the recommendation
  * otherwise; Power under Recovery is refused rather than swapped for another
  * Focus (§2.3). The intensity is the athlete's requested number, else the
- * history-derived one, else the program's start — held to 1–10 and otherwise
- * unchanged (U27). Recovery's 1–3 is applied downstream as the effective
- * intensity, never to this number.
+ * program's start — held to 1–10 and otherwise unchanged (U27). History
+ * recommends a Focus only: it supplies no intensity, so no average of past
+ * prescribed intensity becomes a generation input (V4 TASK-007). Recovery's
+ * 1–3 is applied downstream as the effective intensity, never to this number.
  */
 export function resolveGeneration(
   draft: GenerationDraft,
@@ -502,9 +504,7 @@ export function resolveGeneration(
   const program = resolveProgram(draft.recovery)
   const goal = programGoalOf(program)
   const recommended = history.status === 'recommended' ? history : null
-  const intensity = requestedIntensity(
-    draft.intensity ?? recommended?.intensity ?? programIntensityStart(program),
-  )
+  const intensity = requestedIntensity(draft.intensity ?? programIntensityStart(program))
 
   const focus = draft.anchor ?? recommended?.focus ?? null
   if (focus === null) {

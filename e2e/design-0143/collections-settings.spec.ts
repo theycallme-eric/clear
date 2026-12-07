@@ -8,6 +8,7 @@ import { expect, test as base } from '../fixtures'
 import { backend } from '../support/backend'
 import type { WorkoutSessionRow } from '../../src/state/schemas'
 import { nextWorkout } from '../../src/state/session-suggestion'
+import { programIntensityStart, resolveProgram } from '../../src/state/program'
 import { captureIdentity, capturePairId } from './capture'
 import { installDeterministicCapture, playwrightCaptureDriver } from './fixtures'
 import {
@@ -944,11 +945,13 @@ backendTest('suggestion: real qualifying history, one next-workout entry into pr
     await expect(page).toHaveURL((url) => url.pathname === selected.pathname && url.search === selected.search)
     await evidence.shot('Home', '/', 'suggestion-selected-dismissed', '/generate', 'Generate', async () => {
       await visibleText(page, next.suggestion!.focusLabel)
-      await expect(page.getByRole('slider')).toHaveValue(String(next.suggestion!.intensity))
+      // V4 TASK-007: the suggestion carries no averaged intensity; the slider
+      // opens at the Balanced program's start.
+      await expect(page.getByRole('slider')).toHaveValue(String(programIntensityStart(resolveProgram(false))))
       await expect(page.getByLabel(/Time available/i)).toHaveValue(String(next.prior!.durationMins))
       await expect(page.getByRole('group', { name: 'Anchor', exact: true })).toHaveCount(0)
     }, { variant: 'next-workout-destination' })
-    evidence.note('contract', 'The one primary action follows the actual next-workout path: Generate opens with the recommended focus, history intensity and the prior request minutes. No Generate/model POST was submitted.')
+    evidence.note('contract', 'The one primary action follows the actual next-workout path: Generate opens with the recommended focus, the program’s starting intensity (V4 TASK-007: no history average) and the prior request minutes. No Generate/model POST was submitted.')
     expect(evidence.modelAttempts()).toBe(0)
   } finally { await removeActors(cleanup) }
 })

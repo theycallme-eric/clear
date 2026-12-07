@@ -26,7 +26,8 @@
  * `defaultStreakPolicy.bridgesDay` makes about the streak.
  */
 import type { Enums } from '../data/database.types'
-import type { WorkoutSessionRow } from './schemas'
+import { intensityEffectOf, intensityLabelOf } from './conditioning-intensity'
+import type { HistorySessionRow, WorkoutSessionRow } from './schemas'
 import { sessionStateOf } from './session-machine'
 import { localDayIn, previousDay, type LocalDay } from './streak'
 
@@ -78,8 +79,14 @@ export interface HistorySessionEntry {
    * session still says what it was meant to be.
    */
   readonly requestedMins: number
-  /** `effective_intensity` — what the session was actually composed at. */
-  readonly intensity: number
+  /**
+   * The Intensity the row may be labelled with: a legacy session's
+   * `effective_intensity`, or a V4 session's when its composition held
+   * conditioning for it to set. Null — no label — for a V4 session whose
+   * Intensity had no applied conditioning effect, or whose composition the
+   * row does not carry (V4 TASK-007).
+   */
+  readonly intensity: number | null
   readonly mood: number | null
 }
 
@@ -116,7 +123,7 @@ export interface HistoryOptions {
  * beginning of the calendar would be the screen making something up.
  */
 export function historyEntries(
-  rows: readonly WorkoutSessionRow[],
+  rows: readonly HistorySessionRow[],
   options: HistoryOptions = {},
 ): HistoryEntry[] {
   if (rows.length === 0) return []
@@ -201,7 +208,21 @@ export function historyStatus(row: WorkoutSessionRow): HistorySessionStatus {
   }
 }
 
-function sessionEntry(row: WorkoutSessionRow): HistorySessionEntry {
+/**
+ * V4 TASK-007: a V4 row is labelled only when its embedded section types show
+ * conditioning; without them nothing can be claimed. Legacy rows keep theirs.
+ */
+function rowIntensity(row: HistorySessionRow): number | null {
+  return intensityLabelOf(
+    intensityEffectOf({
+      request_meaning: row.request_meaning,
+      effective_intensity: row.effective_intensity,
+      sectionTypes: (row.workout_sections ?? []).map((section) => section.section_type),
+    }),
+  )
+}
+
+function sessionEntry(row: HistorySessionRow): HistorySessionEntry {
   return {
     kind: 'session',
     key: `session:${row.id}`,
@@ -212,7 +233,7 @@ function sessionEntry(row: WorkoutSessionRow): HistorySessionEntry {
     status: historyStatus(row),
     durationMins: row.actual_duration_mins,
     requestedMins: row.requested_duration_mins,
-    intensity: row.effective_intensity,
+    intensity: rowIntensity(row),
     mood: row.mood,
   }
 }

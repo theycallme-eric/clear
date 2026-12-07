@@ -821,7 +821,8 @@ describe('AC-V4-009-05 V3 conditioning guidance preserved; loaded conditioning w
   })
 
   it('refuses through validation what the prompt asks for, with the prompt and contracts versioned', () => {
-    expect(PROMPT_VERSION).toBe('5.7.0')
+    // 5.7.0 was this task's; V4 TASK-007 (REQ-007) moved the request block to 5.8.0.
+    expect(PROMPT_VERSION).toBe('5.8.0')
     expect(CONTRACT_VERSION).toBe('4.2.0')
     const workout = mixedModalityWorkout()
     expect(rulesOf(workout)).toEqual(['timed_carry', 'one_modality', 'scheduled_ladder'])

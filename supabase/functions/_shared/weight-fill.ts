@@ -23,12 +23,13 @@
  *     of a ladder, never the bottom. Both directions are defensible as
  *     programming; only one of them is safe when it is wrong, because the top of
  *     the range is the lighter answer.
- *   * **The target RIR.** §"Generation Impact" says "implied by intensity and
- *     effort_percent". Contract 4.1 replaced `effort_percent` with
- *     `load_type`/`load_value`, so an explicit `rir` from the model is honoured —
- *     it is a prescription field and not a weight — and otherwise the effective
- *     intensity decides, through the same five bands the system prompt's LOAD
- *     GUIDANCE uses.
+ *   * **The target RIR.** An explicit `rir` from the model is honoured — it is
+ *     a prescription field and not a weight — and otherwise the load is
+ *     inverted at `LIFTING_TARGET_RIR`, the lighter end of the system prompt's
+ *     LOAD GUIDANCE (RIR 2–3). V4 TASK-007 (REQ-007): §"Generation Impact"'s
+ *     "implied by intensity" is gone. Intensity is conditioning demand only, so
+ *     no lifting load, rep, set, RIR or rest reads it, with or without
+ *     conditioning in the session.
  *   * **What the directive does to the number.** §4's deload multiplies the
  *     anchor by 0.85 and caps RPE at 7; §5's re-entry caps at 8. Set counts are
  *     the model's to reduce — they are composition, and the prompt carries the
@@ -54,6 +55,7 @@ import {
   type SessionRead,
   type SuggestionConfidence,
 } from '../../../src/state/progression.ts'
+import { LIFTING_TARGET_RIR } from '../../../src/state/conditioning-intensity.ts'
 import { programGoalOf } from '../../../src/state/program.ts'
 import type { GenerationOutput, Prescription } from '../../../src/state/schemas.ts'
 import type { PromptInput } from './prompt.ts'
@@ -84,26 +86,12 @@ export const DELOAD_ANCHOR_FACTOR = 0.85
 export { DELOAD_RPE_CAP, RE_ENTRY_RPE_CAP } from './training-history.ts'
 
 /**
- * The target RPE each intensity band is composed at, and so the reps in reserve
- * the load is inverted at: `RIR = 10 − target RPE`.
- *
- * The bands are the system prompt's own — LOAD GUIDANCE names five of them, 1–2
- * through 9–10 — so the table is a restatement of the prompt's intent in the
- * units the anchor rules need, rather than a sixth opinion about intensity. It is
- * a table and not a formula because the bands are not evenly spaced in effort:
- * the difference between 7 and 8 is one rep in reserve, and the difference
- * between 1 and 2 is nothing at all.
+ * The reps in reserve a lifting load is inverted at when the model stated none
+ * (V4 TASK-007). One value at every intensity: the slider is conditioning
+ * demand and never reaches a lifting number. Declared once in
+ * `src/state/conditioning-intensity.ts` and read by Review's suggestion too.
  */
-export const INTENSITY_TARGET_RPE: readonly number[] = [
-  // index 0 is unused; intensity is 1–10 and the database constrains it to that.
-  0, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9,
-]
-
-/** The reps in reserve an intensity implies, through the table above. */
-export function targetRirFor(intensity: number): number {
-  const clamped = Math.min(Math.max(Math.round(intensity), 1), INTENSITY_TARGET_RPE.length - 1)
-  return 10 - INTENSITY_TARGET_RPE[clamped]
-}
+export { LIFTING_TARGET_RIR }
 
 /**
  * The session functions that are working sets. Warmup prep, conditioning pieces
@@ -235,9 +223,10 @@ export function targetRepsOf(prescription: Prescription): number | null {
 }
 
 /**
- * The reps in reserve, from the model's own `rir` where it gave one and from the
- * effective intensity otherwise, then floored by whichever cap the directive
- * imposes.
+ * The reps in reserve, from the model's own `rir` where it gave one and
+ * `LIFTING_TARGET_RIR` otherwise, then floored by whichever cap the directive
+ * imposes. Intensity is not an argument: it is conditioning demand only (V4
+ * TASK-007), and deload and re-entry apply their caps independently of it.
  *
  * A cap raises the *floor* on reps in reserve, never lowers it: a deload's RPE 7
  * ceiling means at least three reps left, and a session already prescribed at
@@ -245,13 +234,12 @@ export function targetRepsOf(prescription: Prescription): number | null {
  */
 export function resolveTargetRir(
   prescription: Prescription,
-  intensity: number,
   directive: SessionDirective,
 ): { readonly rir: number; readonly rpeCap: number | null } {
   const stated =
     prescription.load_type === 'rir' && prescription.load_value !== null
       ? prescription.load_value
-      : targetRirFor(intensity)
+      : LIFTING_TARGET_RIR
 
   const rpeCap =
     directive === 'deload' ? DELOAD_CAP : directive === 're_entry' ? RE_ENTRY_CAP : null
@@ -311,7 +299,6 @@ export function fillSuggestedLoads(
   // The advisory rules read the resolved program — Balanced, or Recovery's
   // hold — never a Goal the athlete once stored (REQ-005).
   const goal = programGoalOf(input.request)
-  const { effectiveIntensity: intensity } = input.request
   const filled: FilledLoad[] = []
 
   workout.sections.forEach((section, sectionIndex) => {
@@ -324,7 +311,7 @@ export function fillSuggestedLoads(
         const targetReps = targetRepsOf(exercise)
         if (targetReps === null) return
 
-        const { rir, rpeCap } = resolveTargetRir(exercise, intensity, directive)
+        const { rir, rpeCap } = resolveTargetRir(exercise, directive)
 
         const suggestion = suggestLoad({
           anchor: {

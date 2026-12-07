@@ -7,7 +7,9 @@
  * resolved Balanced program (`src/state/program.ts`, REQ-005) scopes the
  * candidate set, and success is the exact acceptance payload Review may persist
  * when the user presses Start. No stored Goal, section toggle or Experience
- * level is read to compose.
+ * level is read to compose. V4 TASK-007: a 4.3.0 reader also receives what the
+ * request meant (`request_meaning`), the one purpose a profile is read for —
+ * its stored Goal and setup-defaults stamp, as provenance only.
  */
 
 import {
@@ -39,10 +41,12 @@ import {
   resolvePools,
   supportsConditioningOmission,
 } from '../../../src/state/composition-policy.ts'
+import { acceptanceIntensityEffect } from '../../../src/state/conditioning-intensity.ts'
 import {
   programGoalOf,
   resolveProgramContext,
   type ProgramContext,
+  type ProgramProvenance,
 } from '../../../src/state/program.ts'
 import {
   CONTRACT_VERSION,
@@ -52,6 +56,8 @@ import {
   loadAnchorListSchema,
   movementPatternSchema,
   parseBoundary,
+  profileSchema,
+  readsV4Shapes,
   sessionFocusSchema,
   userConstraintRowSchema,
   workoutExerciseRowSchema,
@@ -68,6 +74,7 @@ import {
 import { hydrate, type CatalogReader } from './hydrate.ts'
 import { acceptanceFor } from './persist.ts'
 import { preparationFor } from './preparation-guides.ts'
+import { requestMeaningForReader, withRequestMeaning } from './request-meaning.ts'
 import {
   resolveEffectiveRequest,
   type PromptInput,
@@ -133,7 +140,19 @@ export interface GenerationDatabase {
    * ordinary Balanced baseline and the workout is never refused for it.
    */
   trainingContext?(userId: string): Promise<Result<unknown, AppError>>
+  /**
+   * V4 TASK-007: the profile's stored Goal and setup-defaults stamp, read only
+   * for a 4.3.0 reader and only to record where Balanced came from
+   * (`request_meaning.program_source`). Nothing composed reads it. Null is a
+   * profile with no row to read.
+   */
+  programProvenance?(userId: string): Promise<Result<ProgramProvenance | null, AppError>>
 }
+
+/** The two provenance columns, and nothing else a profile holds. */
+const provenanceRowsSchema = profileSchema
+  .pick({ goal_preset: true, program_defaults_version: true })
+  .array()
 
 /** PostgREST reads through the caller's JWT, so RLS remains the authority. */
 export function createGenerationDatabase(config: GenerationDatabaseConfig): GenerationDatabase {
@@ -431,7 +450,44 @@ export function createGenerationDatabase(config: GenerationDatabaseConfig): Gene
         code: ErrorCode.PERSISTENCE_READ_FAILED,
       })
     },
+
+    async programProvenance(userId) {
+      const source = 'profiles'
+      const query = new URLSearchParams({
+        id: `eq.${userId}`,
+        select: 'goal_preset,program_defaults_version',
+        limit: '1',
+      })
+      const payload = await requestJson(`/${source}?${query}`, { method: 'GET' }, source)
+      if (!payload.ok) return payload
+
+      const rows = parseBoundary(provenanceRowsSchema, payload.value, {
+        code: ErrorCode.PERSISTENCE_READ_FAILED,
+      })
+      if (!rows.ok) return rows
+      return ok(rows.value[0] ?? null)
+    },
   }
+}
+
+/**
+ * V4 TASK-007: the provenance a 4.3.0 reader's meaning records. Never refuses a
+ * workout: a failed or absent read is recorded as the default program source
+ * (`programSourceOf(null)`), with a warning, because nothing composed depends
+ * on it.
+ */
+async function readProvenance(
+  read: (() => Promise<Result<ProgramProvenance | null, AppError>>) | undefined,
+  { logger, requestId }: { readonly logger?: Logger; readonly requestId: string },
+): Promise<ProgramProvenance | null> {
+  if (read === undefined) return null
+  const result = await read()
+  if (result.ok) return result.value
+  logger?.warn('program provenance unavailable; recorded as the default source', {
+    requestId,
+    code: result.error.code,
+  })
+  return null
 }
 
 export type GenerationComposerFactory = (options: {
@@ -473,6 +529,7 @@ export async function performGeneration(
   const { requestId, logger, userId } = context
   const now = context.now ?? (() => Date.now())
   const startedAt = now()
+  const readerContract = context.readerContract ?? CONTRACT_VERSION
 
   // REQ-005: one effective Balanced program, resolved from the request alone —
   // its Recovery, place, time and focus. The profile is not read for it.
@@ -485,6 +542,7 @@ export async function performGeneration(
     anchorResult,
     conditioningResult,
     trainingContext,
+    provenance,
   ] = await Promise.all([
     deps.db.candidates(program, userId),
     deps.db.constraints(userId),
@@ -492,6 +550,10 @@ export async function performGeneration(
     deps.db.anchors(userId),
     deps.db.conditioning(userId),
     readPreparedContext(deps.db.trainingContext?.bind(deps.db, userId), { logger, requestId }),
+    // V4 TASK-007: provenance only, and only for the reader that receives it.
+    readsV4Shapes(readerContract)
+      ? readProvenance(deps.db.programProvenance?.bind(deps.db, userId), { logger, requestId })
+      : Promise.resolve(null),
   ])
 
   // Eligibility is settled before anything is composed (GR-04 / REQ-008): a
@@ -609,13 +671,26 @@ export async function performGeneration(
 
   // V4 TASK-009: preparation in TASK-002's guide contract, for the reader that
   // reads it; every other caller receives the 4.2.0 acceptance unchanged.
-  const delivered = preparationFor(acceptance.value, context.readerContract ?? CONTRACT_VERSION)
+  const prepared = preparationFor(acceptance.value, context.readerContract ?? CONTRACT_VERSION)
+  if (!prepared.ok) return err({ ...prepared.error, requestId })
+
+  // V4 TASK-007: what the request meant — Balanced, its source, explicit
+  // Recovery, Intensity as conditioning demand only and the policy version —
+  // for the same reader. Saved with the session, it is what says whether the
+  // Intensity had any applied conditioning effect.
+  const delivered = withRequestMeaning(
+    prepared.value,
+    requestMeaningForReader(readerContract, program, provenance, COMPOSITION_POLICY_VERSION),
+  )
   if (!delivered.ok) return err({ ...delivered.error, requestId })
 
   logger?.info('generation complete', {
     requestId,
     goal: acceptance.value.goal_preset,
     focus: acceptance.value.session_focus,
+    // V4 TASK-007: whether the Intensity set any conditioning demand, as a
+    // kind only (`conditioning`, `none`, or `legacy` for a 4.2.0 reader).
+    intensityEffect: acceptanceIntensityEffect(delivered.value).kind,
     attempts: composed.value.attempts,
     promptBytes: composed.value.measurement.totalBytes,
     // Not `inputTokens`/`outputTokens`: CORE-02's denylist masks any key

@@ -1,6 +1,6 @@
 # CLEAR composition prompt — contract 4.2
 
-> **Prompt version:** `5.7.0`\
+> **Prompt version:** `5.8.0`\
 > **Contract version:** `4.2.0`\
 > **Status:** implementation-ready baseline  
 > **Why the filename says v4:** it marks the v4 architecture checkpoint. The prompt itself is
@@ -75,13 +75,27 @@ and structures only; code validates, hydrates facts, and persists.
 > is byte-identical: `distance` and its units stay in the vocabulary because legacy sessions,
 > favorites and readers still hold them. Contract version unchanged.
 
+> **5.8.0 (V4 TASK-007, REQ-007):** Intensity is conditioning work/time demand only. The request's
+> `effective_intensity` line is replaced by one versioned `conditioning_directive` line, built by
+> `src/state/conditioning-intensity.ts` and serialized identically for full generation and both
+> `generate-section` swap modes: `v1 intensity <effective> <lower|ordinary|higher> demand` (1–4
+> lower, 5–7 ordinary, 8–10 higher — the edges of the prompt's own conditioning bands), or
+> `v1 none` under an explicit Recovery session or when no conditioning pool is offered (the
+> request's `recovery` and `enabled_sections` lines say which). The slider
+> value stays as `requested_intensity`. The swap's conditioning slot is told to meet the directive
+> rather than restating the number. The system prompt is byte-identical (lifting already ignored
+> intensity since 5.6.0); code no longer derives a lifting RIR from intensity either. No output
+> field moved; contract version unchanged.
+
 ## 1. Inputs and ownership
 
 The caller supplies:
 
 - effective request: the resolved program (always `balanced`) and whether this one workout is an
-  explicit Recovery session, focus/anchor, the requested 1–10 intensity and the effective intensity
-  it is held to (Recovery's 1–3; `src/state/intensity.ts`), duration target, the program's available
+  explicit Recovery session, focus/anchor, the requested 1–10 intensity (the slider value) and the
+  versioned conditioning directive derived from it — the effective value (Recovery's 1–3;
+  `src/state/intensity.ts`) and its conditioning demand, or `none` where no conditioning can be
+  composed (`src/state/conditioning-intensity.ts`) — duration target, the program's available
   sections (never a stored Goal or the profile's hidden section toggles; `src/state/program.ts`);
 - no athlete Experience level: it is not sent and chooses no pool, branch, format or number;
 - recent-history summary and explicit soft preferences;
@@ -237,7 +251,7 @@ program: balanced
 recovery: <true for an explicit Recovery session, else false>
 focus: <focus or none>
 requested_intensity: <int>
-effective_intensity: <int>
+conditioning_directive: v1 intensity <int> <lower|ordinary|higher> demand | v1 none
 effective_duration_target_mins: <int>
 enabled_sections: [...]
 

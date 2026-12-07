@@ -28,6 +28,7 @@
  *     the work; showing it unmarked would claim it was prescribed.
  */
 import type { Enums } from '../data/database.types'
+import { intensityEffectOf, intensityLabelOf } from './conditioning-intensity'
 import { formatDay, formatFocus } from './history'
 import { moodStep, type MoodStep } from './mood'
 import { prescriptionText, exerciseName } from './prescription'
@@ -169,7 +170,13 @@ export interface SessionDetailView {
   readonly stateLabel: string
   /** `42 min`, actual where it was measured and the estimate otherwise. */
   readonly duration: string | null
-  readonly intensity: number
+  /**
+   * The Intensity the record may be labelled with, or null (V4 TASK-007): a V4
+   * session whose saved composition holds no conditioning had no applied
+   * conditioning effect, and carries no Intensity reading. Legacy sessions keep
+   * their stored number.
+   */
+  readonly intensity: number | null
   /**
    * TASK-004 (C13, C14, G04): the Required equipment the recorded rows name —
    * each row's own `equipment_used`, once each, in the order first needed,
@@ -239,7 +246,13 @@ export function sessionDetail(reconstruction: SessionReconstruction): SessionDet
     state: reconstruction.state,
     stateLabel: STATE_LABELS[reconstruction.state],
     duration: sessionDuration(session.actual_duration_mins, session.computed_duration_mins),
-    intensity: session.effective_intensity,
+    intensity: intensityLabelOf(
+      intensityEffectOf({
+        request_meaning: session.request_meaning,
+        effective_intensity: session.effective_intensity,
+        sectionTypes: reconstruction.sections.map((entry) => entry.section.section_type),
+      }),
+    ),
     equipment: requiredEquipment(
       reconstruction.sections.flatMap((entry) =>
         entry.blocks.flatMap((block) => block.exercises.map(({ exercise }) => exercise.equipment_used)),

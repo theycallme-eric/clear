@@ -27,7 +27,10 @@ What the shell guarantees, which is what makes it worth being a module:
   `4.2.0` shape, and the shell refuses rather than sends anything that slips through
   (workout v4 TASK-002, `docs/specs/V4_ADDITIVE_CONTRACTS.md` §6). `generate-workout` passes
   `readerContract` to `performGeneration`; for a `4.3.0` reader the composed Warm-up and Cooldown
-  travel as saved guides (`_shared/preparation-guides.ts`, workout v4 TASK-009).
+  travel as saved guides (`_shared/preparation-guides.ts`, workout v4 TASK-009), and the acceptance
+  carries what the request meant (`_shared/request-meaning.ts`, workout v4 TASK-007) — the one
+  purpose a profile's stored Goal and setup stamp are read for, as provenance only. The client
+  names `GENERATION_V4_ACCEPT` since TASK-007, so the functions are deployed before it.
 - Every response — success, refusal, or a handler that threw — echoes the client's
   `X-Request-ID`, in the body and in the response header.
 - One log line per request, with four fields picked by name. No header map, no request object and

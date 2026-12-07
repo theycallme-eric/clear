@@ -32,7 +32,9 @@
  *   4. **The Focus is history's to recommend, and the screen says only what is
  *      true.** History is read through the shared `useHistoryQuery` and handed
  *      to the shared eligibility rule on the client, before any request. A
- *      recommendation is shown with its reason and its intensity; with nothing
+ *      recommendation is shown with its reason; it carries no intensity (V4
+ *      TASK-007: an average of past prescribed intensity is not a generation
+ *      input), so the slider opens at the program's start; with nothing
  *      completed, or nothing recent, the four choices are asked for with no
  *      claim about history; a read still in flight is a loading state; and a
  *      read that failed says so, offers Retry, and still lets a Focus be

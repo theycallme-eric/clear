@@ -157,8 +157,16 @@ export interface LogLine {
 }
 
 export interface CompositionLane {
-  /** POST the request to the mounted function, as the client does. */
-  generate(request: GenerationRequest, attemptLimit?: 1): Promise<{ status: number; body: Record<string, unknown> }>
+  /**
+   * POST the request to the mounted function, as the client does. `accept`
+   * names the caller's reader (V4 TASK-007: a route proof forwards the
+   * browser's own); omitted, the lane is the 4.2.0 errors-2 caller it always was.
+   */
+  generate(
+    request: GenerationRequest,
+    attemptLimit?: 1,
+    accept?: string,
+  ): Promise<{ status: number; body: Record<string, unknown> }>
   /** Every request the provider double was sent, in order. */
   providerCalls(): readonly ProviderCall[]
   /** Requests made after the recorded replies ran out. Always zero when the budget holds. */
@@ -359,13 +367,13 @@ export function createCompositionLane(
   })
 
   return {
-    async generate(request, attemptLimit) {
+    async generate(request, attemptLimit, accept) {
       const response = await handleRequest(
         new Request(`${PROJECT_URL}/functions/v1/generate-workout`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Accept: attemptLimit === 1 ? GENERATION_SINGLE_ATTEMPT_ACCEPT : GENERATION_ERROR_ACCEPT,
+            Accept: accept ?? (attemptLimit === 1 ? GENERATION_SINGLE_ATTEMPT_ACCEPT : GENERATION_ERROR_ACCEPT),
             Authorization: `Bearer ${ACCESS_TOKEN}`,
             'x-request-id': request.request_id,
           },
