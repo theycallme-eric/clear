@@ -26,9 +26,16 @@ import type { Page, Route } from '@playwright/test'
 import { readE2eEnv } from '../../scripts/e2e/env.mjs'
 import {
   GENERATION_SINGLE_ATTEMPT_ACCEPT,
+  exerciseSetLogRowSchema,
   generationRequestSchema,
   type GenerationRequest,
+  type TrainingContextRow,
 } from '../../src/state/schemas'
+import {
+  isSetObservationMutation,
+  type SetObservationAck,
+  type SetObservationHead,
+} from '../../src/state/set-observation-mutation'
 import { createCandidatesDouble } from '../../src/test/candidates-double'
 import {
   LANE_LOCATION_ID,
@@ -44,6 +51,17 @@ import { test as scanned } from '../fixtures'
 
 const e2e = readE2eEnv()
 const REPO_ROOT = resolve(import.meta.dirname, '..', '..')
+
+/**
+ * V4 TASK-014 (repair 1): how long the synthetic `training_contexts` read
+ * takes to answer. The hosted read lands a network round trip after Review
+ * has drawn its composition (~370 ms observed on the disposable backend), so
+ * the row shows the composed load until it does; answering at once let a
+ * spec read the row before the read landed and still pass offline. Longer
+ * than the hosted figure, so a spec that does not wait for the read fails
+ * here as it would live.
+ */
+export const SYNTHETIC_CONTEXTS_LATENCY_MS = 1_000
 
 /** A local run with no public Supabase values: the spec serves its own origin. */
 export const SYNTHETIC_ORIGIN_NEEDED = !e2e.usesExternalTarget && (e2e.url === null || e2e.anonKey === null)
@@ -133,6 +151,12 @@ export interface OfflineAppOptions {
   readonly token?: string
   /** True on the disposable backend: only the two functions are answered here. */
   readonly live: boolean
+  /**
+   * V4 TASK-014, synthetic only: the athlete's stored prepared movement
+   * records, answered to the `training_contexts` read. The caller may change
+   * the array between reads (a later refresh). Live, the real table answers.
+   */
+  readonly contexts?: TrainingContextRow[]
 }
 
 export interface FunctionCall {
@@ -199,9 +223,10 @@ export async function installOfflineApp(page: Page, options: OfflineAppOptions) 
     return route.abort('blockedbyclient')
   })
 
-  if (!options.live) await installSynthetic(page, options, store, unexpected, blockResults)
+  const setMutations: SetObservationAck[] = []
+  if (!options.live) await installSynthetic(page, options, store, unexpected, blockResults, setMutations)
 
-  return { lane, store, generations, sections, unexpected, blockResults, guard }
+  return { lane, store, generations, sections, unexpected, blockResults, setMutations, guard }
 }
 
 /** Everything the disposable backend answers live, answered in the page. */
@@ -211,8 +236,11 @@ async function installSynthetic(
   store: ReturnType<typeof createSessionDouble>,
   unexpected: string[],
   blockResults: unknown[],
+  setMutations: SetObservationAck[],
 ) {
   const token = options.token ?? 'synthetic-v4-session'
+  // V4 TASK-014: each observation's current head, so a replay is answered as one.
+  const heads = new Map<string, SetObservationHead>()
   const STORE = 'https://synthetic-v4.store.invalid'
   const names = new Map(seededCatalog().map((exercise) => [exercise.id, exercise.name]))
   const candidates = (goal: string | null) => createCandidatesDouble({
@@ -259,6 +287,12 @@ async function installSynthetic(
           .map((row) => (embeds
             ? { ...row, workout_sections: saved.sections.filter((section) => section.session_id === row.id).map((section) => ({ section_type: section.section_type })) }
             : row)))
+      }
+      // V4 TASK-014: Review's read of the stored prepared movement records,
+      // answered after a hosted-like round trip (see SYNTHETIC_CONTEXTS_LATENCY_MS).
+      if (name === 'training_contexts') {
+        await new Promise((settle) => setTimeout(settle, SYNTHETIC_CONTEXTS_LATENCY_MS))
+        return reply(options.contexts ?? [])
       }
       if (name === 'exercise_definitions') {
         const id = url.searchParams.get('id')?.replace(/^eq\./, '') ?? ''
@@ -309,6 +343,36 @@ async function installSynthetic(
         const args = JSON.parse(body) as Record<string, unknown>
         delete args.p_training_context
         return forward(route, store.fetch, '/rpc/complete_session', JSON.stringify(args))
+      }
+      // V4 TASK-014: a logged set — migration 28's one writer, transcribed: the
+      // observation stored as sent at its revision, a replay answered as one.
+      if (name === 'mutate_set_observation') {
+        const p = JSON.parse(body) as Record<string, unknown> & { p_values: Record<string, unknown> }
+        const mutation = {
+          observation_id: p.p_observation_id, mutation_id: p.p_mutation_id, revision: p.p_revision,
+          expected_revision: p.p_expected_revision, operation: p.p_operation,
+          exercise_id: p.p_exercise_id, set_number: p.p_set_number, values: p.p_values,
+        }
+        if (!isSetObservationMutation(mutation) || mutation.operation !== 'insert') {
+          unexpected.push(`invalid ${name}`)
+          return reply({ code: 'PGRST000', message: 'Unsupported synthetic set mutation.' }, 400)
+        }
+        const previous = heads.get(mutation.observation_id)
+        if (previous?.mutation_id === mutation.mutation_id) return reply({ outcome: 'replayed', mutation, head: previous })
+        const row = exerciseSetLogRowSchema.parse({
+          id: mutation.observation_id, workout_exercise_id: mutation.exercise_id,
+          prescription_revision_status: 'active', set_number: mutation.set_number,
+          actual_reps: null, actual_duration_seconds: null, actual_distance: null,
+          actual_distance_unit: null, weight: null, weight_unit: 'lb', rpe: null,
+          is_warmup_set: false, created_at: new Date().toISOString(), effort: null,
+          ...mutation.values,
+          mutation_revision: mutation.revision, last_mutation_id: mutation.mutation_id,
+        })
+        store.logSet(row)
+        const ack: SetObservationAck = { outcome: 'applied', mutation, head: { revision: mutation.revision, mutation_id: mutation.mutation_id, cleared: false, row } }
+        heads.set(mutation.observation_id, ack.head)
+        setMutations.push(ack)
+        return reply(ack)
       }
       if (['anchor_evidence', 'constraints_in_force', 'conditioning_history'].includes(name)) return reply([])
       // Completion's own bookkeeping: no anchors to store, and no favorite to credit.

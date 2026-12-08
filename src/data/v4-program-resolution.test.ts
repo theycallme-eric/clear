@@ -36,7 +36,10 @@ import {
   type GenerationContext,
 } from '../state/generation-form'
 import { quickStartPlan } from '../state/home'
-import { prescriptionSiteKey, reviewLoadSuggestions } from '../state/load-suggestions'
+import { prescriptionSiteKey } from '../state/load-suggestions'
+import { preparedTargets } from '../state/v4-accepted-target'
+import { ADVISORY_POLICY_VERSION } from '../state/v4-prepared-versions'
+import { rowPayload, targetContextRow } from '../test/v4-target-fixtures'
 import { sessionRead } from '../state/progression'
 import {
   BALANCED_PROGRAM,
@@ -94,7 +97,7 @@ import {
   TODAY,
 } from '../test/generation-prompt-fixtures'
 import { claudeResponse, VALID_RESPONSE } from '../test/generation-response-fixtures'
-import { anchorRow, evidenceRows, suggestionAcceptance } from '../test/load-suggestion-fixtures'
+import { evidenceRows, suggestionAcceptance } from '../test/load-suggestion-fixtures'
 
 type Goal = Enums<'goal_preset'>
 type Experience = Enums<'experience_level'>
@@ -744,10 +747,26 @@ describe('AC-V4-005-04 superseded Goal and Experience instructions are gone at t
     // Not vacuous: Recovery, the program's one mode, still holds the load.
     expect(accessory('active_recovery')).not.toEqual(balanced)
 
+    // V4 TASK-014: Review's suggestion is the prepared decision (here a
+    // supported increase), read under the composition's own program.
+    const squatKey = 'movement|back-squat|barbell|primary_lift|standard|kg|fixed:8'
+    const increase = {
+      rule_version: ADVISORY_POLICY_VERSION, kind: 'increase' as const,
+      suggested: { value: 105, unit: 'kg' as const, per_hand: false },
+      evidence: { context_key: squatKey, source_revision: 2, digest: null },
+    }
+    const record = targetContextRow('a0000001-0000-4000-8000-000000000000', {
+      context_key: squatKey, exercise_id: 'back-squat', equipment_used: 'barbell',
+      payload: rowPayload({
+        role: 'primary', decision: increase, increase_valid_through: '2026-09-30',
+        reference: { load: { value: 100, unit: 'kg', per_hand: false }, reps: 8, date: '2026-09-18' },
+      }),
+    })
     const review = (goal: Goal | null) => {
       const acceptance: SessionAcceptance = { ...suggestionAcceptance(), goal_preset: goal }
-      return [...reviewLoadSuggestions({ acceptance, anchors: [anchorRow()], evidence: evidenceRows() }).entries()]
+      return [...preparedTargets({ acceptance, contexts: [record], weightUnit: 'kg' }).entries()]
     }
+    expect(review('balanced').map(([, target]) => target.suggested.value)).toEqual([105])
     for (const goal of [...LEGACY_GOALS, null]) expect(review(goal)).toEqual(review('balanced'))
     expect(review('active_recovery')).not.toEqual(review('balanced'))
   })

@@ -1,7 +1,8 @@
 /** The existing Review movement presentation; state and handoffs stay in Review. */
 
 import { distinctLoadText, type ReviewExerciseView } from '../state/review'
-import type { LoadOverride, LoadSuggestionView } from '../state/load-suggestions'
+import type { LoadOverride } from '../state/load-suggestions'
+import type { PreparedTarget } from '../state/v4-accepted-target'
 import { ExerciseSwapControls } from './exercise-swap'
 import { LoadSuggestionButton } from './load-suggestion'
 import { MovementIdentity } from './movement-presentation'
@@ -35,8 +36,12 @@ export function ReviewExerciseRow({
   /** A superset or circuit member: the group, not the row, states the rest. */
   inRounds: boolean
   exercise: ReviewExerciseView
-  /** Null where there is no anchor — a state, and it renders nothing. */
-  suggestion: LoadSuggestionView | null
+  /**
+   * V4 TASK-014: the supported prepared target this row shows and accepts, or
+   * null where guidance is unsupported — a state, and it renders nothing. The
+   * number itself is in `exercise.load`, read from the accepted composition.
+   */
+  suggestion: PreparedTarget | null
   override: LoadOverride | null
   onExplain: () => void
 }) {
@@ -56,7 +61,7 @@ export function ReviewExerciseRow({
       />
       {rest === null ? null : <p style={{ margin: 0 }}>{rest}</p>}
       {suggestion !== null && (
-        <LoadSuggestionButton suggestion={suggestion} override={override} onOpen={onExplain} />
+        <LoadSuggestionButton target={suggestion} override={override} onOpen={onExplain} />
       )}
       <ExerciseSwapControls slot={exercise.key} exerciseId={exercise.exerciseId} actions="undo" />
     </div>

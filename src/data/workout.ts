@@ -45,6 +45,7 @@ import {
   type ExerciseSetLogRow,
 } from '../state/schemas'
 import { createAnchorsClient, type AnchorsClient } from './anchors'
+import { createTrainingContextsClient, type TrainingContextsClient } from './training-contexts'
 import type { AuthClient } from './auth'
 import { createCandidatesClient, type CandidatesClient } from './candidates'
 import { createConditioningClient, type ConditioningClient } from './conditioning'
@@ -158,6 +159,13 @@ export interface WorkoutClients {
    */
   readonly anchors: AnchorsClient
   /**
+   * V4 TASK-014: the athlete's prepared movement records (TASK-012), read by
+   * Review for the target each prescription shows and accepts — the same
+   * stored decisions generation's bounded lookup reads. Here for the reason
+   * `history` is: the token as it is at the moment of the call.
+   */
+  readonly trainingContexts: TrainingContextsClient
+  /**
    * FAV-01's favorites. Here for the reason `history` is — the token as it is
    * at the moment of the call — and because completion has to reach it: a
    * restarted favorite's counter is bumped by `sessions.complete` below, and a
@@ -215,6 +223,9 @@ export function createWorkoutClients({
 
   /** OVR-03's conditioning read, built the same way and carrying the same token. */
   const conditioning = createConditioningClient({ auth, supabase })
+
+  /** V4 TASK-014's prepared-record read, built the same way and carrying the same token. */
+  const trainingContexts = createTrainingContextsClient({ auth, supabase })
 
   /** FAV-01's favorites, assembled per call around the live token. */
   const favoritesFor = async (): Promise<Result<FavoritesClient>> => {
@@ -614,6 +625,7 @@ export function createWorkoutClients({
     favorites,
     candidates,
     anchors,
+    trainingContexts,
   }
 }
 
@@ -671,6 +683,7 @@ export function unconfiguredWorkoutClients(): WorkoutClients {
     conditioning: { history: refusal },
     candidates: { retrieve: refusal },
     anchors: { evidence: refusal, list: refusal, recompute: refusal },
+    trainingContexts: { movements: refusal },
     favorites: {
       list: refusal,
       save: refusal,

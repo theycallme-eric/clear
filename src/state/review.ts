@@ -54,6 +54,7 @@ import { acceptanceIntensityEffect, intensityLabelOf } from './conditioning-inte
 import { formatFocus } from './history'
 import { ladderRoundReadings, type LadderRoundReading } from './ladder'
 import { prescriptionSiteKey } from './load-suggestions'
+import { acceptedTargetText } from './v4-accepted-target'
 import { sectionTypeLabel } from './onboarding'
 import { exerciseName, prescriptionText, restText, targetText } from './prescription'
 import type {
@@ -89,7 +90,11 @@ export interface ReviewExerciseView {
   readonly roundTarget: string | null
   /** The equipment the prescription was composed for, in the user's words. */
   readonly equipment: string
-  /** `75% 1RM`, `2 RIR`, `Bodyweight` — null when the guidance says nothing. */
+  /**
+   * `75% 1RM`, `2 RIR`, `Bodyweight` — null when the guidance says nothing.
+   * V4 TASK-014: an accepted target states its own load, unit and per-hand
+   * meaning (`25 lb per hand`), in the words `/workout` and History use.
+   */
   readonly load: string | null
   /**
    * `Rest 90s`, or null. A zero rest is never rendered as one. Null for a
@@ -565,7 +570,7 @@ function reviewExercise(
     prescription: prescriptionText(exercise),
     roundTarget: inCountedRounds ? targetText(exercise) : null,
     equipment: equipmentName(exercise.equipment),
-    load: loadText(exercise.load_type, exercise.load_value, weightUnit),
+    load: acceptedTargetText(exercise) ?? loadText(exercise.load_type, exercise.load_value, weightUnit),
     // `restText` rather than a second sentence about the same column: the rest
     // a briefing promises and the rest the workout screen runs are one fact.
     // A timed format's movement states none (C11): see `rest` above.

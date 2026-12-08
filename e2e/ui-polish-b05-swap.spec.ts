@@ -290,7 +290,7 @@ async function syntheticReview(page: Page, mode: CandidateMode, skin: 'clear' | 
     if (request.method() === 'GET') {
       if (name === 'profiles') return reply([onboardedProfile({ id: OWNER, goal_preset: 'strength' })])
       if (name === 'locations') return reply([fixtureLocation({ id: acceptance.location_id!, user_id: OWNER, tier: 'full' })])
-      if (['workout_sessions', 'load_anchors', 'location_equipment', 'saved_workout_attempts', 'saved_workouts', 'rest_days'].includes(name)) {
+      if (['workout_sessions', 'load_anchors', 'training_contexts', 'location_equipment', 'saved_workout_attempts', 'saved_workouts', 'rest_days'].includes(name)) {
         return reply([])
       }
       unexpected.push(`GET ${url.pathname}`)

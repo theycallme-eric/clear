@@ -105,6 +105,10 @@ Catalog access, Supabase clients, repositories, and persistence adapters belong 
   derivation), the stored record states and the catalog's primary patterns (once per client); the
   saving session is read on its own only when it is older than the window. Never fails the save — a
   failed or slow computation (20 s bound) is a `failed` document the database records.
+- `training-contexts.ts` (workout v4 TASK-014, REQ-014) — Review's read of the athlete's stored
+  prepared movement records (`training_contexts`, `kind = movement`, newest first, at most
+  `PREPARED_TARGETS_ROW_LIMIT`), as RLS shows them, with reads retried as `read-retry.ts` retries
+  them. Mounted as `WorkoutClients.trainingContexts`. Writes nothing.
 - `read-retry.ts` — `retryingReads(fetch)`: reads only (`GET`/`HEAD` and `session_as_performed`)
   retried through 500/502/503/504 or a dropped connection, 3 tries; writes go out once. `records(userId)` reads the stored
   records. `sessions.ts` sends the completion with it and falls back to `complete_session` on a

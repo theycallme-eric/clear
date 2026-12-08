@@ -32,10 +32,13 @@ import type {
   GenerationRequest,
   LoadAnchorRow,
   Prescription,
+  TrainingContextRow,
   WorkoutBlock,
   WorkoutSection,
 } from '../state/schemas'
+import { ADVISORY_POLICY_VERSION } from '../state/v4-prepared-versions'
 import { LANE_LOCATION_ID, LANE_USER_ID, type LaneConfiguration } from './generation-reliability/composition-lane'
+import { rowPayload, targetContextRow } from './v4-target-fixtures'
 
 /** A Home gym: dumbbells and kettlebells, the Balanced program's pools. */
 export const INTENSITY_LANE: LaneConfiguration = {
@@ -327,4 +330,46 @@ export function intensityEvidence(): AnchorEvidenceRow[] {
       rpe: 7.5,
     })),
   )
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// The athlete's prepared records, for Review's suggested targets (V4 TASK-014)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Each lift's comparable context: its section, block format and rep band. */
+const LIFT_CONTEXTS = {
+  rdl: { section: 'primary_lift', format: 'standard', band: 'fixed:5', value: 50 },
+  'three-point-row': { section: 'accessory', format: 'superset', band: 'fixed:10', value: 40 },
+  'db-incline-press': { section: 'accessory', format: 'superset', band: 'fixed:10', value: 35 },
+} as const
+
+export type IntensityLift = keyof typeof LIFT_CONTEXTS
+
+/**
+ * The stored prepared movement records Review reads since V4 TASK-014 (in
+ * place of the anchors above): for each named lift, a ready hold of the load
+ * its anchor stood for, per hand, in pounds. A lift left out has no record, so
+ * its row keeps the composed guidance.
+ */
+export function intensityContexts(
+  lifts: readonly IntensityLift[] = ['rdl', 'three-point-row', 'db-incline-press'],
+): TrainingContextRow[] {
+  return lifts.map((exerciseId) => {
+    const { section, format, band, value } = LIFT_CONTEXTS[exerciseId]
+    const contextKey = ['movement', exerciseId, 'dumbbells', section, format, 'lb', band].join('|')
+    const load = { value, unit: 'lb' as const, per_hand: true }
+    return targetContextRow(LANE_USER_ID, {
+      context_key: contextKey,
+      exercise_id: exerciseId,
+      equipment_used: 'dumbbells',
+      payload: rowPayload({
+        structure_type: format,
+        reference: { load, reps: null, date: LAST_SESSION_DATE },
+        decision: {
+          rule_version: ADVISORY_POLICY_VERSION, kind: 'hold', suggested: load,
+          evidence: { context_key: contextKey, source_revision: 1, digest: null },
+        },
+      }),
+    })
+  })
 }

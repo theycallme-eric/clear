@@ -74,7 +74,7 @@ import { initialDraft, requestFrom, resolveGeneration, withIntensity } from '../
 import { historyEntries, type HistorySessionEntry } from '../state/history'
 import { recentWorkouts } from '../state/home'
 import { INTENSITY_BY_GOAL } from '../state/intensity'
-import { applyLoadOverrides, reviewLoadSuggestions } from '../state/load-suggestions'
+import { acceptTargets, preparedTargets } from '../state/v4-accepted-target'
 import { programIntensityStart, resolveProgram } from '../state/program'
 import { reviewBriefing } from '../state/review'
 import {
@@ -107,7 +107,7 @@ import {
   LOWER_INTENSITY,
   higherDemandWorkout,
   intensityAnchors,
-  intensityEvidence,
+  intensityContexts,
   intensityRequest,
   lowerDemandWorkout,
   omittedConditioningWorkout,
@@ -178,14 +178,9 @@ function reviewLifting(acceptance: SessionAcceptance) {
   return unkeyed(reviewBriefing(acceptance, 'lb').sections.filter((section) => isLifting(section.type)))
 }
 
-/** Review's load suggestion for every anchored lift, by site. */
+/** Review's suggested target for every lift with a supported prepared decision, by site. */
 function suggestionsOf(acceptance: SessionAcceptance) {
-  return reviewLoadSuggestions({
-    acceptance,
-    anchors: intensityAnchors(),
-    evidence: intensityEvidence(),
-    weightUnit: 'lb',
-  })
+  return preparedTargets({ acceptance, contexts: intensityContexts(), weightUnit: 'lb' })
 }
 
 /** The user message with the request id and the two intensity lines set aside. */
@@ -233,18 +228,18 @@ describe('AC-V4-007-01 two requests identical but for Intensity: identical lifti
     const accessoryRows = rows.find((section) => section.type === 'accessory')?.blocks[0].exercises ?? []
     expect(accessoryRows.map((row) => row.load)).toEqual(['Match last session', '2 RIR'])
 
-    // Review's load guidance — a number for each anchored lift — is the same.
+    // Review's load guidance — a number for each lift with a prepared decision — is the same.
     const lowerSuggestions = suggestionsOf(lower)
     const higherSuggestions = suggestionsOf(higher)
     const lifting = [...lowerSuggestions.keys()]
     expect(lifting).toHaveLength(3)
     for (const key of lifting) {
-      expect(lowerSuggestions.get(key)?.weight, key).toBeGreaterThan(0)
+      expect(lowerSuggestions.get(key)?.suggested.value, key).toBeGreaterThan(0)
       expect(higherSuggestions.get(key), key).toEqual(lowerSuggestions.get(key))
     }
-    // …and the acceptance built from it (rep advance included) is the same.
+    // …and the acceptance built from it (its provenance included) is the same.
     const accepted = (acceptance: SessionAcceptance) =>
-      liftingOf(applyLoadOverrides(acceptance, new Map(), suggestionsOf(acceptance)))
+      liftingOf(acceptTargets(acceptance, suggestionsOf(acceptance), new Map()))
     expect(accepted(higher)).toEqual(accepted(lower))
   })
 
@@ -348,13 +343,13 @@ describe('AC-V4-007-02 no lifting number reads Intensity; Home’s average is no
       workout: base,
     })
     const reference = suggestionsOf(acceptance(1))
-    expect([...reference.values()].map((view) => view.weight)).toEqual([
+    expect([...reference.values()].map((view) => view.suggested.value)).toEqual([
       expect.any(Number), expect.any(Number), expect.any(Number),
     ])
     for (const intensity of INTENSITIES) {
       expect(suggestionsOf(acceptance(intensity)), `intensity ${intensity}`).toEqual(reference)
-      const accepted = applyLoadOverrides(acceptance(intensity), new Map(), suggestionsOf(acceptance(intensity)))
-      expect(accepted.workout).toEqual(applyLoadOverrides(acceptance(1), new Map(), reference).workout)
+      const accepted = acceptTargets(acceptance(intensity), suggestionsOf(acceptance(intensity)), new Map())
+      expect(accepted.workout).toEqual(acceptTargets(acceptance(1), reference, new Map()).workout)
     }
   })
 
@@ -370,6 +365,7 @@ describe('AC-V4-007-02 no lifting number reads Intensity; Home’s average is no
     for (const file of [
       'supabase/functions/_shared/weight-fill.ts',
       'src/state/load-suggestions.ts',
+      'src/state/v4-accepted-target.ts',
     ]) {
       expect(read(file), file).not.toMatch(/effective_intensity|effectiveIntensity|requested_intensity|requestedIntensity|INTENSITY_TARGET_RPE|SUGGESTION_TARGET_RPE|targetRirFor|suggestionTargetRir/)
     }

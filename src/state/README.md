@@ -189,6 +189,22 @@ band and the decision's direction, never a load. `PREPARED_CONTEXT_BOUND` declar
 versioned. `v4-prepared-versions.ts` holds the two policy versions a record is read against, so the
 Edge Functions need not import the engine.
 
+## The prepared target on Review, accepted with its provenance (workout v4 TASK-014)
+
+`v4-accepted-target.ts` (pure) is Review's reading of TASK-012's stored records and the accepted
+target it becomes. `preparedTargets` finds each composed prescription's record by TASK-011's own
+context key (`targetContext` → `advisoryContextKey`: movement, equipment, section, format, the
+profile's unit, rep band; nothing outside the engine's scope) and reads it through
+`preparedMovementGuidance` on the composition's day and Recovery request — the reading generation
+uses; defaults give no entry, so the row shows no number. `acceptTargets` is what Review shows and
+Start persists: the suggestion, or the athlete's override (`load-suggestions.ts`'s `LoadOverride`),
+as the prescription's `absolute` load with TASK-002's `load_recommendation` provenance (a held
+reference is recorded as a `hold` under `PREPARED_GUIDANCE_VERSION`). `acceptedTargetText` /
+`acceptedTargetLoad` / `acceptedTargetPrefill` read the accepted target back from a saved row for
+`/workout`, History and the first set's editable starting weight; a logged weight is never read
+into it. `load-suggestions.ts` keeps only the site key, the override and the words: OVR-01c's
+anchor-only suggestion and its rep advance are gone. `training-context-queries.ts` is the read.
+
 ## Reps/time conditioning and scheduled ladders (workout v4 TASK-010)
 
 `conditioning-modality.ts` (pure, Deno-importable) states what new work may prescribe, for every

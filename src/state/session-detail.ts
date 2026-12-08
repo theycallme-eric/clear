@@ -33,6 +33,7 @@ import { formatDay, formatFocus } from './history'
 import { moodStep, type MoodStep } from './mood'
 import { prescriptionText, exerciseName } from './prescription'
 import { equipmentName, requiredEquipment } from './review'
+import { acceptedTargetText } from './v4-accepted-target'
 import type {
   BlockMovementResultRow,
   BlockResultRow,
@@ -96,6 +97,13 @@ export interface ExerciseDetailView {
   readonly prescription: string
   /** Historical equipment when available; absent fixture/legacy values stay absent. */
   readonly equipment?: string
+  /**
+   * V4 TASK-014: the accepted target this prescription recorded with its
+   * provenance (`25 lb per hand`), read from the saved row — never today's
+   * suggestion, and never a performed weight. Absent or null on a prescription
+   * accepted without one (every legacy session), which shows none as before.
+   */
+  readonly target?: string | null
   readonly status: Enums<'execution_status'>
   readonly statusLabel: string
   readonly lineage: PrescriptionLineage
@@ -446,6 +454,7 @@ function exerciseDetail(
     name: exerciseName(exercise.exercise_id),
     prescription: prescriptionText(exercise),
     equipment: equipmentName(exercise.equipment_used),
+    target: acceptedTargetText(exercise),
     status: exercise.execution_status,
     statusLabel: STATUS_LABELS[exercise.execution_status],
     lineage,

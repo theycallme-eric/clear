@@ -69,7 +69,7 @@ async function syntheticReview(page: Page) {
       if (name === 'locations') return reply([fixtureLocation({
         id: ACCEPTANCE.location_id!, user_id: OWNER, tier: 'full',
       })])
-      if (['workout_sessions', 'load_anchors', 'location_equipment', 'saved_workout_attempts',
+      if (['workout_sessions', 'load_anchors', 'training_contexts', 'location_equipment', 'saved_workout_attempts',
         'saved_workouts', 'rest_days'].includes(name)) return reply([])
     }
     if (request.method() === 'POST' && url.pathname.includes('/rpc/')) {

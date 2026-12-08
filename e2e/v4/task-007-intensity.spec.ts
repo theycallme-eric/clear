@@ -13,7 +13,7 @@
  *
  *   AC-V4-007-01  the two Reviews' anchor and accessory rows — sets × reps,
  *                 load guidance (the suggested weight from the athlete's
- *                 anchors, "Match last session", "2 RIR") and rest — are
+ *                 prepared records since V4 TASK-014, "2 RIR") and rest — are
  *                 identical; the Conditioning groups differ; Duration is the
  *                 same 45 minutes.
  *   AC-V4-007-03  (recovery path) the omitted-conditioning Review has no
@@ -68,6 +68,7 @@ import {
   INTENSITY_TITLE,
   higherDemandWorkout,
   intensityAnchors,
+  intensityContexts,
   intensityEvidence,
   lowerDemandWorkout,
   omittedConditioningWorkout,
@@ -257,6 +258,10 @@ async function syntheticApp(page: Page, replies: readonly ProviderReply[]) {
       }
       if (name === 'saved_workouts') return reply(favorites)
       if (name === 'load_anchors') return reply(intensityAnchors())
+      // V4 TASK-014: Review's suggested targets are the athlete's stored
+      // prepared records — the anchor and the first accessory have one; the
+      // second accessory has none and keeps its composed `2 RIR`.
+      if (name === 'training_contexts') return reply(SUGGESTED_LIFTS)
       if (name === 'exercise_definitions') {
         const id = url.searchParams.get('id')?.replace(/^eq\./, '') ?? ''
         return reply(names.has(id)
@@ -307,6 +312,9 @@ async function syntheticApp(page: Page, replies: readonly ProviderReply[]) {
 // Readers
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** The lifts with a prepared record (V4 TASK-014), and what their rows then state. */
+const SUGGESTED_LIFTS = intensityContexts(['rdl', 'three-point-row'])
+
 const GENERATE = 'Generate workout'
 const LIFTING_TITLES = /^(Anchor|Primary lift|Accessories|Accessory)$/
 
@@ -351,8 +359,9 @@ async function factReadings(page: Page) {
  * entrance transition happens to be.
  */
 async function groups(page: Page) {
-  // Load suggestions arrive with the anchor reads: one per anchored lift.
-  await expect(page.locator('main').getByRole('button', { name: /^Suggested \d/ })).toHaveCount(3)
+  // Load suggestions arrive with the prepared-record read: one per lift with a
+  // record (V4 TASK-014; the anchors no longer reach Review).
+  await expect(page.locator('main').getByRole('button', { name: /^Suggested \d/ })).toHaveCount(SUGGESTED_LIFTS.length)
   await routeEntrySettled(page)
   return page.locator('main .clr-movement-group').evaluateAll((elements) => {
     const text = (node: Element | null) => (node?.textContent ?? '').replace(/\s+/g, ' ').trim()
@@ -411,7 +420,9 @@ test.describe('V4 TASK-007 Intensity changes conditioning demand only, /generate
     expect(lifting(higher)).toEqual(lifting(lower))
     const anchorRows = lifting(lower)[0].rows
     expect(anchorRows.join(' ')).toMatch(/3 × 5 reps/)
-    expect(lifting(lower)[0].text).toMatch(/Suggested ?\d+(\.\d+)? lb/)
+    // The suggested weight is the anchor row's own target (V4 TASK-014), and its action says so.
+    expect(lifting(lower)[0].rows.join(' ')).toMatch(/3 × 5 reps ?50 lb per hand/)
+    expect(lifting(lower)[0].text).toMatch(/Suggested/)
     expect(lifting(lower).map((group) => group.text).join(' ')).toMatch(/2 RIR/)
     expect(lifting(lower).map((group) => group.text).join(' ')).toMatch(/Rest/)
     // Only conditioning demand differs: a swing in the circuit, a denser ladder.

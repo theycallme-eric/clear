@@ -20,7 +20,7 @@
   "targets": [
     {
       "path": "src/ui/block-panel.test.tsx",
-      "sha256": "bd5d35520400713d9f42b2c351de0297e5674f81e873e027e54f51fd7aa9aaee"
+      "sha256": "dcb1d96e8a9fc982469a3c54eb45fc77fe5d1fd7f66346f152b591711d3f6103"
     }
   ],
   "requiredCases": [

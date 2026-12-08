@@ -335,7 +335,8 @@ const STATUS_GLYPH: Record<ExerciseDetailView['status'], ReactNode> = {
 function LoggedExercise({ exercise, actual = null }: { exercise: ExerciseDetailView; actual?: MovementActualView | null }) {
   return (
     <div style={STACK_STYLE}>
-      <MovementIdentity name={exercise.name} prescription={exercise.prescription} equipment={exercise.equipment} />
+      {/* V4 TASK-014: the accepted target in the movement's own load slot, apart from the sets performed. */}
+      <MovementIdentity name={exercise.name} prescription={exercise.prescription} load={exercise.target ?? undefined} equipment={exercise.equipment} />
       <div className="clr-row" style={{ flexWrap: 'wrap', gap: 'var(--spacing-200)' }}>
         <span style={GLYPH_ROW_STYLE}>
           {STATUS_GLYPH[exercise.status]}

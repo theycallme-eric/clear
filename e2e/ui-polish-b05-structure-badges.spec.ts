@@ -265,7 +265,7 @@ async function syntheticApp(page: Page, mode: Mode = {}) {
           .map((exercise) => definitionFixture({ id: exercise.exercise_id })))
       }
       if (mode.active && name === 'workout_exercises') return reply(WORKOUT_EXERCISES)
-      if (['rest_days', 'load_anchors', 'location_equipment', 'saved_workouts', 'saved_workout_attempts',
+      if (['rest_days', 'load_anchors', 'training_contexts', 'location_equipment', 'saved_workouts', 'saved_workout_attempts',
         'saved_workout_completions', 'exercise_definitions'].includes(name)) return reply([])
     }
     if (request.method() === 'POST' && url.pathname.includes('/rpc/')) {

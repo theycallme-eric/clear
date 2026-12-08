@@ -89,6 +89,15 @@ Load = { value > 0, unit: 'lb' | 'kg', per_hand: boolean | null }
   the suggested load. `acceptedTargetOf` reads `recommendation` or `legacy` (a pre-V4 absolute
   target with no recorded provenance).
 - `advisoryDecisionSchema` is the decision type TASK-011 produces and TASK-012 stores.
+- **Producer (V4 TASK-014):** the client composes it at acceptance in one place,
+  `acceptTargets` (`src/state/v4-accepted-target.ts`), for a prescription whose Review row showed a
+  supported prepared target: `decision` is the stored decision shown, or — when the shared fallback
+  held the demonstrated reference — a `hold` of that load under `PREPARED_GUIDANCE_VERSION`
+  (`v4-prepared-guidance.1`) identified by the record's `context_key`, `source_revision` and
+  digest; `accepted` is the suggestion exactly, or the athlete's override (`source: 'override'`) in
+  the suggestion's unit and per-hand meaning. It is persisted whether or not the athlete overrode
+  anything. The existing `persist_session` stores it; no migration. A prescription with no supported
+  target carries no document (no `accepted: null` record is written).
 
 ## 5. Request program / input / policy meaning — `request_meaning` (v1)
 
@@ -216,7 +225,7 @@ CONTEXT` block without any load. A failure is the ordinary baseline, never a ref
 | TASK-009, TASK-016 | `preparationGuideSchema`, `anchorRehearsalLinks`, `readerContract`, saved-guide reading |
 | TASK-011 | `advisoryDecisionSchema`, `loadAmountSchema`, `evidenceIdentitySchema` |
 | TASK-012, TASK-013 | `training_contexts`, payload schemas, `compactTrainingContextSchema`, `trainingContextReading` |
-| TASK-014 | `loadRecommendationSchema`, `acceptedTargetOf` |
+| TASK-014 | `loadRecommendationSchema`, `acceptedTargetOf`, `preparedMovementGuidance` (produces `load_recommendation`) |
 | TASK-015 | `loadRangeSchema`, `prescribedLoadTarget` |
 | TASK-018 | readers above, `contractVersionFor`, `SNAPSHOT_SCHEMAS` |
 | TASK-020 | §6 gate and rollback |
