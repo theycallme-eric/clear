@@ -107,6 +107,28 @@ async function targetRow(page: Page, name: string) {
   }, name)
 }
 
+/**
+ * Review's read of the prepared movement records (`training_contexts`,
+ * `kind=movement`), to be awaited before reading a target row. Review draws
+ * the composition at once and the records land a round trip later (repair 1:
+ * live, ~370 ms after the heading), so until then every row shows its composed
+ * load and the inline "Reading load history" status.
+ */
+function preparedRead(page: Page) {
+  return page.waitForResponse((response) => {
+    const url = new URL(response.url())
+    return response.request().method() === 'GET' && url.pathname.endsWith('/rest/v1/training_contexts') &&
+      url.searchParams.get('kind') === 'eq.movement'
+  }, { timeout: 60_000 })
+}
+
+/** The read has answered and Review has drawn it: no loading or error status remains. */
+async function expectPreparedReadSettled(page: Page, read: ReturnType<typeof preparedRead>) {
+  expect((await read).ok(), 'Review read the prepared records').toBe(true)
+  await expect(page.getByText('Reading load history')).toHaveCount(0)
+  await expect(page.getByText('Suggested weights didn’t load')).toHaveCount(0)
+}
+
 /** The one movement panel on /workout, by its heading. */
 function movementCard(page: Page, name: string): Locator {
   return page.locator('main section').filter({ has: page.getByRole('heading', { name, exact: true }) }).last()
@@ -301,9 +323,14 @@ test.describe('V4 TASK-014 JOURNEY-007 suggested target → accepted snapshot �
     const { app, rpc, latestSessionId, refresh } = await setUp(page, (owner) => [targetContextRow(owner), pendingAnchorRow(owner)])
 
     // ── Review: the supported decision in the movement's own target row ────
+    const read = preparedRead(page)
     await generate(page, visit)
     expect(app.generations[0].accept).toBe(GENERATION_V4_ACCEPT)
-    expect(await targetRow(page, ROW.name)).toEqual({ prescription: '3 × 8–12 reps', load: '25 lb per hand' })
+    // Until the records (and the profile's unit) land, the row shows its
+    // composed load; then the prepared decision replaces it in the same slot.
+    await expectPreparedReadSettled(page, read)
+    await expect.poll(() => targetRow(page, ROW.name), { timeout: 15_000 })
+      .toEqual({ prescription: '3 × 8–12 reps', load: '25 lb per hand' })
     // No guidance → no number: the press and the pending anchor show none.
     const press = await targetRow(page, PRESS.name)
     expect(press?.prescription).toBe('3 × 8–12 reps')
@@ -447,7 +474,10 @@ test.describe('V4 TASK-014 JOURNEY-007 suggested target → accepted snapshot �
     // No record for any movement: nothing is supported.
     const { app, rpc, latestSessionId } = await setUp(page, () => [])
 
+    const read = preparedRead(page)
     await generate(page, visit)
+    // The absences below are read only once the records' read has answered.
+    await expectPreparedReadSettled(page, read)
     for (const name of [ROW.name, PRESS.name, 'rdl']) {
       const reading = await targetRow(page, name)
       expect(reading?.load ?? '', name).not.toMatch(WEIGHT)

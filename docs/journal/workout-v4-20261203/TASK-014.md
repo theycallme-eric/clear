@@ -300,6 +300,56 @@ edits reapplied before the candidate commit, and every check above ran after tha
   `persist_session`, `mutate_set_observation`, `complete_session_with_context`, `session_as_performed`)
   was not run here (no credentials); the controller's run is the proof.
 
+## Repair round 1 (2026-12-07, test and harness only)
+
+Verify `logs/TASK-014-a1-r0-de23cccf-…-verify.log`, run against the hosted backend: ENTRY-012 (320)
+passed; ENTRY-011/013 (390) failed on all three tries at `task-014-targets.spec.ts:306`, the row's
+load `2 RIR` where `25 lb per hand` was expected.
+
+**Cause (from the trace and each try's `error-context.md`).** It was a timing problem in the spec,
+not the product.
+- The live `GET training_contexts?…&kind=eq.movement` returned both inserted rows: the ready
+  `three-point-row` hold of 25 lb per hand (key
+  `movement|three-point-row|dumbbells|accessory|standard|lb|range:8-12`, policy
+  `v4-advisory-load.1`) and the pending `rdl` one. The profile unit was `lb`.
+- The response took about 370 ms and landed after the spec's one-shot `targetRow` read, which ran as
+  soon as the Review heading appeared.
+- Until the read lands, Review shows each row's composed load ("Reading load history" is shown
+  inline). That is the designed loading state.
+- On all three tries the page snapshot taken at failure already shows `25 lb per hand` and the
+  `Suggested 25 lb per hand` action in that row.
+- Offline, the page route answered the read at once, so the race never showed.
+- Nothing else diverged:
+  - Rows, RLS, filters, `status`, `policy_version` and the context key all matched.
+  - The hold has no date dependency.
+  - No refresh was involved: the records were inserted directly as the athlete before Generate.
+
+**Fix.**
+- Harness (`e2e/support/v4-offline-generation.ts`): the synthetic `training_contexts` read now
+  answers after `SYNTHETIC_CONTEXTS_LATENCY_MS` = 1,000 ms, longer than the hosted round trip. With
+  only this change, the committed spec failed offline exactly as it did live: line 306, `2 RIR`.
+- Spec (`e2e/v4/task-014-targets.spec.ts`): both cases register `preparedRead(page)` before Generate.
+  Each then waits for that response and for the loading/error status to clear
+  (`expectPreparedReadSettled`) before reading any Review row.
+- ENTRY-011 then polls the row (15 s, which also covers the profile unit) for the unchanged exact
+  assertion `{ prescription: '3 × 8–12 reps', load: '25 lb per hand' }`.
+- ENTRY-012's absences are now read only after the read has answered, so they can no longer pass
+  while it is still loading.
+- No assertion was loosened. No product code changed.
+- The same harness latency now also applies to `task-009`, `task-016` and `task-017`. Their Review
+  shows the existing loading status about a second longer. They do not read targets, and I did not
+  re-run them (they are earlier tasks' checks).
+
+**Verification (exact, no backend credentials here; the spec ran in its synthetic mode).**
+- Playwright `e2e/v4/task-014-targets.spec.ts --project=mobile` under the host lock:
+  - harness latency only: 1 failed (ENTRY-011 at line 306, `2 RIR`), 1 passed;
+  - with the spec fix: 2 passed.
+- `npx vitest run src/state/v4-accepted-target.test.ts --passWithNoTests=false`: 15 passed.
+- `npx tsc --noEmit`: exit 0.
+- `npm run lint`: exit 0, 0 errors, 172 warnings.
+- `npm run build`: exit 0.
+- `npm test`: exit 0, 302 files (301 passed, 1 skipped), 6915 passed, 37 skipped.
+
 ## Next action
 
 Controller: run the brief's commands with the backend credentials (`e2e/v4/task-014-targets.spec.ts`

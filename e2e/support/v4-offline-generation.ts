@@ -52,6 +52,17 @@ import { test as scanned } from '../fixtures'
 const e2e = readE2eEnv()
 const REPO_ROOT = resolve(import.meta.dirname, '..', '..')
 
+/**
+ * V4 TASK-014 (repair 1): how long the synthetic `training_contexts` read
+ * takes to answer. The hosted read lands a network round trip after Review
+ * has drawn its composition (~370 ms observed on the disposable backend), so
+ * the row shows the composed load until it does; answering at once let a
+ * spec read the row before the read landed and still pass offline. Longer
+ * than the hosted figure, so a spec that does not wait for the read fails
+ * here as it would live.
+ */
+export const SYNTHETIC_CONTEXTS_LATENCY_MS = 1_000
+
 /** A local run with no public Supabase values: the spec serves its own origin. */
 export const SYNTHETIC_ORIGIN_NEEDED = !e2e.usesExternalTarget && (e2e.url === null || e2e.anonKey === null)
 
@@ -277,8 +288,12 @@ async function installSynthetic(
             ? { ...row, workout_sections: saved.sections.filter((section) => section.session_id === row.id).map((section) => ({ section_type: section.section_type })) }
             : row)))
       }
-      // V4 TASK-014: Review's read of the stored prepared movement records.
-      if (name === 'training_contexts') return reply(options.contexts ?? [])
+      // V4 TASK-014: Review's read of the stored prepared movement records,
+      // answered after a hosted-like round trip (see SYNTHETIC_CONTEXTS_LATENCY_MS).
+      if (name === 'training_contexts') {
+        await new Promise((settle) => setTimeout(settle, SYNTHETIC_CONTEXTS_LATENCY_MS))
+        return reply(options.contexts ?? [])
+      }
       if (name === 'exercise_definitions') {
         const id = url.searchParams.get('id')?.replace(/^eq\./, '') ?? ''
         return reply(names.has(id) ? [{ id, name: names.get(id), coaching_cues: [], regression: null, progression: null }] : [])
