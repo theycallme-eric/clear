@@ -169,7 +169,9 @@ Intensity label. A future explicit marker would be a v2 document and a CHECK cha
   `load_type 'none'` (no number, never a midpoint); a guide section reads as a section with no blocks;
   favorites without V4 shapes are `4.2.0` and restore; `4.3.0` favorites answer the existing
   "saved before a change" message instead of failing. Producers are switched off by not sending the
-  capability. TASK-020 assembles and rehearses the complete fallback set.
+  capability. **Assembled and rehearsed in TASK-020**: `docs/specs/V4_FALLBACK_SET.md` (the schema kept,
+  the then-current functions redeployed, and this client with every reader kept, built with
+  `V4_CLIENT_RELEASE = 'fallback'`, which names the 4.2.0 reader and derives nothing).
 
 ## 7. Onboarding commit without a fabricated Experience — `complete_setup`
 

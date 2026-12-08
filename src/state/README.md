@@ -310,3 +310,13 @@ reference (failed refresh, older policy, expired increase); else ordinary defaul
 invalidated, no number). Since TASK-013 each movement payload carries the engine's own
 `increase_valid_through`, and the fallback lives in `v4-generation-context.ts`. The refresh document's schemas are in `schemas.ts`
 (`trainingContextRefreshSchema`). The data half is `src/data/v4-prepared-context.ts`.
+
+## Compatible fallback set (workout v4 TASK-020)
+
+`v4-fallback-set.ts` names what a V4 release falls back to (`docs/specs/V4_FALLBACK_SET.md`): the
+schema kept (`RETAINED_MIGRATIONS`), the then-current functions (`THEN_CURRENT_RELEASE`: the V4 base
+commit, prompt 5.4.0, contract 4.2.0) and this client's release switch. `V4_CLIENT_RELEASE` is `'v4'`;
+a rollback commit sets it to `'fallback'`, and `v4ClientWiring` then names the 4.2.0 reader
+(`GENERATION_ERROR_ACCEPT`), computes no prepared context at Finish and reads no prepared targets on
+Review, while every V4 reader stays. `releaseClients` in `src/app/auth-client.ts` is the one place the
+switch is applied. The offline rehearsal is `src/data/v4-fallback-set.test.ts`.
