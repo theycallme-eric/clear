@@ -36,6 +36,7 @@ import {
 } from '../state/errors'
 import {
   generationErrorResponseSchema,
+  GENERATION_ERROR_ACCEPT,
   GENERATION_V4_ACCEPT,
   generationRequestSchema,
   generationSuccessSchema,
@@ -312,6 +313,12 @@ export interface GenerationClientConfig {
   readonly requestId?: () => string
   /** The caller's local calendar day. Injected so boundary tests are stable. */
   readonly today?: () => string
+  /**
+   * V4 TASK-020: the reader this client names. `GENERATION_V4_ACCEPT` unless
+   * the build is the compatible fallback set's client (`v4-fallback-set.ts`),
+   * which names the 4.2.0 reader the then-current client did.
+   */
+  readonly accept?: typeof GENERATION_V4_ACCEPT | typeof GENERATION_ERROR_ACCEPT
 }
 
 function localToday(): string {
@@ -413,6 +420,9 @@ export function createGenerationClient(config: GenerationClientConfig): Generati
           // order: the functions are deployed before this client, because an
           // older function matches Accept exactly.
           accept: GENERATION_V4_ACCEPT,
+          // V4 TASK-020: the compatible fallback set's client names the 4.2.0
+          // reader instead (`v4-fallback-set.ts`).
+          ...(config.accept === undefined ? {} : { accept: config.accept }),
           [REQUEST_ID_HEADER]: requestId,
         },
         body: JSON.stringify(body),

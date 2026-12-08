@@ -695,6 +695,12 @@ its briefing from that same acceptance. `/workout`'s loggers and `/history/:id` 
 target from the saved row (`acceptedTargetText`); the first set's optional weight starts at it
 (`acceptedTargetPrefill`), and a logged weight stays that set's own actual.
 
+Workout v4 TASK-020 routes the workout and generation clients through one release switch:
+`appAuthClients` builds them with `releaseClients(V4_CLIENT_RELEASE, …)` (`src/state/v4-fallback-set.ts`).
+`'v4'` is the shipped wiring above; `'fallback'` is the compatible fallback set's client
+(`docs/specs/V4_FALLBACK_SET.md`): the 4.2.0 reader, no prepared-context refresh, no prepared targets,
+every reader kept.
+
 One thing genuinely cannot follow a token, and that is why `src/app/favicon.ts` exists: a favicon
 reads no stylesheet. The mark is therefore committed once per skin under `public/icons/`, outside
 `src/` because those two hexes are literal values the DS-08 gate correctly refuses in app-owned
