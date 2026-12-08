@@ -66,6 +66,23 @@ is guidance; the logged actual stays the set's one optional `weight`. `prescribe
 `range` | `scalar` (the legacy single target, as stored) | `none` | `unreadable` and has no midpoint.
 TASK-036's `prescribedLoad` read model is unchanged (`range: null`) until TASK-015 adopts this.
 
+**Consumer, switched off (V4 TASK-015).** `src/state/v4-load-range.ts`. `LOAD_RANGE_RULE` (TASK-036's
+`LOAD-RANGE-RULE`) is null — owner decision 4 (2026-12-02): ranges ship switched off until the owner
+sets it — so no producer emits a range. `conditioningRangeFor` is the gate a range must pass once the
+rule is set: loaded conditioning work (not bodyweight, no stated weight or percentage) on available
+equipment with configured steps, in a known unit, with a ready readable prepared record for the same
+movement, equipment, role and format that rests on confirmed observations and stores a range under the
+rule's source version, in the athlete's unit and the implement's per-hand meaning. It returns that
+stored range unchanged — no endpoint, formula, maximum or percentage is computed. `validate.ts`
+refuses a `load_range` in any reply (full generation, single and unit swap, section regeneration;
+`outputRangeViolations`, check 7) through the existing bounded correction; malformed bounds fail the
+output schema first. Review's in-memory swap carries a range only for the movement and equipment it
+was composed for (`swapInComposition`'s `original`; an undo restores it). Readers: the target row
+(`review.ts` `targetRowLoad`: range → accepted target → `loadText`) on Review, the set and circuit
+loggers and History, and `prescribedLoad` for the timed views, read `20–25 lb per hand` (never a
+midpoint; nothing for an unreadable range). Actuals stay one optional `weight`; TASK-011's adaptation
+excludes a ranged attempt (`conditioning_range`).
+
 ## 4. Accepted-recommendation provenance — `load_recommendation` (v1)
 
 On a composed prescription and on `workout_exercises.load_recommendation`.

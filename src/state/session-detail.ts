@@ -34,6 +34,7 @@ import { moodStep, type MoodStep } from './mood'
 import { prescriptionText, exerciseName } from './prescription'
 import { equipmentName, requiredEquipment } from './review'
 import { acceptedTargetText } from './v4-accepted-target'
+import { prescribedRangeText } from './v4-load-range'
 import type {
   BlockMovementResultRow,
   BlockResultRow,
@@ -102,6 +103,9 @@ export interface ExerciseDetailView {
    * provenance (`25 lb per hand`), read from the saved row — never today's
    * suggestion, and never a performed weight. Absent or null on a prescription
    * accepted without one (every legacy session), which shows none as before.
+   * V4 TASK-015: or the conditioning range the prescription carried
+   * (`20–25 lb per hand`), as prescribed that day — guidance, never the
+   * performed weight, which stays in the set table.
    */
   readonly target?: string | null
   readonly status: Enums<'execution_status'>
@@ -454,7 +458,7 @@ function exerciseDetail(
     name: exerciseName(exercise.exercise_id),
     prescription: prescriptionText(exercise),
     equipment: equipmentName(exercise.equipment_used),
-    target: acceptedTargetText(exercise),
+    target: prescribedRangeText(exercise) ?? acceptedTargetText(exercise),
     status: exercise.execution_status,
     statusLabel: STATUS_LABELS[exercise.execution_status],
     lineage,

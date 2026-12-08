@@ -37,6 +37,7 @@ logic; logging coverage is format-specific."
 | `target.text` | `workout_exercises.load_type`, `load_value`, `profiles.weight_unit` | `src/state/review.ts` `loadText` | The prescribed target in the guidance's own terms; null when the prescription states no load. |
 | `target.unit` | `profiles.weight_unit` | `src/state/set-logging.ts` `useShellWeightUnit` (live), Review's briefing unit | The profile's unit, for an absolute load only; null while unread, never guessed. |
 | `target.implement` | `workout_exercises.equipment_used` | `src/state/review.ts` `equipmentName` | The implement, named beside the movement. |
+| `target.range` | `workout_exercises.load_range` | `src/state/v4-load-range.ts` `prescribedRangeText` | A conditioning load range the prescription carries (V4 TASK-015): both bounds, one unit and the per-hand meaning (`20–25 lb per hand`), read from the row on Review, Workout and History. Never a midpoint or a performed weight; nothing for a range this build cannot read. No producer emits one while `LOAD-RANGE-RULE` is open. |
 | `target.suggestion` | `training_contexts.context_key`, `payload` | `src/state/v4-accepted-target.ts` `preparedTargets` | Review's suggested starting load (V4 TASK-014): the stored prepared decision, or its held reference, through the shared fallback. One number with its unit and per-hand meaning, never a range. Replaced OVR-01c's anchor-only `reviewLoadSuggestions`. |
 | `target.accepted` | `workout_exercises.load_type`, `load_value`, `load_recommendation` | `src/state/v4-accepted-target.ts` `acceptedTargetText` | The target accepted with its provenance (V4 TASK-014), read from the saved row on Review, Workout and History. Never a performed weight. |
 | `performed.set` | `exercise_set_logs.weight`, `weight_unit` | `src/state/session-detail.ts` `loggedSet` | The one weight actually used for a set, in the unit it was logged in. |
@@ -84,7 +85,11 @@ used. No current input establishes one:
   column in `database.types.ts`;
 - the reference cards' load strings are synthetic.
 
-So `prescribedLoad(...).range` is always `null`, with `rangeDependency: 'LOAD-RANGE-RULE'` (§5).
+So no producer emits a range, with `rangeDependency: 'LOAD-RANGE-RULE'` (§5). V4 TASK-015 shipped the
+reader ahead of a producer: `prescribedLoad(...).range` is the TASK-002 `load_range` document a
+prescription carries (else `null`), and its text is `prescribedRangeText`'s `20–25 lb per hand`. While
+`LOAD-RANGE-RULE` is open (`LOAD_RANGE_RULE = null` in `src/state/v4-load-range.ts`) generation refuses
+any range a reply carries, so stored rows carry none.
 
 ### Per-hand reading
 

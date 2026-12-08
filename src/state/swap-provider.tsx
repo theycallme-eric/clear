@@ -166,7 +166,7 @@ export function ReviewSwapProvider({
         if (!options.options.some((available) => available.exerciseId === option.exerciseId && available.equipment === option.equipment)) return
         const site = openFor
         setRead(null)
-        onSwapped(swapInComposition(composition, site, option), site)
+        onSwapped(swapInComposition(composition, site, option, original), site)
         // REQ-020: the pick is confirmed through the app's one toast queue —
         // the dialog has closed, and Review is where the user now reads it.
         toastQueue.show({ variant: 'positive', message: `Swapped in ${option.name}.` })
@@ -179,10 +179,11 @@ export function ReviewSwapProvider({
         const previous = undoTarget(site)
         if (previous === null) return
         onSwapped(
+          // V4 TASK-015: `original` restores the range composed for it.
           swapInComposition(composition, site, {
             exerciseId: previous.exercise_id,
             equipment: previous.equipment,
-          }),
+          }, original),
           site,
         )
       },
@@ -193,7 +194,7 @@ export function ReviewSwapProvider({
         return locked
       },
     }),
-    [composition, load, locked, onSwapped, openFor, options, retry, undoTarget, userId],
+    [composition, load, locked, onSwapped, openFor, options, original, retry, undoTarget, userId],
   )
 
   return (

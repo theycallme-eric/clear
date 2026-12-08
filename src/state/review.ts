@@ -55,6 +55,8 @@ import { formatFocus } from './history'
 import { ladderRoundReadings, type LadderRoundReading } from './ladder'
 import { prescriptionSiteKey } from './load-suggestions'
 import { acceptedTargetText } from './v4-accepted-target'
+import type { AcceptedTargetSource } from './v4-contracts'
+import { prescribedRangeText, type LoadRangeSource } from './v4-load-range'
 import { sectionTypeLabel } from './onboarding'
 import { exerciseName, prescriptionText, restText, targetText } from './prescription'
 import type {
@@ -311,6 +313,32 @@ export function loadText(
       if (loadValue === null) return null
       return weightUnit === null ? `${loadValue}` : `${loadValue} ${weightUnit}`
   }
+}
+
+/**
+ * What the ordinary target row's load slot reads for a prescription or saved
+ * row — the one reading Review, `/workout` and `/history/:id` share:
+ *
+ *   · V4 TASK-015: a conditioning range as its two bounds, unit and per-hand
+ *     meaning (`20–25 lb per hand`) — never a midpoint, and nothing for a
+ *     range this build cannot read;
+ *   · V4 TASK-014: else a target accepted with its provenance
+ *     (`25 lb per hand`);
+ *   · else the prescription's own single guidance, through `loadText`.
+ *
+ * A prescription carrying a range states no scalar load (TASK-002), so the
+ * three never compete. Read from the row alone: a later context refresh or a
+ * logged actual never changes it.
+ */
+export function targetRowLoad(
+  prescription: AcceptedTargetSource & LoadRangeSource,
+  weightUnit: BriefingWeightUnit | null,
+): string | null {
+  return (
+    prescribedRangeText(prescription) ??
+    acceptedTargetText(prescription) ??
+    (prescription.load_type === null ? null : loadText(prescription.load_type, prescription.load_value, weightUnit))
+  )
 }
 
 /** `Rest 90s between rounds`, for a block that rests between them. Zero is not rest. */
@@ -570,7 +598,7 @@ function reviewExercise(
     prescription: prescriptionText(exercise),
     roundTarget: inCountedRounds ? targetText(exercise) : null,
     equipment: equipmentName(exercise.equipment),
-    load: acceptedTargetText(exercise) ?? loadText(exercise.load_type, exercise.load_value, weightUnit),
+    load: targetRowLoad(exercise, weightUnit),
     // `restText` rather than a second sentence about the same column: the rest
     // a briefing promises and the rest the workout screen runs are one fact.
     // A timed format's movement states none (C11): see `rest` above.

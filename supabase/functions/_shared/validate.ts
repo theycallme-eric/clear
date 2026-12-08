@@ -48,6 +48,7 @@ import {
   conditioningModalityViolations,
   type ModalityRule,
 } from '../../../src/state/conditioning-modality.ts'
+import { outputRangeViolations } from '../../../src/state/v4-load-range.ts'
 import {
   CONTRACT_VERSION,
   type GenerationOutput,
@@ -1130,6 +1131,14 @@ export const MODALITY_CHECKS: Readonly<Record<ModalityRule, number>> = {
   scheduled_ladder: 6,
 }
 
+/**
+ * V4 REQ-015 (TASK-015): a load range in a reply, filed under check 7, the
+ * load-value check whose subject it shares. Generation-only like the others:
+ * storage accepts a well-formed range (migration 31's CHECKs), but a reply is
+ * never the reviewed range source, so `outputRangeViolations` refuses it.
+ */
+export const LOAD_RANGE_CHECK = 7
+
 /** Enough to correct, few enough that the retry addendum stays an addendum. */
 const MAX_REPORTED_VIOLATIONS = 10
 
@@ -1203,6 +1212,20 @@ export function validateComposition(
   })) {
     violations.push({
       check: MODALITY_CHECKS[violation.rule],
+      code: GenerationFailure.MALFORMED,
+      path: violation.path,
+      message: violation.message,
+    })
+  }
+
+  // V4 REQ-015 (TASK-015): a conditioning load range is the reviewed source's
+  // alone, and ranges ship switched off until LOAD-RANGE-RULE is set. A range
+  // a reply carries is refused through the same bounded correction, then the
+  // typed failure — never kept, never rewritten. Full generation and both
+  // swap modes reach this verdict.
+  for (const violation of outputRangeViolations(workout)) {
+    violations.push({
+      check: LOAD_RANGE_CHECK,
       code: GenerationFailure.MALFORMED,
       path: violation.path,
       message: violation.message,

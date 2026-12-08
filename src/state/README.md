@@ -205,6 +205,22 @@ reference is recorded as a `hold` under `PREPARED_GUIDANCE_VERSION`). `acceptedT
 into it. `load-suggestions.ts` keeps only the site key, the override and the words: OVR-01c's
 anchor-only suggestion and its rep advance are gone. `training-context-queries.ts` is the read.
 
+## Optional conditioning load ranges, switched off (workout v4 TASK-015)
+
+`v4-load-range.ts` (pure, Deno-importable) is the one place a conditioning load range is decided,
+validated and read. `LOAD_RANGE_RULE` is TASK-036's open `LOAD-RANGE-RULE` and is null: ranges ship
+switched off (owner decision 4, 2026-12-02), so no path emits one. `conditioningRangeFor` is the gate a
+range must pass once the rule is set — loaded conditioning work on available equipment with configured
+steps, a ready record for the same movement, equipment and format resting on confirmed history, a
+stored range under the rule's source version, in the athlete's unit and the implement's per-hand
+meaning — and returns that stored range unchanged (nothing is computed). `outputRangeViolations` is
+what `validate.ts` refuses in any reply (full generation and both swap modes), through the existing
+bounded correction. `loadRangeText` / `prescribedRangeText` read a range as `20–25 lb per hand`, never
+a midpoint; `review.ts`'s `targetRowLoad` is the target row's one reading (range, accepted target, or
+`loadText`) for Review, the set and circuit loggers, and History; `prescribedLoad` carries it to the
+timed views. Review's swap carries a range only for the movement it was composed for (`swap.ts`).
+Actuals stay the logged row's one optional `weight`.
+
 ## Reps/time conditioning and scheduled ladders (workout v4 TASK-010)
 
 `conditioning-modality.ts` (pure, Deno-importable) states what new work may prescribe, for every
