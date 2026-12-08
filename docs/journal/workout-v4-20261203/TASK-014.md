@@ -350,6 +350,75 @@ not the product.
 - `npm run build`: exit 0.
 - `npm test`: exit 0, 302 files (301 passed, 1 skipped), 6915 passed, 37 skipped.
 
+## Repair round 2 (2026-12-08, test code only)
+
+Review `reviews/TASK-014-a1-661fddcbea06.json` accepted all five criteria and JOURNEY-007. It found
+one regression outside this task's own checks, which also run in CI's preview e2e workflow:
+- `e2e/v4/task-007-intensity.spec.ts` passed 2/2 at base and failed 2/2 on the candidate.
+- The ui-polish request guards were likely affected too.
+
+**Cause.** Since this task, Review reads `training_contexts` instead of `load_anchors` /
+`anchor_evidence`, and two kinds of older spec did not account for that:
+- The TASK-007 spec still fed Review anchors and answered `training_contexts` with `[]`, so no
+  "Suggested" action appeared.
+- Synthetic specs with a strict GET allow-list that render `/review` answered the new read as
+  unexpected (503, recorded). For `ui-polish-swap-selection` I confirmed this offline: without the
+  guard change it reports `GET /rest/v1/training_contexts` among its unexpected requests.
+
+**Every spec changed (no product change, no assertion loosened beyond allowing the new read):**
+- `e2e/v4/task-007-intensity.spec.ts`:
+  - Answers `training_contexts` with prepared records for the anchor (RDL, 50 lb per hand) and the
+    first accessory (three point row, 40 lb per hand). The second accessory has no record and keeps
+    its composed `2 RIR`.
+  - The expected "Suggested" action count follows the records (2, was 3 anchored lifts).
+  - The anchor row's suggested weight is now read from its target slot (`3 × 5 reps … 50 lb per hand`,
+    plus the Suggested action) instead of `Suggested <n> lb` text.
+  - Unchanged: "identical lifting at Intensity 3 and 9", `2 RIR`, Rest, the conditioning differences
+    and the one budget.
+- `src/test/v4-intensity-fixtures.ts`: new shared `intensityContexts(lifts?)`. The unit test
+  `src/data/v4-intensity-separation.test.ts` now imports it instead of its local copy (same records).
+- Strict GET allow-lists that render Review: `training_contexts` added beside `load_anchors`,
+  answered `[]` (no records, as their anchors were):
+  - `e2e/ui-polish-swap-selection.spec.ts`
+  - `e2e/ui-polish-pwa-viewport.spec.ts`
+  - `e2e/ui-polish-b05-structure-badges.spec.ts`
+  - `e2e/ui-polish-b05-summary-facts.spec.ts`
+  - `e2e/ui-polish-integrated.spec.ts`
+  - `e2e/ui-polish-b05-scroll-boundaries.spec.ts`
+  - `e2e/ui-polish-b05-swap.spec.ts`
+- Searched and not changed:
+  - Answer any GET by default (catch-all), so the new read is already covered:
+    - every `e2e/refinement/*` spec and the parity specs;
+    - `e2e/v4/task-006`, `e2e/v4/task-010`;
+    - `e2e/effects/*`.
+  - Already answer the new read:
+    - `ui-polish-b05-shell` records any GET and replies `[]`; its one `/review` visit is the empty
+      state, which never mounts Review.
+    - `task-009`, `task-016` and `task-017` use the harness, which answers it.
+  - Never render Review: `ui-polish-action-glow`, `ui-polish-b05-generate`, `ui-polish-home`.
+  - Use the live backend: the `design-0143` specs and `core-loop`.
+
+**Verification (exact, no credentials).**
+- `node …/v2.mjs with-lock -- npx playwright test e2e/v4/task-007-intensity.spec.ts
+  e2e/v4/task-014-targets.spec.ts --project=mobile`: 4 passed.
+- The ui-polish specs fail at their first Home/Review heading without public Supabase values ("CLEAR"
+  landing); they need the preview environment. Run instead under the host lock against a local Vite
+  origin started with placeholder public values (`https://synthetic-task014.supabase.invalid`, no
+  credentials, every request answered by each spec's own guard) via `E2E_BASE_URL`:
+  - `ui-polish-swap-selection` + `ui-polish-pwa-viewport`: 9 passed. Swap-selection without the
+    guard change: failed, its unexpected list holding `GET /rest/v1/training_contexts`.
+  - `ui-polish-integrated` + `ui-polish-b05-scroll-boundaries` + `ui-polish-b05-swap`: 22 passed,
+    10 failed. Nine b05-swap cases need `.evidence/…/source-08-B05-05-swap.jpg`, which is not in
+    this worktree. One scroll-boundaries Home case
+    ("page region: the header is the pinned head…") fails the same way at base `bd0233e3` when the
+    whole file runs in parallel, and passes alone both at base and here. Not this change.
+  - `ui-polish-b05-structure-badges` and `ui-polish-b05-summary-facts` cannot load locally: their
+    reference images under `.evidence/…/sources/` are absent. Guard change only, not run here.
+- `npx vitest run src/state/v4-accepted-target.test.ts --passWithNoTests=false`: 15 passed.
+- `npx tsc --noEmit`: exit 0.
+- `npm run lint`: exit 0, 0 errors, 172 warnings.
+- `npm test`: exit 0, 302 files (301 passed, 1 skipped), 6915 passed, 37 skipped.
+
 ## Next action
 
 Controller: run the brief's commands with the backend credentials (`e2e/v4/task-014-targets.spec.ts`

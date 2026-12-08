@@ -93,7 +93,7 @@ async function syntheticApp(page: Page) {
         id: ACCEPTANCE.location_id!, user_id: OWNER, tier: 'full',
       })])
       if (name === 'workout_sessions') return reply(HISTORY)
-      if (['rest_days', 'load_anchors', 'location_equipment', 'saved_workouts',
+      if (['rest_days', 'load_anchors', 'training_contexts', 'location_equipment', 'saved_workouts',
         'saved_workout_attempts', 'saved_workout_completions'].includes(name)) return reply([])
     }
     if (request.method() === 'POST' && url.pathname.includes('/rpc/')) {

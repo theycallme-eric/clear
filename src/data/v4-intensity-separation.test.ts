@@ -75,8 +75,6 @@ import { historyEntries, type HistorySessionEntry } from '../state/history'
 import { recentWorkouts } from '../state/home'
 import { INTENSITY_BY_GOAL } from '../state/intensity'
 import { acceptTargets, preparedTargets } from '../state/v4-accepted-target'
-import { ADVISORY_POLICY_VERSION } from '../state/v4-prepared-versions'
-import { rowPayload, targetContextRow } from '../test/v4-target-fixtures'
 import { programIntensityStart, resolveProgram } from '../state/program'
 import { reviewBriefing } from '../state/review'
 import {
@@ -87,7 +85,6 @@ import {
   type SavedWorkoutRow,
   type SessionAcceptance,
   type SessionSnapshot,
-  type TrainingContextRow,
   type WorkoutSessionRow,
 } from '../state/schemas'
 import { sessionDetail } from '../state/session-detail'
@@ -110,6 +107,7 @@ import {
   LOWER_INTENSITY,
   higherDemandWorkout,
   intensityAnchors,
+  intensityContexts,
   intensityRequest,
   lowerDemandWorkout,
   omittedConditioningWorkout,
@@ -178,35 +176,6 @@ function reviewLifting(acceptance: SessionAcceptance) {
         ? Object.fromEntries(Object.entries(value).filter(([name]) => name !== 'key').map(([name, child]) => [name, unkeyed(child)]))
         : value
   return unkeyed(reviewBriefing(acceptance, 'lb').sections.filter((section) => isLifting(section.type)))
-}
-
-/**
- * The athlete's stored prepared records for the three lifts (V4 TASK-014:
- * Review's suggestion is the prepared decision, no longer an anchor-only
- * baseline) — each a ready hold of the load the anchors used to stand for.
- */
-function intensityContexts(): TrainingContextRow[] {
-  return ([
-    ['rdl', 'primary_lift', 'standard', 'fixed:5', 50],
-    ['three-point-row', 'accessory', 'superset', 'fixed:10', 40],
-    ['db-incline-press', 'accessory', 'superset', 'fixed:10', 35],
-  ] as const).map(([exerciseId, section, format, band, value]) => {
-    const contextKey = ['movement', exerciseId, 'dumbbells', section, format, 'lb', band].join('|')
-    const load = { value, unit: 'lb' as const, per_hand: true }
-    return targetContextRow(LANE_USER_ID, {
-      context_key: contextKey,
-      exercise_id: exerciseId,
-      equipment_used: 'dumbbells',
-      payload: rowPayload({
-        structure_type: format,
-        reference: { load, reps: null, date: '2026-12-03' },
-        decision: {
-          rule_version: ADVISORY_POLICY_VERSION, kind: 'hold', suggested: load,
-          evidence: { context_key: contextKey, source_revision: 1, digest: null },
-        },
-      }),
-    })
-  })
 }
 
 /** Review's suggested target for every lift with a supported prepared decision, by site. */

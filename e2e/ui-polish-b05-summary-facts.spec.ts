@@ -192,7 +192,7 @@ async function syntheticApp(page: Page, acceptance: SessionAcceptance | null) {
       if (name === 'profiles') return reply([onboardedProfile({ id: OWNER, goal_preset: 'balanced' })])
       if (name === 'locations') return reply([fixtureLocation({ id: PLACE, user_id: OWNER, tier: 'full' })])
       if (name === 'workout_sessions') return reply([COMPLETED])
-      if (['rest_days', 'load_anchors', 'location_equipment', 'saved_workouts', 'saved_workout_attempts',
+      if (['rest_days', 'load_anchors', 'training_contexts', 'location_equipment', 'saved_workouts', 'saved_workout_attempts',
         'saved_workout_completions', 'exercise_definitions'].includes(name)) return reply([])
     }
     if (request.method() === 'POST' && url.pathname.includes('/rpc/')) {
