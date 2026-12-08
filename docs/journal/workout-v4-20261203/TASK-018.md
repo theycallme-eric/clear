@@ -225,6 +225,27 @@ contract proof, not persistence proof).
 - Not run: the controller's live backend pass of the spec (needs `.env.runner.local`); the edited
   TASK-014 spec.
 
+## Repair round 1 (test-only, before delivery)
+
+- Cause: TASK-019 (PR #803, `2773b47e`) merged `e2e/v4/task-019-adaptive-loop.spec.ts`, whose live
+  ENTRY-018 case expected `'–not logged'` in the fourth History set-table cell. Since this task that
+  column is Effort, and those sets were logged with Effort "About right", so the cell holds only the
+  Effort face (an image named "Effort: about right", no text). The live case would have failed.
+- `git fetch origin`; merged `origin/build/workout-v4-2026-12-03` (clean merge, no conflicts; not
+  pushed).
+- `e2e/v4/task-019-adaptive-loop.spec.ts`: `historySets` now reads a cell as the accessible name of
+  any image it holds, then its text; the S5 assertion expects `'Effort: about right'` for each of the
+  three sets (matching the stored `effort` the spec already asserts), plus the column titles
+  `Set / Weight / Reps / Effort`. No other History-table expectation in that spec is affected (the S1
+  check reads only the weight column). Test code only.
+- Checked against this task's History rendering at unit level: `src/state/v4-history-repeat.test.ts`
+  renders `LoggedSetTable` and reads its rows with the identical rule, asserting
+  `['2', '30 lb', '10 reps', 'Effort: about right']` (and `RPE 8` / `–not logged` for the others).
+- Results: TASK-019 spec offline under the lock — 4 passed, 3 skipped (live cases; no credentials, so
+  the edited live assertion itself was not executed); TASK-018 spec — 2 passed; `npm test` — exit 0,
+  303 files passed, 1 skipped, 6979 tests passed, 37 skipped; `npx tsc --noEmit` — exit 0; `npm run
+  lint` — exit 0 (172 warnings, none in the edited files).
+
 ## Open assumptions and items for the controller/owner
 
 1. [inferred] "Explicit compatible changed version" = the athlete-tapped section regeneration of the

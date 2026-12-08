@@ -244,6 +244,18 @@ describe('AC-V4-018-01 /history/:id shows what was prescribed and performed on t
     expect(within(rows[1]).getByRole('img', { name: 'Effort: about right' })).toBeInTheDocument()
     expect(rows[1].textContent).not.toMatch(/RPE/)
     expect(within(rows[2]).getAllByText('not logged')).toHaveLength(2)
+
+    // The same cells read as TASK-019's live History proof reads them (its
+    // `historySets`): an image's accessible name, then the cell's text.
+    const reading = rows.map((row) => [...row.children].map((cell) => {
+      const named = [...cell.querySelectorAll('[role="img"][aria-label]')].map((image) => image.getAttribute('aria-label') ?? '')
+      return [...named, (cell.textContent ?? '').replace(/\s+/g, ' ').trim()].filter((part) => part !== '').join(' ')
+    }))
+    expect(reading).toEqual([
+      ['1', '60 lb', '5 reps', 'RPE 8'],
+      ['2', '30 lb', '10 reps', 'Effort: about right'],
+      ['3', '–not logged', '10 reps', '–not logged'],
+    ])
   })
 })
 
