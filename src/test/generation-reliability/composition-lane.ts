@@ -151,6 +151,18 @@ export interface LaneConfiguration {
   readonly missingFromCatalog?: readonly string[]
 }
 
+/** How the lane is mounted, beyond what retrieval is configured with. */
+export interface LaneOptions {
+  /**
+   * V4 TASK-019: the transport generation's prepared-context lookup
+   * (`GET /training_contexts`, TASK-013) is sent through. The disposable-backend
+   * route proof passes one that reads the real table as the athlete. Absent,
+   * the lane's athlete has no records and the lookup reads an empty answer, as
+   * it always has.
+   */
+  readonly trainingContexts?: typeof globalThis.fetch
+}
+
 export interface ProviderCall {
   readonly system: string
   /** The user message: the request, the candidates and any retry correction. */
@@ -229,6 +241,7 @@ function idsOf(filter: string | null): string[] {
 export function createCompositionLane(
   configuration: LaneConfiguration,
   replies: readonly ProviderReply[],
+  options: LaneOptions = {},
 ): CompositionLane {
   const providerCalls: ProviderCall[] = []
   const databaseRequests: { method: string; path: string }[] = []
@@ -301,15 +314,17 @@ export function createCompositionLane(
         return retrieval(null).fetch(input, init)
       // The athlete this lane composes for has no exclusions and no history:
       // each is another lane's subject, and an empty answer is a complete one.
-      // That includes V4 TASK-013's prepared-context lookup (`training_contexts`):
-      // no records yet, so composition runs on the ordinary baseline.
       case '/rpc/constraints_in_force':
       case '/rpc/conditioning_history':
       case '/workout_sessions':
       case '/profiles':
       case '/load_anchors':
-      case '/training_contexts':
         return json([])
+      // V4 TASK-013's prepared-context lookup: no records unless the mount
+      // supplies a transport for it (V4 TASK-019's disposable-backend proof),
+      // so composition runs on the ordinary baseline.
+      case '/training_contexts':
+        return options.trainingContexts === undefined ? json([]) : options.trainingContexts(input, init)
       case `/${CATALOG_VIEW}`: {
         const ids = idsOf(url.searchParams.get('id'))
         catalogReads.push(ids)
