@@ -24,14 +24,29 @@ export const backend = {
     return `${env.url.replace(/\/$/, '')}/functions/v1/generate-workout`
   },
 
-  /** Only ever called from a spec that `available` did not skip. */
-  client() {
+  /**
+   * Only ever called from a spec that `available` did not skip. `fetch` is the
+   * transport (V4 TASK-019: reads retried through a cancelled statement, as
+   * `src/test/retrying-admin-fetch.ts` does for the backend integration tests);
+   * the global one when omitted.
+   */
+  client(options: { readonly fetch?: typeof globalThis.fetch } = {}) {
     const { url, anonKey, serviceRoleKey } = env
 
     if (url === null || anonKey === null || serviceRoleKey === null) {
       throw new Error(env.missingReason)
     }
 
-    return createAdminClient({ url, anonKey, serviceRoleKey })
+    return createAdminClient({ url, anonKey, serviceRoleKey, fetch: options.fetch })
+  },
+
+  /**
+   * V4 TASK-019: the public project values the app itself ships with (the URL
+   * and the anon key, never the service-role key), for the product's own
+   * clients run as a signed-in athlete from a spec.
+   */
+  publicProject() {
+    if (env.url === null || env.anonKey === null) throw new Error(env.missingReason)
+    return { url: env.url, anonKey: env.anonKey }
   },
 }
