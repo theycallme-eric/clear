@@ -12,7 +12,9 @@
  *     auth, the profile, the place, candidates, `persist_session`, the reload,
  *     History and the repeat are the real database's, as the athlete. Only the
  *     two functions are answered here; the place id generation composed for is
- *     the lane's own and is translated at that boundary, nothing else; or
+ *     the lane's own and is translated at that boundary, nothing else. With
+ *     `liveContexts` (V4 TASK-019), generation's prepared-context lookup also
+ *     reads the real `training_contexts` as the athlete (`liveContextLookup`); or
  *   * **synthetic** (no backend): every read answered in the page, and the
  *     session functions by the transcribed ones (`session-double.ts`), the
  *     candidate reads by the committed seed (`candidates-double.ts`). That is
@@ -39,6 +41,7 @@ import {
 import { createCandidatesDouble } from '../../src/test/candidates-double'
 import {
   LANE_LOCATION_ID,
+  LANE_USER_ID,
   createCompositionLane,
   type LaneConfiguration,
   type ProviderReply,
@@ -157,6 +160,75 @@ export interface OfflineAppOptions {
    * the array between reads (a later refresh). Live, the real table answers.
    */
   readonly contexts?: TrainingContextRow[]
+  /**
+   * V4 TASK-019, live only: generation's prepared-context lookup (TASK-013)
+   * reads the disposable backend's `training_contexts` as the athlete — the
+   * athlete's own token and the anon key, so RLS is the authority — instead
+   * of the lane's empty answer. See `liveContextLookup`.
+   */
+  readonly liveContexts?: { readonly token: string }
+}
+
+/** One prepared-context lookup the lane sent to the disposable backend (V4 TASK-019). */
+export interface LiveLookup {
+  /** The query as the backend received it (the athlete's own id). */
+  readonly query: string
+  readonly status: number
+  /** Rows the backend answered. */
+  readonly rows: number
+  /** Rows answered for anybody but the athlete: RLS failed if this is ever non-zero. */
+  readonly foreignRows: number
+  /** The round trip to the backend, in milliseconds. */
+  readonly ms: number
+}
+
+/**
+ * V4 TASK-019: the transport the lane's prepared-context lookup is sent
+ * through on the disposable backend.
+ *
+ * The lane composes as its own user (`LANE_USER_ID`, whose candidates are the
+ * committed seed's), so the shipped lookup asks for that user's rows. This
+ * sends the same query — the same filters, order, row bound and abort signal —
+ * to the backend with the athlete's id, token and the anon key, and answers the
+ * lane with the athlete's own rows under the lane's id. That one translation
+ * at this one boundary (as the place id is translated for the acceptance) is
+ * all that changes; any row the backend answers for somebody else is passed on
+ * untranslated, so the lookup's own defence still drops it, and it is counted.
+ */
+export function liveContextLookup(
+  target: { readonly url: string; readonly anonKey: string; readonly owner: string; readonly token: string },
+  record: (lookup: LiveLookup) => void,
+  transport: typeof globalThis.fetch = globalThis.fetch,
+): typeof globalThis.fetch {
+  return async (input, init) => {
+    const asked = new URL(String(input instanceof Request ? input.url : input))
+    const query = new URLSearchParams(asked.search)
+    if (query.get('user_id') !== `eq.${LANE_USER_ID}`) {
+      throw new Error(`the lane's lookup asked for ${String(query.get('user_id'))}, not its own user`)
+    }
+    query.set('user_id', `eq.${target.owner}`)
+    const started = performance.now()
+    const response = await transport(`${target.url.replace(/\/+$/, '')}/rest/v1/training_contexts?${query}`, {
+      method: 'GET',
+      headers: { apikey: target.anonKey, Authorization: `Bearer ${target.token}`, Accept: 'application/json' },
+      signal: init?.signal,
+    })
+    const text = await response.text()
+    const ms = performance.now() - started
+    let body: unknown = text
+    try {
+      body = JSON.parse(text)
+    } catch {
+      // Not JSON: passed on as it came, and the lookup refuses it.
+    }
+    const rows = Array.isArray(body) ? body : []
+    const own = (row: unknown) => typeof row === 'object' && row !== null && (row as { user_id?: unknown }).user_id === target.owner
+    record({ query: query.toString(), status: response.status, rows: rows.length, foreignRows: rows.filter((row) => !own(row)).length, ms })
+    const answer = Array.isArray(body)
+      ? JSON.stringify(body.map((row) => (own(row) ? { ...(row as Record<string, unknown>), user_id: LANE_USER_ID } : row)))
+      : text
+    return new Response(answer, { status: response.status, headers: { 'Content-Type': 'application/json' } })
+  }
 }
 
 export interface FunctionCall {
@@ -172,7 +244,22 @@ function translated(body: Record<string, unknown>, place: string): Record<string
 }
 
 export async function installOfflineApp(page: Page, options: OfflineAppOptions) {
-  const lane = createCompositionLane(options.lane, options.replies)
+  const lookups: LiveLookup[] = []
+  if (options.liveContexts !== undefined && (!options.live || e2e.url === null || e2e.anonKey === null)) {
+    throw new Error('liveContexts reads the disposable backend: it needs a live run')
+  }
+  const lane = createCompositionLane(
+    options.lane,
+    options.replies,
+    options.liveContexts === undefined || e2e.url === null || e2e.anonKey === null
+      ? {}
+      : {
+          trainingContexts: liveContextLookup(
+            { url: e2e.url, anonKey: e2e.anonKey, owner: options.owner, token: options.liveContexts.token },
+            (lookup) => lookups.push(lookup),
+          ),
+        },
+  )
   const store = createSessionDouble({
     url: 'https://synthetic-v4.store.invalid',
     anonKey: 'anon',
@@ -226,7 +313,7 @@ export async function installOfflineApp(page: Page, options: OfflineAppOptions) 
   const setMutations: SetObservationAck[] = []
   if (!options.live) await installSynthetic(page, options, store, unexpected, blockResults, setMutations)
 
-  return { lane, store, generations, sections, unexpected, blockResults, setMutations, guard }
+  return { lane, store, generations, sections, unexpected, blockResults, setMutations, guard, lookups }
 }
 
 /** Everything the disposable backend answers live, answered in the page. */
