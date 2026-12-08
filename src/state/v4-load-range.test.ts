@@ -598,7 +598,9 @@ describe('AC-V4-015-03 a supported range sits in the ordinary conditioning targe
     if (!performed.ok || performed.value === null) throw new Error('history read nothing')
     const exercises = sessionDetail(performed.value).sections.flatMap((section) => section.blocks.flatMap((block) => block.exercises))
     expect(exercises.find((exercise) => exercise.name === THRUSTER.name)?.target).toBe('20–25 lb per hand')
-    expect(exercises.find((exercise) => exercise.name === BURPEES.name)?.target ?? null).toBeNull()
+    // V4 TASK-018: the burpees' own saved guidance, as Review and /workout state it — never a number.
+    expect(exercises.find((exercise) => exercise.name === BURPEES.name)?.target).toBe('Bodyweight')
+    expect(exercises.find((exercise) => exercise.name === BURPEES.name)?.target ?? '').not.toMatch(WEIGHT)
   })
 })
 

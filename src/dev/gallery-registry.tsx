@@ -865,6 +865,7 @@ const SAMPLE_DETAIL_BLOCK: BlockDetailView = {
           reps: '8 reps',
           weight: '60 kg',
           rpe: 'RPE 8',
+          effort: null,
           duration: null,
           distance: null,
         },

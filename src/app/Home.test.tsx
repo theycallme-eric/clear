@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createError, err, ErrorCode, ok } from '../state/errors'
 import { INTENSITY_BY_GOAL } from '../state/intensity'
 import { favoriteRunsQueryKey } from '../state/favorite-queries'
+import { snapshotOf } from '../state/favorites'
 import { QueryClient } from '../state/query'
 import type { Profile, RestDayRow, WorkoutSessionRow } from '../state/schemas'
 import { locationsQueryKey, profileQueryKey } from '../state/user-queries'
@@ -154,11 +155,15 @@ describe('Home', () => {
 
   it('drops deleted progression on actual Review Back → Home remove → Forward', async () => {
     const user = userEvent.setup()
-    const favorite = savedWorkoutFixture({ times_completed: 3 })
     const performed = reconstructionFixture({ state: 'completed',
       sections: [{ sectionType: 'conditioning', blocks: [{ structureType: 'for_time',
         timerType: 'count_up', timerSeconds: 600, exercises: ['completed'],
         result: { elapsed_seconds: 123, completed_under_cap: true } }] }] })
+    // V4 TASK-018: the favorite is the workout that run performed — a best is
+    // only stated for work the restored composition repeats.
+    const snapshot = snapshotOf(performed)
+    if (!snapshot.ok) throw new Error('the fixture run has no snapshot')
+    const favorite = savedWorkoutFixture({ times_completed: 3, workout_snapshot: snapshot.value })
     const workout = createWorkoutDouble({ session: null, favorites: [favorite],
       historyRows: [performed.session], favoriteAttempts: [{
         id: 'c0000001-0000-4000-8000-000000000000', saved_workout_id: favorite.id,

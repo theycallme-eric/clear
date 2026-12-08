@@ -157,12 +157,20 @@ async function jumpTo(page: Page, label: RegExp) {
   await page.getByRole('button', { name: label }).tap()
 }
 
-/** The logged-set table on `/history/:id`: one row of cells per set. */
+/**
+ * The logged-set table on `/history/:id`: one row of cells per set. A cell
+ * reads as its text, preceded by the accessible name of any image it holds —
+ * V4 TASK-018's Effort column draws a set's category as the effort owner's
+ * face (`Effort: about right`), which has a name but no text.
+ */
 async function historySets(page: Page, name: string): Promise<string[][]> {
   const table = page.getByRole('table', { name: `Sets logged for ${name}` })
   await expect(table).toBeVisible({ timeout: 30_000 })
   return table.locator('tbody tr').evaluateAll((rows) =>
-    rows.map((row) => [...row.children].map((cell) => (cell.textContent ?? '').replace(/\s+/g, ' ').trim())))
+    rows.map((row) => [...row.children].map((cell) => {
+      const named = [...cell.querySelectorAll('[role="img"][aria-label]')].map((image) => image.getAttribute('aria-label') ?? '')
+      return [...named, (cell.textContent ?? '').replace(/\s+/g, ' ').trim()].filter((part) => part !== '').join(' ')
+    })))
 }
 
 /** Navigate a tab that is not the fixture's page, and scan it as `visit` does. */
@@ -830,7 +838,13 @@ test.describe('V4 TASK-019 JOURNEY-012 on the disposable backend', () => {
 
     // History consumer: the corrected, final actuals; the accepted target beside them, unchanged.
     await visitIn(tab, `/history/${sessions.S5}`)
-    expect(await historySets(tab, ROW.name)).toEqual([['1', '25 lb', '12 reps', '–not logged'], ['2', '25 lb', '12 reps', '–not logged'], ['3', '25 lb', '12 reps', '–not logged']])
+    // V4 TASK-018: each set's Effort as recorded (About right), under the Effort title — no RPE.
+    expect(await historySets(tab, ROW.name)).toEqual([
+      ['1', '25 lb', '12 reps', 'Effort: about right'],
+      ['2', '25 lb', '12 reps', 'Effort: about right'],
+      ['3', '25 lb', '12 reps', 'Effort: about right'],
+    ])
+    await expect(tab.getByRole('table', { name: `Sets logged for ${ROW.name}` }).getByRole('columnheader')).toHaveText(['Set', 'Weight', 'Reps', 'Effort'])
     expect(await targetRow(tab, ROW.name)).toEqual({ prescription: '3 × 8–12 reps', load: '25 lb per hand' })
     // Historical actuals stay historical: S1's pre-gap 35 lb sets as they were logged.
     await visitIn(tab, `/history/${sessions.S1}`)

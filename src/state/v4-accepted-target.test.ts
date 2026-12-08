@@ -384,7 +384,10 @@ describe('AC-V4-014-03 a set logged at another weight is that set’s single act
     const shown = exercises.find((exercise) => exercise.name === ROW.name)!
     expect(shown.target).toBe('25 lb per hand')
     expect(shown.sets.map((set) => set.weight)).toEqual(['30 lb'])
-    expect(exercises.find((exercise) => exercise.name === PRESS.name)?.target ?? null).toBeNull()
+    // V4 TASK-018: History states each row's own saved guidance (the press's
+    // composed `2 RIR`), as Review and /workout did — never an invented weight.
+    expect(exercises.find((exercise) => exercise.name === PRESS.name)?.target).toBe('2 RIR')
+    expect(exercises.find((exercise) => exercise.name === PRESS.name)?.target ?? '').not.toMatch(WEIGHT)
 
     // The training record's consumer (TASK-008 → TASK-011) reads the same
     // accepted target as the prescribed load, and 30 lb as the one set's actual.
