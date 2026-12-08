@@ -66,6 +66,7 @@ import type { Enums } from '../data/database.types.ts'
 import type { BlockOutcome } from './block-completion.ts'
 import { isLadderScheme } from './ladder.ts'
 import type { ConditioningHistoryRow, ConditioningPrescription } from './schemas.ts'
+import { carriesRange } from './v4-comparable-work.ts'
 import type { BlockProgress } from './workout-progress.ts'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -967,6 +968,16 @@ export function likeForLike(
   const prescription = blockPrescription(block)
   const score = conditioningScore(prescription, outcomeOf(outcome, null))
   if (score === null || history === null) return { score, comparison: null, absence: null }
+
+  // V4 TASK-018 (AC-V4-018-03): a suggested range is guidance, not the load
+  // performed. `conditioning_history(...)` carries neither the range nor the
+  // loads earlier attempts were recorded at, so a ranged piece's load context
+  // is unknown on the history's side, and matching ranges prove nothing. No
+  // comparison is drawn and nothing is said about the history: the unknown is
+  // kept rather than read as "the same".
+  if (block.exercises.some((exercise) => carriesRange(exercise.prescription))) {
+    return { score, comparison: null, absence: null }
+  }
 
   const current = {
     blockId: block.blockId,

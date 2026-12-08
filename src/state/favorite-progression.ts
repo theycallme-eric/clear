@@ -64,6 +64,18 @@
  *     here decides *whether* a deload is in force — OVR-04 owns that signal,
  *     and `deloadInEffect` below reads the only two facts a restored favorite
  *     has to go on until it lands.
+ *   * **Only the same work is compared** (V4 TASK-018, AC-V4-018-03). Since V4
+ *     a repeat need not be byte-for-byte the favorite: a section regenerated or
+ *     a movement swapped on Review, an explicit changed version of a legacy
+ *     distance favorite, or an adapted accepted target all save freshly
+ *     composed rows at the same positions. So a reading carries the identity of
+ *     the work it was performed under (`blockWork`, `prescribedWork`), and a
+ *     best or a delta is drawn only between readings of equal work — and on
+ *     Review only for the work about to be performed. A suggested range is
+ *     guidance, not a load: a ranged block is compared only at the load each
+ *     ranged movement was recorded at (`recordedLoad`), and a run whose load
+ *     was not recorded keeps its score as its own record, compared with
+ *     nothing.
  */
 import type { WeightUnit } from './anchors'
 import { convertWeight } from './anchors'
@@ -77,6 +89,13 @@ import type {
   WorkoutExerciseRow,
 } from './schemas'
 import { prescriptionLineage } from './session-detail'
+import {
+  blockWork,
+  carriesRange,
+  prescribedWork,
+  recordedLoad,
+  recordedLoadText,
+} from './v4-comparable-work'
 import { formatElapsed } from './workout-clock'
 import { structureIdentity } from './workout-progress'
 
@@ -278,9 +297,30 @@ const SAME_WEIGHT = 'Same weight'
  *     movement either way.
  */
 export function runMeasures(performed: SessionReconstruction): readonly RunMeasure[] {
+  return runReadings(performed).map((reading) => reading.measure)
+}
+
+/**
+ * V4 TASK-018: one reading with the work it was performed under — what decides
+ * whether it may be set beside another run's reading at all.
+ */
+interface RunReading {
+  readonly measure: RunMeasure
+  /** `section.block` for a scored block; null for a top set, which is keyed by movement. */
+  readonly position: string | null
+  /** The block's prescribed work (`blockWork`), or a top set's movement target (`prescribedWork`). */
+  readonly work: string
+  /**
+   * False for a ranged block whose load was not recorded for every ranged
+   * movement: the score is the run's own record, never a comparison.
+   */
+  readonly comparable: boolean
+}
+
+function runReadings(performed: SessionReconstruction): readonly RunReading[] {
   if (performed.reconstruction !== 'performed') return []
 
-  const measures: RunMeasure[] = []
+  const readings: RunReading[] = []
 
   for (const entry of performed.sections) {
     for (const held of entry.blocks) {
@@ -289,32 +329,44 @@ export function runMeasures(performed: SessionReconstruction): readonly RunMeasu
       // The section's stable type label (REQ-011), never its generated title.
       const label = `${sectionTypeLabel(entry.section.section_type)} · ${structureIdentity(block).label}`
       const scorable = sameWorkAsPrescribed(held.exercises.map((member) => member.exercise))
+      const work = blockWork(block, held.exercises.map((member) => member.exercise))
+      const load = rangedLoadContext(held.exercises)
 
       if (result !== null && scorable && block.structure_type === 'for_time') {
         // A cap-stopped run is a different event from a finished one, and the
         // clock reads the cap either way. Comparing the two would report a
         // slower finish where there was no finish.
         if (result.elapsed_seconds !== null && result.completed_under_cap === true) {
-          measures.push({
-            key: `time:${position}`,
-            kind: 'time',
-            label,
-            value: result.elapsed_seconds,
-            unit: null,
-            display: formatElapsed(result.elapsed_seconds),
+          readings.push({
+            measure: {
+              key: `time:${position}${load.key}`,
+              kind: 'time',
+              label: `${label}${load.label}`,
+              value: result.elapsed_seconds,
+              unit: null,
+              display: formatElapsed(result.elapsed_seconds),
+            },
+            position,
+            work,
+            comparable: load.known,
           })
         }
       }
 
       if (result !== null && scorable && block.structure_type === 'amrap') {
         if (result.rounds_completed !== null) {
-          measures.push({
-            key: `rounds:${position}`,
-            kind: 'rounds',
-            label,
-            value: result.rounds_completed,
-            unit: null,
-            display: roundsText(result.rounds_completed, result.partial_round_reps),
+          readings.push({
+            measure: {
+              key: `rounds:${position}${load.key}`,
+              kind: 'rounds',
+              label: `${label}${load.label}`,
+              value: result.rounds_completed,
+              unit: null,
+              display: roundsText(result.rounds_completed, result.partial_round_reps),
+            },
+            position,
+            work,
+            comparable: load.known,
           })
         }
       }
@@ -323,19 +375,51 @@ export function runMeasures(performed: SessionReconstruction): readonly RunMeasu
         const top = topSet(setLogs)
         if (top === null) continue
 
-        measures.push({
-          key: `weight:${exercise.exercise_id}:${exercise.equipment_used}`,
-          kind: 'weight',
-          label: exerciseName(exercise.exercise_id),
-          value: top.weight,
-          unit: top.unit,
-          display: weightText(top.weight, top.unit),
+        readings.push({
+          measure: {
+            key: `weight:${exercise.exercise_id}:${exercise.equipment_used}`,
+            kind: 'weight',
+            label: exerciseName(exercise.exercise_id),
+            value: top.weight,
+            unit: top.unit,
+            display: weightText(top.weight, top.unit),
+          },
+          position: null,
+          // A top set is set beside another only under the same target: the
+          // heaviest set of 3 × 5 and of 3 × 12 are not like for like.
+          work: prescribedWork(exercise),
+          comparable: true,
         })
       }
     }
   }
 
-  return measures
+  return readings
+}
+
+/**
+ * V4 TASK-018: the load context of a block whose movements carry a suggested
+ * range. The range is guidance; what was performed is what was recorded. Each
+ * ranged movement's recorded load joins the reading's key and label, so only
+ * runs at the same recorded loads meet; one with any ranged load unrecorded
+ * (or recorded at more than one load) is not comparable at all — its unknown
+ * is kept, never filled from a bound, the midpoint or another run.
+ */
+function rangedLoadContext(
+  members: SessionReconstruction['sections'][number]['blocks'][number]['exercises'],
+): { readonly key: string; readonly label: string; readonly known: boolean } {
+  const ranged = members.filter((member) => carriesRange(member.exercise))
+  if (ranged.length === 0) return { key: '', label: '', known: true }
+
+  const loads = ranged.map((member) => ({ id: member.exercise.exercise_id, load: recordedLoad(member) }))
+  const known = loads.flatMap(({ id, load }) => (load.kind === 'known' ? [{ id, load }] : []))
+  if (known.length !== loads.length) return { key: '', label: '', known: false }
+
+  return {
+    key: `@${known.map(({ id, load }) => `${id}=${load.value}${load.unit}`).join(',')}`,
+    label: known.map(({ id, load }) => ` · ${exerciseName(id)} ${recordedLoadText(load)}`).join(''),
+    known: true,
+  }
 }
 
 /**
@@ -412,16 +496,26 @@ function topSet(
  * `session_as_performed` never reach this loop, so there is no second place
  * where an inferred or incomparable result could become a record.
  */
-export function personalBests(runs: readonly FavoriteRun[]): readonly PersonalBest[] {
+export function personalBests(
+  runs: readonly FavoriteRun[],
+  options: ProgressionOptions = {},
+): readonly PersonalBest[] {
   const ordered = oldestFirst(runs)
   const lastRun = ordered.at(-1)
   const bests = new Map<string, PersonalBest>()
+  const reference = referenceWork(ordered, options.composition)
 
   for (const run of ordered) {
     const day = formatDay(run.performed.session.date)
 
-    for (const measure of runMeasures(run.performed)) {
+    for (const reading of runReadings(run.performed)) {
+      const { measure } = reading
       if (measure.kind === 'weight') continue
+      // V4 TASK-018: a best is only ever over the same work — the work about
+      // to be performed, when there is a composition in hand — and never over
+      // a ranged score whose load was not recorded.
+      if (!reading.comparable || reading.position === null) continue
+      if (reference.get(reading.position) !== reading.work) continue
 
       const held = bests.get(measure.key)
 
@@ -463,6 +557,44 @@ export function personalBests(runs: readonly FavoriteRun[]): readonly PersonalBe
   return [...bests.values()]
 }
 
+/** What a progression is read against. */
+export interface ProgressionOptions {
+  /**
+   * V4 TASK-018: the composition about to be performed (Review's, swaps and
+   * regenerated sections included). Bests are drawn only for blocks whose
+   * work it repeats exactly. Without one, each position is read against the
+   * newest run's work there.
+   */
+  readonly composition?: SessionAcceptance | null
+}
+
+/**
+ * The work each scored position is compared under: the composition's block
+ * at that position, or else the newest run that scored there.
+ */
+function referenceWork(
+  ordered: readonly FavoriteRun[],
+  composition: SessionAcceptance | null | undefined,
+): ReadonlyMap<string, string> {
+  const reference = new Map<string, string>()
+  if (composition !== null && composition !== undefined) {
+    composition.workout.sections.forEach((section, sectionIndex) => {
+      section.blocks.forEach((block, blockIndex) => {
+        reference.set(`${sectionIndex}.${blockIndex}`, blockWork(block, block.exercises))
+      })
+    })
+    return reference
+  }
+  for (const run of [...ordered].reverse()) {
+    for (const reading of runReadings(run.performed)) {
+      if (reading.position !== null && !reference.has(reading.position)) {
+        reference.set(reading.position, reading.work)
+      }
+    }
+  }
+  return reference
+}
+
 /**
  * What was lifted last time, per movement.
  *
@@ -499,8 +631,11 @@ export function lastWeights(runs: readonly FavoriteRun[]): readonly LastWeight[]
  * a different list from the one the user lived. What the run holds no record for
  * it simply does not claim (`holdsBest`).
  */
-export function completionHistory(runs: readonly FavoriteRun[]): readonly CompletionEntry[] {
-  const holders = new Set(personalBests(runs).map((best) => best.sessionId))
+export function completionHistory(
+  runs: readonly FavoriteRun[],
+  options: ProgressionOptions = {},
+): readonly CompletionEntry[] {
+  const holders = new Set(personalBests(runs, options).map((best) => best.sessionId))
 
   return [...oldestFirst(runs)].reverse().map((run) => ({
     key: run.sessionId,
@@ -542,13 +677,18 @@ export function compareRuns(
 ): readonly ProgressionDelta[] {
   const deload = options.deload ?? false
   const against = `vs ${formatDay(previous.performed.session.date)}`
-  const earlier = new Map(runMeasures(previous.performed).map((m) => [m.key, m]))
+  const earlier = new Map(runReadings(previous.performed).map((reading) => [reading.measure.key, reading]))
 
   const deltas: ProgressionDelta[] = []
 
-  for (const measure of runMeasures(current.performed)) {
-    const before = earlier.get(measure.key)
-    if (before === undefined) continue
+  for (const reading of runReadings(current.performed)) {
+    const { measure } = reading
+    const held = earlier.get(measure.key)
+    if (held === undefined) continue
+    // V4 TASK-018: different work, or a ranged score at an unrecorded load, is
+    // no like-for-like comparison — the readings stay, the delta does not.
+    if (!reading.comparable || !held.comparable || reading.work !== held.work) continue
+    const before = held.measure
 
     const { direction, change } = changeBetween(measure, before)
 
@@ -628,7 +768,7 @@ const WEIGHT_EPSILON = 0.1
  */
 export function favoriteProgression(
   runs: readonly FavoriteRun[],
-  options: { deload?: boolean } = {},
+  options: { deload?: boolean } & ProgressionOptions = {},
 ): FavoriteProgression {
   const deload = options.deload ?? false
   const framing: ProgressionFraming = deload ? 'deload' : 'competitive'
@@ -644,9 +784,9 @@ export function favoriteProgression(
     framing,
     lastRunOn: last === null ? null : formatDay(last.performed.session.date),
     lastRunHeadline: last === null ? null : headlineOf(last),
-    bests: personalBests(ordered),
+    bests: personalBests(ordered, options),
     lastWeights: lastWeights(ordered),
-    history: completionHistory(ordered),
+    history: completionHistory(ordered, options),
     deltas,
     bestsLabel: deload ? BESTS_LABEL_DELOAD : BESTS_LABEL_COMPETITIVE,
     comparisonLabel:

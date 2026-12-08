@@ -472,7 +472,7 @@ export function swapInComposition(
         ...block,
         exercises: block.exercises.map((prescription, exerciseIndex) =>
           prescriptionSiteKey(sectionIndex, blockIndex, exerciseIndex) === site
-            ? withRangeOf(
+            ? withLoadOf(
                 { ...prescription, exercise_id: exercise.exerciseId, equipment: exercise.equipment },
                 [prescription, compositionSlot(original, site)?.prescription ?? null],
               )
@@ -492,17 +492,39 @@ export function swapInComposition(
 /**
  * The prescription with the range composed for its own movement and
  * equipment, from the first of `sources` that names them, or with none.
+ *
+ * V4 TASK-018 (REQ-018, AC-V4-018-02): the same for an accepted target. A
+ * restored favorite or a restarted session arrives on Review with each
+ * prescription's accepted target and its provenance (TASK-014's
+ * `load_recommendation`), and that target was decided for that movement.
+ * A replacement never inherits it — neither the provenance nor the absolute
+ * load it set — so the row states no number until the replacement's own
+ * prepared target supplies one, and Start never saves another movement's
+ * decision as this one's. An undo restores it from the source that names the
+ * movement again.
  */
-function withRangeOf(prescription: Prescription, sources: readonly (Prescription | null)[]): Prescription {
+function withLoadOf(prescription: Prescription, sources: readonly (Prescription | null)[]): Prescription {
   const source = sources.find((candidate) =>
     candidate !== null &&
     candidate.exercise_id === prescription.exercise_id &&
-    candidate.equipment === prescription.equipment)
+    candidate.equipment === prescription.equipment) ?? null
+  const carried: Prescription = { ...prescription }
+  delete carried.load_range
+  delete carried.load_recommendation
+
   const range = source?.load_range
-  if (range !== null && range !== undefined) return { ...prescription, load_range: range }
-  const without: Prescription = { ...prescription }
-  delete without.load_range
-  return without
+  if (range !== null && range !== undefined) carried.load_range = range
+
+  const recommendation = source?.load_recommendation
+  if (source !== null && recommendation !== null && recommendation !== undefined) {
+    return { ...carried, load_type: source.load_type, load_value: source.load_value, load_recommendation: recommendation }
+  }
+  const outgoing = prescription.load_recommendation
+  if (outgoing !== null && outgoing !== undefined) {
+    // The slot's load was the outgoing movement's accepted target.
+    return { ...carried, load_type: 'none', load_value: null }
+  }
+  return carried
 }
 
 /** Two references to the same movement performed with the same equipment. */

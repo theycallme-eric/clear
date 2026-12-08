@@ -456,7 +456,8 @@ test.describe('V4 TASK-014 JOURNEY-007 suggested target â†’ accepted snapshot â†
     const table = page.getByRole('table', { name: `Sets logged for ${ROW.name}` })
     await expect(table).toContainText('30 lb')
     await expect(table).not.toContainText('25 lb')
-    expect((await targetRow(page, PRESS.name))?.load ?? null).toBeNull()
+    // V4 TASK-018: History states the press's own saved guidance (`2 RIR`), never a weight.
+    expect((await targetRow(page, PRESS.name))?.load ?? '').not.toMatch(WEIGHT)
     await attachScreen(page, 'history-target-and-actual-phone-390', ROW.name)
     await checkA11y()
     const performed = await rpc('session_as_performed', { p_session_id: sessionId }) as SessionSnapshot

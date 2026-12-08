@@ -712,10 +712,14 @@ describe('no generated overview or section introduction (REQ-010)', () => {
     expect(card.querySelector('.clr-summary-facts')).toBeInTheDocument()
     // A3 TASK-119: the build's card held no paragraph at all. Round 7's
     // Required equipment group (TASK-118) labels itself with one, after the
-    // facts; no paragraph sits above them, and none is prose.
+    // facts; no paragraph sits above them, and none is prose. V4 TASK-018: the
+    // fixture's legacy 400 m row adds the one-line distance note, after them too.
     const facts = card.querySelector('.clr-summary-facts')!
     const paragraphs = [...card.querySelectorAll('p')]
-    expect(paragraphs.map((paragraph) => paragraph.textContent)).toEqual([EQUIPMENT_LABEL])
+    expect(paragraphs.map((paragraph) => paragraph.textContent)).toEqual([
+      EQUIPMENT_LABEL,
+      'Kept exactly: row erg 400 m stays a distance target. New work uses reps or time — regenerate Conditioning for a reps-or-time version.',
+    ])
     for (const paragraph of paragraphs) {
       expect(facts.compareDocumentPosition(paragraph) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     }

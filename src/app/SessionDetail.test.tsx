@@ -295,14 +295,14 @@ describe('Session Detail populated state', () => {
     expect(screen.queryByText('0 of 3')).not.toBeInTheDocument()
   })
 
-  it('displays weight, reps and RPE per logged set', async () => {
+  it('displays weight, reps and RPE per logged set — RPE under the Effort title (V4 TASK-018)', async () => {
     await renderFull()
 
     const table = screen.getAllByRole('table')[0]
     const headers = within(table)
       .getAllByRole('columnheader')
       .map((cell) => cell.textContent)
-    expect(headers).toEqual(['Set', 'Weight', 'Reps', 'RPE'])
+    expect(headers).toEqual(['Set', 'Weight', 'Reps', 'Effort'])
 
     const rows = within(table).getAllByRole('row').slice(1)
     expect(rows.map((row) => within(row).getAllByRole('cell').map((c) => c.textContent))).toEqual([

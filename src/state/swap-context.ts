@@ -27,6 +27,12 @@ export type SwapOptionsState =
   | { readonly status: 'error'; readonly error: AppError }
   | { readonly status: 'empty' }
   | { readonly status: 'ready'; readonly options: readonly SwapOption[] }
+  /**
+   * V4 TASK-018: a legacy distance slot takes no replacement (its metres are
+   * never converted); the dialog says so and names the explicit changed
+   * version instead of claiming nothing else fits.
+   */
+  | { readonly status: 'legacy_distance'; readonly message: string }
 
 export interface ExerciseSwapApi {
   /** The slot whose alternatives are open, or null for none. */

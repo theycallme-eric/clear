@@ -50,6 +50,7 @@ import {
   restartEligibility,
   restartFailureMessage,
 } from '../state/session-restart'
+import { useProfileQuery } from '../state/user-queries'
 import { useWorkoutClients } from '../state/workout-queries'
 import { Card } from '../ui/card'
 import { ActionRow, MetricFrame, MetricGrid, PhoneFooter, SummaryFacts, type SummaryFactReading } from '../ui/composition'
@@ -121,8 +122,17 @@ export function SessionDetail() {
   const { id } = useParams()
   const query = useSessionDetailQuery(id ?? null)
 
+  // V4 TASK-018: the athlete's unit for a legacy single load — the same unit
+  // Review and `/workout` read that saved number in. The route guard has
+  // already read the profile, so this is the cached answer, not a new read.
+  const profile = useProfileQuery()
+  const weightUnit = profile.state.status === 'ready' ? (profile.state.data?.weight_unit ?? null) : null
+
   const payload = query.state.status === 'ready' ? query.state.data : null
-  const view = useMemo(() => (payload === null ? null : sessionDetail(payload)), [payload])
+  const view = useMemo(
+    () => (payload === null ? null : sessionDetail(payload, { weightUnit })),
+    [payload, weightUnit],
+  )
 
   // Back is back when there is somewhere to go back to (History, or Home's
   // recents). A detail opened by URL has no in-app past, so it falls to History.

@@ -57,6 +57,7 @@ import {
   regenerationInput,
   reviewHandoff,
 } from '../state/review-handoff'
+import type { SessionAcceptance } from '../state/schemas'
 import {
   viewError,
   viewLoading,
@@ -138,14 +139,7 @@ export function ReviewRoute() {
           // fresh briefing rather than the last one's pending state.
           key={`${handoff.savedWorkoutId ?? 'generated'}:${handoff.acceptance.date}`}
           acceptance={handoff.acceptance}
-          progression={
-            handoff.savedWorkoutId === null ? null : (
-              <FavoriteProgressionPanel
-                savedWorkoutId={handoff.savedWorkoutId}
-                deload={deloadInEffect(handoff.acceptance)}
-              />
-            )
-          }
+          progression={progressionSlot(handoff.savedWorkoutId, deloadInEffect(handoff.acceptance))}
           onRegenerate={() => {
             const input = regenerationInput(handoff.acceptance)
             if (input === null) {
@@ -176,6 +170,17 @@ export function ReviewRoute() {
   )
 }
 
+/**
+ * The repeat surface for a favorite's composition, as Review settles it — or
+ * nothing for a composition that belongs to no favorite.
+ */
+function progressionSlot(savedWorkoutId: string | null, deload: boolean) {
+  if (savedWorkoutId === null) return null
+  return function progression(composition: SessionAcceptance) {
+    return <FavoriteProgressionPanel savedWorkoutId={savedWorkoutId} deload={deload} composition={composition} />
+  }
+}
+
 export const PROGRESSION_LOADING_LABEL = 'Reading what happened last time'
 export const PROGRESSION_ERROR_TITLE = 'Your history for this one didn’t load'
 
@@ -198,9 +203,16 @@ export const PROGRESSION_ERROR_TITLE = 'Your history for this one didn’t load'
 function FavoriteProgressionPanel({
   savedWorkoutId,
   deload,
+  composition,
 }: {
   savedWorkoutId: string
   deload: boolean
+  /**
+   * V4 TASK-018: what is about to be performed. A best is stated only for a
+   * block this composition repeats exactly — never for work a swap, a
+   * regenerated section or a changed legacy version has replaced.
+   */
+  composition: SessionAcceptance
 }) {
   const runs = useFavoriteRunsQuery(savedWorkoutId)
   const favorites = useFavoritesQuery()
@@ -208,8 +220,8 @@ function FavoriteProgressionPanel({
   const loaded = runs.state.status === 'ready' ? runs.state.data : null
 
   const progression = useMemo(
-    () => (loaded === null ? null : favoriteProgression(loaded, { deload })),
-    [loaded, deload],
+    () => (loaded === null ? null : favoriteProgression(loaded, { deload, composition })),
+    [loaded, deload, composition],
   )
 
   // The counter, when the favorites list is in hand. It usually is — the tab

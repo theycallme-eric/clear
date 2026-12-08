@@ -205,6 +205,24 @@ reference is recorded as a `hold` under `PREPARED_GUIDANCE_VERSION`). `acceptedT
 into it. `load-suggestions.ts` keeps only the site key, the override and the words: OVR-01c's
 anchor-only suggestion and its rep advance are gone. `training-context-queries.ts` is the read.
 
+## Old and new sessions in History, favorites and repeats (workout v4 TASK-018)
+
+`session-detail.ts` reads a record's target row through `review.ts`'s `targetRowLoad` — the range,
+the accepted target, or the row's own single guidance as saved (a legacy `60 lb`), in the profile's
+unit — and each set's numeric RPE and categorical Effort as recorded; `/history/:id` titles the
+column Effort and shows `RPE 8` as its own number. Nothing there reads a prepared record.
+`v4-comparable-work.ts` (pure, Deno-importable) states when two runs did the same work
+(`blockWork`, `prescribedWork`: structure, clock, each movement's equipment, target and load
+guidance, range included) and what load a movement was recorded at (`recordedLoad`: a single
+recorded weight, else unknown — never a range bound or midpoint). `favorite-progression.ts` draws a
+best or a delta only between readings of equal work — and on Review only for the work the settled
+composition repeats — and a ranged score only at the same recorded loads; `conditioning.ts`'s
+`likeForLike` draws no comparison for a ranged piece, whose history carries no load context.
+`v4-legacy-distance.ts` words a legacy distance repeat: kept exactly (Review's note), no replacement
+for the slot (the swap dialog's `legacy_distance` state), and the explicit reps-or-time version by
+regenerating the section. Review's swap no longer carries an accepted target's provenance or load
+to another movement (`swap.ts`); an undo restores it.
+
 ## Optional conditioning load ranges, switched off (workout v4 TASK-015)
 
 `v4-load-range.ts` (pure, Deno-importable) is the one place a conditioning load range is decided,

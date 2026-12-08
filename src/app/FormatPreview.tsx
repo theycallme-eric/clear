@@ -132,6 +132,7 @@ function setRow(
     reps: null,
     weight: null,
     rpe: null,
+    effort: null,
     duration: null,
     distance: null,
     ...values,

@@ -51,6 +51,7 @@ import {
   type SwapOptionsState,
 } from './swap-context'
 import { toastQueue } from './toasts'
+import { legacyDistanceSwapMessage } from './v4-legacy-distance'
 import { useWorkoutClients } from './workout-queries'
 import { SwapDialog } from '../ui/exercise-swap'
 
@@ -122,6 +123,10 @@ export function ReviewSwapProvider({
 
   const options = useMemo<SwapOptionsState>(() => {
     if (current === null || openFor === null || slot === null) return { status: 'loading' }
+    // V4 TASK-018: a saved distance target is repeated as saved or changed
+    // explicitly by regenerating its section — never carried to a replacement.
+    const legacy = legacyDistanceSwapMessage(composition, openFor)
+    if (legacy !== null) return { status: 'legacy_distance', message: legacy }
 
     switch (current.state.status) {
       case 'loading':

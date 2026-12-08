@@ -85,6 +85,7 @@ import { toastQueue } from '../state/toasts'
 import { useTrainingContextsQuery } from '../state/training-context-queries'
 import { useProfileQuery } from '../state/user-queries'
 import { acceptTargets, NO_TARGETS, preparedTargets, type PreparedTargets } from '../state/v4-accepted-target'
+import { legacyDistanceNote } from '../state/v4-legacy-distance'
 import { activeSessionQueryKey, useWorkoutClients } from '../state/workout-queries'
 import { ErrorDialog, ConfirmDialog } from '../ui/blocking-dialog'
 import { Card } from '../ui/card'
@@ -131,8 +132,12 @@ export interface ReviewProps {
    * because the history belongs to the favorite and this screen renders a
    * composition — a fresh generation has no such history, and passing nothing
    * is how it says so.
+   *
+   * V4 TASK-018 (AC-V4-018-03): or a function of the composition as the
+   * athlete has settled it, swaps and regenerated sections included, so a
+   * best is only ever stated for the work about to be performed.
    */
-  readonly progression?: ReactNode
+  readonly progression?: ReactNode | ((composition: SessionAcceptance) => ReactNode)
   /** The persisted, running session — for a caller that has state to clear. */
   readonly onStarted?: (snapshot: SessionSnapshot) => void
 }
@@ -351,6 +356,7 @@ export function Review({
         <BriefingOverview
           facts={briefing.facts}
           adjustment={briefing.adjustment}
+          legacyDistance={legacyDistanceNote(composition)}
           movementCount={briefing.movementCount}
           equipment={briefing.equipment}
         />
@@ -358,7 +364,7 @@ export function Review({
         {/* Above the sections, because it is context for the workout rather
             than part of the prescription: what happened last time is what a
             person reads before deciding how to attack it. */}
-        {progression}
+        {typeof progression === 'function' ? progression(composition) : progression}
 
         {suggestionsLoading ? (
           <LoadSuggestionsStatus status="loading" />
@@ -496,11 +502,17 @@ export const MOVEMENTS_LABEL = 'Movements'
 function BriefingOverview({
   facts,
   adjustment,
+  legacyDistance = null,
   movementCount,
   equipment,
 }: {
   facts: readonly ReviewFact[]
   adjustment: string | null
+  /**
+   * V4 TASK-018: a repeat holding saved distance targets says it is repeated
+   * exactly as saved, and how to make the explicit reps-or-time version.
+   */
+  legacyDistance?: string | null
   movementCount: number
   equipment: readonly string[]
 }) {
@@ -522,6 +534,16 @@ function BriefingOverview({
         <p className="clr-text-data-xs" style={{ display: 'flex', gap: 'var(--spacing-200)' }}>
           <Info size={16} />
           {adjustment}
+        </p>
+      )}
+
+      {legacyDistance !== null && (
+        <p className="clr-text-data-xs" role="note" data-legacy-distance="" style={{ display: 'flex', gap: 'var(--spacing-200)' }}>
+          {/* The glyph keeps its size beside a note that wraps. */}
+          <span aria-hidden="true" style={{ display: 'flex', flexShrink: 0 }}>
+            <Info size={16} />
+          </span>
+          {legacyDistance}
         </p>
       )}
     </Card>
