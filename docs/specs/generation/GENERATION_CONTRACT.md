@@ -369,6 +369,14 @@ its block's staying movements hold. The verdict refuses and never rewrites: metr
 relabelled as seconds. Rules: `src/state/conditioning-modality.ts`. Storage, the output contract's
 vocabulary and every reader still accept and display a legacy `distance` prescription.
 
+**V4 (TASK-015, REQ-015).** A reply that carries a `load_range` is refused through the same bounded
+correction, then the typed failure (check 7, `LOAD_RANGE_CHECK`): a conditioning range is the
+reviewed range source's alone, never the composition's, and ranges ship switched off until the owner
+sets `LOAD-RANGE-RULE` (`src/state/v4-load-range.ts`). Malformed bounds (non-finite, non-positive,
+unordered, an unknown unit, an unstated per-hand meaning, a range beside a scalar load) are refused
+earlier by `generationOutputSchema`, on the same path. Nothing is rewritten. Prompt and output
+contract unchanged.
+
 ### Soft — record, never reject
 
 Relationship ratios against goal · warmup component coverage · variety (component overlap within a section) · pattern repetition against recent history.

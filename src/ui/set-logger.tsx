@@ -68,8 +68,8 @@ import { incrementFor } from '../state/progression'
 import { movementCountdownSeconds } from '../state/movement-countdown'
 import { useWorkoutExperiencePresentation } from './workout-experience-presentation'
 import { prescribedRestSeconds, useRestTimer } from '../state/rest'
-import { distinctLoadText, equipmentName, loadText } from '../state/review'
-import { acceptedTargetPrefill, acceptedTargetText } from '../state/v4-accepted-target'
+import { distinctLoadText, equipmentName, targetRowLoad } from '../state/review'
+import { acceptedTargetPrefill } from '../state/v4-accepted-target'
 import type { AcceptedTargetSource } from '../state/v4-contracts'
 import {
   prefillFrom,
@@ -212,8 +212,10 @@ export function ExerciseSetLogger({
   const title = ordinal === undefined ? name : `${ordinal} ${name}`
   const equipment = equipmentName(prescription.equipment_used)
   const guidance = presentation?.suggestedLoads?.[prescription.exercise_id]
-  // V4 TASK-014: an accepted target reads as it was accepted (`25 lb per hand`).
-  const load = distinctLoadText(guidance === undefined ? (acceptedTargetText(prescription) ?? (prescription.load_type === null ? null : loadText(prescription.load_type, prescription.load_value, weightUnit))) : guidance, equipment)
+  // V4 TASK-014/015: the ordinary target row's one reading — a conditioning
+  // range (`20–25 lb per hand`), an accepted target (`25 lb per hand`), or the
+  // prescription's own guidance.
+  const load = distinctLoadText(guidance === undefined ? targetRowLoad(prescription, weightUnit) : guidance, equipment)
 
   const unloaded = incrementFor(prescription.equipment_used, 'kg') === null
   const restOnEntry = prescribedRestSeconds(

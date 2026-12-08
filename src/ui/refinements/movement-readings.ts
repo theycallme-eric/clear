@@ -29,6 +29,8 @@ export interface LiveMovementColumns {
   readonly equipment_used: string
   readonly load_type: Enums<'load_guidance'> | null
   readonly load_value: number | null
+  /** V4 TASK-015: a conditioning range the row carries, read by `prescribedLoad`. */
+  readonly load_range?: unknown
 }
 
 export interface LiveMovementReadings {
@@ -45,7 +47,8 @@ export interface LiveMovementReadings {
  *
  * TASK-036 (G24, AC-R036-01): the load is the load-guidance read model's
  * prescribed target (`prescribedLoad`, over the same `loadText`): one target,
- * no range and no per-hand rewrite of the stored number.
+ * no per-hand rewrite of the stored number — or, since V4 TASK-015, the
+ * conditioning range the row carries (`20–25 lb per hand`), never a midpoint.
  */
 export function liveMovementReadings(
   prescription: LiveMovementColumns,

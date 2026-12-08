@@ -443,6 +443,13 @@ export function compositionSwapOptions(
  * target, rest, tempo and load guidance are the slot's, not the movement's.
  * A key the composition lacks answers the composition unchanged.
  *
+ * V4 TASK-015 (REQ-015, AC-V4-015-02): a conditioning load range belongs to
+ * the movement and equipment it was supported for, never to the slot. The
+ * replacement carries the range composed for that same movement in this slot
+ * (`original`, what generation composed — so an undo restores it), and
+ * otherwise none: no range is supported for a new movement while
+ * `LOAD-RANGE-RULE` is open, and the row then shows no number.
+ *
  * V4 TASK-016 (REQ-016, AC-V4-016-02; SESSION_BEHAVIOR "Movement/block swap"):
  * the anchor's rehearsal is a linked dependency, so replacing the anchor moves
  * every guide rehearsal that named it to the new anchor before acceptance — the
@@ -455,6 +462,7 @@ export function swapInComposition(
   acceptance: SessionAcceptance,
   site: string,
   exercise: { readonly exerciseId: string; readonly equipment: string },
+  original: SessionAcceptance = acceptance,
 ): SessionAcceptance {
   const swapped: GenerationOutput = {
     ...acceptance.workout,
@@ -464,11 +472,10 @@ export function swapInComposition(
         ...block,
         exercises: block.exercises.map((prescription, exerciseIndex) =>
           prescriptionSiteKey(sectionIndex, blockIndex, exerciseIndex) === site
-            ? {
-                ...prescription,
-                exercise_id: exercise.exerciseId,
-                equipment: exercise.equipment,
-              }
+            ? withRangeOf(
+                { ...prescription, exercise_id: exercise.exerciseId, equipment: exercise.equipment },
+                [prescription, compositionSlot(original, site)?.prescription ?? null],
+              )
             : prescription,
         ),
       })),
@@ -480,6 +487,22 @@ export function swapInComposition(
     computed_duration_mins: recheckedDuration(acceptance, workout),
     workout,
   }
+}
+
+/**
+ * The prescription with the range composed for its own movement and
+ * equipment, from the first of `sources` that names them, or with none.
+ */
+function withRangeOf(prescription: Prescription, sources: readonly (Prescription | null)[]): Prescription {
+  const source = sources.find((candidate) =>
+    candidate !== null &&
+    candidate.exercise_id === prescription.exercise_id &&
+    candidate.equipment === prescription.equipment)
+  const range = source?.load_range
+  if (range !== null && range !== undefined) return { ...prescription, load_range: range }
+  const without: Prescription = { ...prescription }
+  delete without.load_range
+  return without
 }
 
 /** Two references to the same movement performed with the same equipment. */
