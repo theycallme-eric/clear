@@ -87,6 +87,15 @@ function sidesOf(exercise: { readonly per_side: boolean }): number {
  */
 export const DURATION_TOLERANCE = 0.2
 
+/**
+ * The whole minutes `fits` is measured on: the target plus the tolerance,
+ * rounded. One function, so the limit the prompt states beside the target
+ * (prompt 5.10.0) is the limit this check refuses above.
+ */
+export function durationCeilingMins(targetMins: number): number {
+  return Math.round(targetMins * (1 + DURATION_TOLERANCE))
+}
+
 /** The structures whose length is declared rather than derived (§7). */
 const TIMED_STRUCTURES = new Set<StructureType>(['emom', 'amrap', 'for_time'])
 
@@ -378,7 +387,7 @@ const minutes = (seconds: number) => Math.round(seconds / 60)
  */
 export function checkDuration(workout: GenerationOutput, targetMins: number): DurationVerdict {
   const duration = estimateDuration(workout)
-  const ceilingMins = Math.round(targetMins * (1 + DURATION_TOLERANCE))
+  const ceilingMins = durationCeilingMins(targetMins)
   const longestBlock = duration.blocks[0] ?? null
 
   if (duration.minutes <= ceilingMins) {

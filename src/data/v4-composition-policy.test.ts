@@ -762,12 +762,16 @@ describe('AC-V4-008-07 one shared composition policy for full, section and swap,
 
   it('leaves the request and output contracts as they were: contract 4.2.0, the same output contract, the same request keys', () => {
     // V4 TASK-010 (REQ-009) moved the prompt to 5.7.0, V4 TASK-007 (REQ-007) to
-    // 5.8.0 and V4 TASK-013 (REQ-013) to 5.9.0; the contracts below did not move.
-    expect(PROMPT_VERSION).toBe('5.9.0')
+    // 5.8.0, V4 TASK-013 (REQ-013) to 5.9.0 and the pre-release prompt/check
+    // agreement fix to 5.10.0; the contract version and request keys did not move.
+    expect(PROMPT_VERSION).toBe('5.10.0')
     expect(CONTRACT_VERSION).toBe('4.2.0')
-    // The 5.5.0 output contract, byte for byte (sha256 recorded before this change).
+    // The output contract text, byte for byte. 5.10.0 narrowed its wording
+    // (modality reps|time; distance_unit, overview and section_notes null) with
+    // the same keys and the same parsed 4.2.0 schema; the 5.5.0–5.9.0 hash was
+    // 882d4349e74319675f13f561df76ff8ff35e70350d525507a954d629e4e036fc.
     expect(createHash('sha256').update(OUTPUT_CONTRACT).digest('hex')).toBe(
-      '882d4349e74319675f13f561df76ff8ff35e70350d525507a954d629e4e036fc',
+      '0ab8dfeb2d5d0306448b18c1193ad4453095475efc3a6de05bc104071d68d469',
     )
     expect(Object.keys(generationRequestSchema.shape).sort()).toEqual([
       'date', 'deload', 'focus', 'goal', 'location_id', 'notes', 'request_id', 'requested_duration_mins', 'requested_intensity',

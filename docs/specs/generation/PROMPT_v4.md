@@ -1,6 +1,6 @@
 # CLEAR composition prompt — contract 4.2
 
-> **Prompt version:** `5.9.0`\
+> **Prompt version:** `5.10.0`\
 > **Contract version:** `4.2.0`\
 > **Status:** implementation-ready baseline  
 > **Why the filename says v4:** it marks the v4 architecture checkpoint. The prompt itself is
@@ -97,6 +97,26 @@ and structures only; code validates, hydrates facts, and persists.
 > (`v4-prepared-context-bound.1`, 600 bytes), which the strict assembled-prompt check covers. The
 > system prompt is byte-identical; no output field moved; contract version unchanged.
 
+> **5.10.0 (V4 pre-release prompt/check agreement, 2026-12-09):** the instructions state what the
+> checks refuse, in the checks' own terms; no check was added. `CONDITIONING COMPOSITION` splits the
+> high-demand list into rep-friendly and `time-only` movements and states that a carry or time-only
+> movement makes its block all time (`validate.ts` refuses a conditioning block that mixes reps and
+> time). `DURATION` states how code counts time — 40 s per set or round of each movement, twice when
+> `per_side`, rest between sets or rounds, a timed block's whole timer or cap, and 30 s per exercise
+> and per section (`duration.ts`) — and the request states the limit beside the target
+> (`effective_duration_target_mins: 45 (limit 54)`: the target plus the 20% tolerance, rounded,
+> `durationCeilingMins`). Circuit rest is named as `round_rest_seconds`. When the core group is
+> offered beside an accessory or conditioning group, its heading says it is also usable there
+> (`CANDIDATES — core (also usable in accessory and conditioning)`) and check 1 accepts it there with
+> the core candidate's own equipment; a section regeneration or swap is offered one group and is told
+> nothing. The output contract offers `reps|time` only and asks for `distance_unit`, `overview` and
+> every `section_notes` as `null` (the system prompt already asked for the two introductions as
+> null); the parsed shape is unchanged, so the contract version stays `4.2.0`. A refused answer's
+> correction now also reports a duration overrun beside its other failures (§4). The removed
+> `Your estimated_duration_mins is diagnostic only; code checks plausibility.` is still said by the
+> contract's `estimated_duration_mins` line, and `recovery favors gentle mobility` by `BALANCED
+> COMPOSITION`'s recovery line.
+
 ## 1. Inputs and ownership
 
 The caller supplies:
@@ -166,7 +186,7 @@ STRUCTURES
 - standard: independent sets; normal for warmup, primary, accessory, core, and cooldown.
 - superset: two back-to-back movements; shared rest only in round_rest_seconds, member rest_seconds 0/null.
   Prefer compatible antagonist/non-competing pairs; avoid competing stabilizers and awkward equipment changes.
-- circuit: at least three movements, fixed rounds, shared rest after a round. Arrange smooth
+- circuit: at least three movements, fixed rounds, round_rest_seconds after a round. Arrange smooth
   transitions; keep repeated equipment adjacent and avoid repeated floor/standing changes.
 - emom: one movement per minute or two alternating movements; never cram three into a minute.
 - amrap: two to four movements per round.
@@ -226,12 +246,12 @@ Warmup glute-bridge uses bodyweight.
 
 CONDITIONING COMPOSITION
 Use these as flexible guides within the existing request, recovery directives and candidate boundary; never force volume to satisfy a quota.
-At intensity 5+, include a suitable high-demand movement when available: burpees, db-thruster, swing, snatch, box-jumps, squat-jumps, rowing-machine, assault-bike, sled-push, sled-pull, battle-ropes, high-pulls. Push-ups, step-ups and jump rope can share demand; air squats, crawls, climbers, runners and carries complement it. Sustained jump rope may drive a bodyweight block; otherwise use suitable volume when harder candidates do not fit.
+At intensity 5+, include a suitable high-demand movement when available: burpees, db-thruster, swing, snatch, box-jumps, squat-jumps, high-pulls; time-only rowing-machine, assault-bike, sled-push, sled-pull, battle-ropes. Push-ups, step-ups and jump rope can share demand; air squats, crawls, climbers, runners and carries complement it. Sustained jump rope may drive a bodyweight block; otherwise use suitable volume when harder candidates do not fit.
 Size fixed work from the sum across all rounds/rungs, not the pattern alone. Fit conditioning to the time protected work leaves; allow 60–90s between blocks.
 For an ordinary fixed-work main block, roughly 10–15 minutes of work with a cap about 1.3 times expected work is a starting point. Estimate simple reps, swings, jumps and step-ups at 2–3s; burpees/thrusters/snatches at 4–5s; transitions at 10–15s. Adjust for movement quality and fatigue. The cap is a stopping limit, not work to fill after finishing.
 Main two-movement ladders without companions should start around 50–60 total reps each, shorter ones fewer, adjusted for difficulty; fixed companions can supply demand. When both movements share each window, use scheduled_starts, whose hardest rung should occupy roughly half its window. Use only supported timing fields, never prose as a substitute.
 EMOMs: roughly 25–40s work per minute at intensity 5–7, 35–45s at 8–10, adapted for technique, recovery and power quality. A demanding minute may alternate with filler; avoid filler-only higher-intensity blocks. Conditioning rep bands are starting points, not ceilings.
-Never distance or calories. Carries use time, usually 30–45s, including suitcase carries for grip; no carry reps or invented weights.
+Never distance or calories. Carries use time, usually 30–45s, including suitcase carries for grip; no carry reps or invented weights. A carry or time-only movement makes its block all time.
 
 HISTORY AND VARIETY
 For lower-body strength with an eligible high-confidence progressing back squat anchor, retain it as the primary lift or 3x5 support using prior_session load; honor recovery directives and the session time budget.
@@ -244,8 +264,9 @@ DURATION
 Compose to the effective duration target; its tolerance is a check, never a target. Count
 preparation, cooldown, setup, transitions, separate sides and prescribed rest. When short, drop by
 reverse priority: more accessories and standalone core, then conditioning, never a token finisher.
-More time earns useful work, not filler; recovery favors gentle mobility. Your
-estimated_duration_mins is diagnostic only; code checks plausibility.
+More time earns useful work, not filler. Code counts 40s per set or round of each movement (twice
+if per_side), rest between sets or rounds, a timed block's whole timer or cap, and 30s per exercise
+and per section; over the limit fails.
 
 Before returning, verify internally that every ID and equipment value came from the correct section,
 selected sections follow candidate-group order, target fields match target_kind, timed structures have clocks,
@@ -264,7 +285,7 @@ recovery: <true for an explicit Recovery session, else false>
 focus: <focus or none>
 requested_intensity: <int>
 conditioning_directive: v1 intensity <int> <lower|ordinary|higher> demand | v1 none
-effective_duration_target_mins: <int>
+effective_duration_target_mins: <int> (limit <target × 1.2, rounded>)
 enabled_sections: [...]
 
 RECENT HISTORY
@@ -291,7 +312,8 @@ SOFT PREFERENCES
 <avoid/prefer-not entries and free-text notes, or "none">
 
 CANDIDATES — <section_type>
-<one compact record per candidate>
+<one compact record per candidate; the core heading adds "(also usable in accessory and conditioning)",
+naming only the host groups this request offers, when the core group is offered beside one>
 
 OUTPUT CONTRACT
 <the exact JSON schema/enums from GENERATION_CONTRACT.md §5>
@@ -334,6 +356,12 @@ Return a complete corrected JSON object. Do not explain the correction.
 ```
 
 Never ask the model to patch a partial object. A second failure becomes `generation.exhausted`.
+
+Since 5.10.0 the correction names every refused field (up to ten) and, when the answer also runs past
+the duration limit, the overrunning block and totals on a final line — the error code stays the first
+failing check's. Without that line an overrun hidden behind another failure was first reported only
+by the second, last attempt. A section regeneration reports the whole session's overrun. An answer
+that does not parse reports nothing about duration.
 
 ## 5. Measurement and fixtures
 

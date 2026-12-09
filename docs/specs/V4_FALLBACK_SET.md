@@ -16,7 +16,7 @@ others still work with it — not one component rolled back alone.
 | --- | --- | --- |
 | Schema | Kept: migrations 1–30 plus V4's 31 and 32 | `20261203000031_v4_additive_contracts.sql`, `20261207000032_prepared_context_refresh.sql` |
 | Prompt and composition policy | The then-current `generate-workout` and `generate-section`, redeployed | Commit `59defda54c707757dee345f6e47aaed582e13f7c`; prompt 5.4.0; `prompt.ts` SHA-256 `dd9dc0847a3b44868246171c76bcb922fb179845f25e91ca24e80103477dd3e0` |
-| Request/output contract | The 4.2.0 acceptance; request body and model output contract unchanged | Contract 4.2.0; `OUTPUT_CONTRACT` byte-identical before and after V4 |
+| Request/output contract | The 4.2.0 acceptance; request body and model output contract shape unchanged | Contract 4.2.0; `OUTPUT_CONTRACT` the same keys in the same order, V4's offered values a subset of the then-current ones (byte-identical until prompt 5.10.0) |
 | Readers and client | This build with every V4 reader, built with `V4_CLIENT_RELEASE = 'fallback'` | `src/state/v4-fallback-set.ts` |
 | Derived policy | Off: no prepared-context refresh or lookup, no advisory target; ranges stay switched off | `LOAD_RANGE_RULE` null (owner decision 4) |
 
@@ -54,7 +54,10 @@ and no historical copy carries V4's readers.
 - The generation request (`generationRequestSchema`, nine keys, strict) is the same before and after V4,
   and the client always sends `goal: balanced` (or `active_recovery` for Recovery), which both sides
   read.
-- The model's output contract is byte-identical, so a workout composed by either prompt is one shape.
+- The model's output contract is one shape on both sides: the same keys in the same order, parsed by the
+  same 4.2.0 schema. It was byte-identical until prompt 5.10.0 narrowed V4's wording (modality
+  `reps|time`; `distance_unit`, `overview` and `section_notes` null); every value V4's contract offers is
+  one the then-current contract offers, so a workout composed by either prompt is one shape.
 - In the fallback the two sides exchange the 4.2.0 acceptance: no V4 key, stamped 4.2.0, parsed by the
   then-current client's strict schema as well as by V4's.
 

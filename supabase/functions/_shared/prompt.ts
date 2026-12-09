@@ -63,6 +63,8 @@ import {
   SESSION_FUNCTIONS,
   type CompactTrainingContext,
 } from '../../../src/state/schemas.ts'
+import { NEW_WORK_MODALITIES } from '../../../src/state/conditioning-modality.ts'
+import { durationCeilingMins } from './duration.ts'
 import {
   DELOAD_CONDITIONING_INTENSITY_MAX,
   DELOAD_MIN_SETS,
@@ -136,8 +138,20 @@ import {
  * (`src/state/v4-generation-context.ts`). The system prompt is byte-identical;
  * minor because the request block changed and no output field moved, so
  * `CONTRACT_VERSION` stays 4.2.0.
+ * 5.10.0 is the V4 pre-release prompt/check agreement fix (2026-12-09): the
+ * instructions state what the checks refuse, in the checks' own terms. The
+ * high-demand list names its time-only movements and a carry or time-only
+ * movement makes its block all time (one modality per conditioning block); the
+ * request states the duration limit beside the target and DURATION states how
+ * code counts time (`duration.ts`); circuit rest is named as
+ * round_rest_seconds; an offered core group is usable in offered accessory and
+ * conditioning blocks, stated on its heading and accepted by check 1; and the
+ * output contract offers only reps|time and a null distance_unit, overview and
+ * section_notes (the parsed shape is unchanged, so `CONTRACT_VERSION` stays
+ * 4.2.0). Minor: rules were stated, none added to the verdict, which only
+ * widened for core.
  */
-export const PROMPT_VERSION = '5.9.0'
+export const PROMPT_VERSION = '5.10.0'
 
 export { CONTRACT_VERSION }
 
@@ -344,7 +358,7 @@ STRUCTURES
 - standard: independent sets; normal for warmup, primary, accessory, core, and cooldown.
 - superset: two back-to-back movements; shared rest only in round_rest_seconds, member rest_seconds 0/null.
   Prefer compatible antagonist/non-competing pairs; avoid competing stabilizers and awkward equipment changes.
-- circuit: at least three movements, fixed rounds, shared rest after a round. Arrange smooth
+- circuit: at least three movements, fixed rounds, round_rest_seconds after a round. Arrange smooth
   transitions; keep repeated equipment adjacent and avoid repeated floor/standing changes.
 - emom: one movement per minute or two alternating movements; never cram three into a minute.
 - amrap: two to four movements per round.
@@ -404,12 +418,12 @@ Warmup glute-bridge uses bodyweight.
 
 CONDITIONING COMPOSITION
 Use these as flexible guides within the existing request, recovery directives and candidate boundary; never force volume to satisfy a quota.
-At intensity 5+, include a suitable high-demand movement when available: burpees, db-thruster, swing, snatch, box-jumps, squat-jumps, rowing-machine, assault-bike, sled-push, sled-pull, battle-ropes, high-pulls. Push-ups, step-ups and jump rope can share demand; air squats, crawls, climbers, runners and carries complement it. Sustained jump rope may drive a bodyweight block; otherwise use suitable volume when harder candidates do not fit.
+At intensity 5+, include a suitable high-demand movement when available: burpees, db-thruster, swing, snatch, box-jumps, squat-jumps, high-pulls; time-only rowing-machine, assault-bike, sled-push, sled-pull, battle-ropes. Push-ups, step-ups and jump rope can share demand; air squats, crawls, climbers, runners and carries complement it. Sustained jump rope may drive a bodyweight block; otherwise use suitable volume when harder candidates do not fit.
 Size fixed work from the sum across all rounds/rungs, not the pattern alone. Fit conditioning to the time protected work leaves; allow 60–90s between blocks.
 For an ordinary fixed-work main block, roughly 10–15 minutes of work with a cap about 1.3 times expected work is a starting point. Estimate simple reps, swings, jumps and step-ups at 2–3s; burpees/thrusters/snatches at 4–5s; transitions at 10–15s. Adjust for movement quality and fatigue. The cap is a stopping limit, not work to fill after finishing.
 Main two-movement ladders without companions should start around 50–60 total reps each, shorter ones fewer, adjusted for difficulty; fixed companions can supply demand. When both movements share each window, use scheduled_starts, whose hardest rung should occupy roughly half its window. Use only supported timing fields, never prose as a substitute.
 EMOMs: roughly 25–40s work per minute at intensity 5–7, 35–45s at 8–10, adapted for technique, recovery and power quality. A demanding minute may alternate with filler; avoid filler-only higher-intensity blocks. Conditioning rep bands are starting points, not ceilings.
-Never distance or calories. Carries use time, usually 30–45s, including suitcase carries for grip; no carry reps or invented weights.
+Never distance or calories. Carries use time, usually 30–45s, including suitcase carries for grip; no carry reps or invented weights. A carry or time-only movement makes its block all time.
 
 HISTORY AND VARIETY
 For lower-body strength with an eligible high-confidence progressing back squat anchor, retain it as the primary lift or 3x5 support using prior_session load; honor recovery directives and the session time budget.
@@ -422,8 +436,9 @@ DURATION
 Compose to the effective duration target; its tolerance is a check, never a target. Count
 preparation, cooldown, setup, transitions, separate sides and prescribed rest. When short, drop by
 reverse priority: more accessories and standalone core, then conditioning, never a token finisher.
-More time earns useful work, not filler; recovery favors gentle mobility. Your
-estimated_duration_mins is diagnostic only; code checks plausibility.
+More time earns useful work, not filler. Code counts 40s per set or round of each movement (twice
+if per_side), rest between sets or rounds, a timed block's whole timer or cap, and 30s per exercise
+and per section; over the limit fails.
 
 Before returning, verify internally that every ID and equipment value came from the correct section,
 selected sections follow candidate-group order, target fields match target_kind, timed structures have clocks,
@@ -454,17 +469,17 @@ object; a key with no value is null.
 
 {
   "title": "string",
-  "overview": "null — always null; no workout overview",
+  "overview": "null",
   "sections": [{
     "section_type": "${alternatives(enums.section_type)} — only an enabled section",
     "section_title": "string",
-    "section_notes": "null — always null; no section introduction",
+    "section_notes": "null",
     "blocks": [{
       "structure_type": "${alternatives(enums.structure_type)}",
       "rounds": "int > 0 | null — required for circuit, null when open-ended",
       "timer_type": "${alternatives(enums.timer_contract)}",
       "timer_seconds": "int > 0 | null — required for emom, amrap, for_time",
-      "round_rest_seconds": "int >= 0 | null — shared rest, counted once per round",
+      "round_rest_seconds": "int >= 0 | null — shared rest between rounds",
       "rep_scheme": "${alternatives(enums.rep_scheme)}",
       "block_notes": "string | null",
       "ladder_timing": "null | {mode: ${alternatives(LADDER_TIMING_MODES)}, rounds, interval_seconds, cap_seconds}",
@@ -473,7 +488,7 @@ object; a key with no value is null.
         "equipment": "a value from that candidate's usable_equipment",
         "session_function": "${alternatives(SESSION_FUNCTIONS)}",
         "anchor_relationship": "${alternatives(ANCHOR_RELATIONSHIPS)}",
-        "modality": "${alternatives(enums.prescription_modality)} — never rounds",
+        "modality": "${alternatives(NEW_WORK_MODALITIES)}",
         "sets": "int > 0 | null — null inside an open-ended block",
         "target_kind": "${alternatives(enums.target_kind)}",
         "target_value": "int > 0 when target_kind is fixed, else null",
@@ -481,7 +496,7 @@ object; a key with no value is null.
         "target_max": "int > target_min when target_kind is range, else null",
         "target_sequence": "[int > 0, …] of two or more when target_kind is sequence, else null",
         "per_side": "boolean",
-        "distance_unit": "${alternatives(enums.distance_unit)} | null — required when modality is distance",
+        "distance_unit": "null",
         "rest_seconds": "int >= 0 | null",
         "tempo": "string | null",
         "load_type": "${alternatives(enums.load_guidance)}",
@@ -544,15 +559,37 @@ export function serializeCandidate(candidate: Candidate): string {
   return `  ${parts.join(' | ')}`
 }
 
+/**
+ * The sections whose blocks may also hold a `core` candidate (prompt 5.10.0):
+ * BALANCED COMPOSITION integrates purposeful core into accessory or conditioning
+ * work, and most core movements are offered only in the core group. So when the
+ * core group and a host group are both offered in the same request, the core
+ * group is usable inside that host's blocks — the prompt says so on the core
+ * heading, and check 1 (`validate.ts`) accepts it with the core candidate's own
+ * usable equipment. A request that does not offer the core group (a section
+ * regeneration or swap is offered its one section) is told nothing and may not.
+ */
+export const CORE_HOST_SECTIONS: readonly SectionType[] = ['accessory', 'conditioning']
+
+/** The host sections offered beside the core group, in host order; empty when core is not offered. */
+export function coreHostSections(sections: readonly Pick<SectionCandidates, 'section'>[]): readonly SectionType[] {
+  const offered = new Set(sections.map((section) => section.section))
+  return offered.has('core') ? CORE_HOST_SECTIONS.filter((host) => offered.has(host)) : []
+}
+
 /** One section's heading and its candidates, sorted. */
-function serializeSection(section: SectionCandidates): string {
+function serializeSection(section: SectionCandidates, coreHosts: readonly SectionType[]): string {
   const lines = [...section.candidates].sort(byExerciseId).map(serializeCandidate)
 
   // The relaxation is stated rather than hidden: the model is being shown a set
   // that reached past the day's focus to make the floor, and that is a fact
   // about the candidates it is choosing from (§3).
-  const heading = section.relaxed
-    ? `CANDIDATES — ${section.section} (pattern predicate relaxed to reach the floor)`
+  const notes = [
+    ...(section.relaxed ? ['pattern predicate relaxed to reach the floor'] : []),
+    ...(section.section === 'core' && coreHosts.length > 0 ? [`also usable in ${coreHosts.join(' and ')}`] : []),
+  ]
+  const heading = notes.length > 0
+    ? `CANDIDATES — ${section.section} (${notes.join('; ')})`
     : `CANDIDATES — ${section.section}`
 
   return [heading, ...lines].join('\n')
@@ -580,7 +617,7 @@ function serializeRequest(request: EffectiveRequest): string {
     `focus: ${request.focus ?? NONE}`,
     `requested_intensity: ${request.requestedIntensity}`,
     serializeConditioningDirective(conditioningDirectiveFor(request)),
-    `effective_duration_target_mins: ${request.durationTargetMins}`,
+    `effective_duration_target_mins: ${request.durationTargetMins} (limit ${durationCeilingMins(request.durationTargetMins)})`,
     `enabled_sections: ${list(request.effectiveSections)}`,
   ].join('\n')
 }
@@ -841,6 +878,7 @@ function serializePreferences(preferences: SoftPreferences): string {
  * to be read before them.
  */
 export function buildUserMessage(input: PromptInput): string {
+  const coreHosts = coreHostSections(input.sections)
   return [
     serializeRequest(input.request),
     serializeHistory(input.history),
@@ -849,7 +887,7 @@ export function buildUserMessage(input: PromptInput): string {
     serializePreparedContext(input),
     serializeTrainingHistory(input.training),
     serializePreferences(input.preferences),
-    ...[...input.sections].sort(bySectionOrder).map(serializeSection),
+    ...[...input.sections].sort(bySectionOrder).map((section) => serializeSection(section, coreHosts)),
     ['OUTPUT CONTRACT', OUTPUT_CONTRACT].join('\n'),
   ].join('\n\n')
 }

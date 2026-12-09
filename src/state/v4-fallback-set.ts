@@ -15,8 +15,10 @@
  *     they stand at the V4 base commit (prompt 5.4.0, contract 4.2.0),
  *     redeployed. They read no prepared context and emit no V4 shape.
  *   · **Request/output contract** — the 4.2.0 acceptance is what the two sides
- *     exchange; the request body and the model's output contract are the same
- *     bytes before and after V4, so either side can be rolled back alone.
+ *     exchange; the request body is the same bytes before and after V4, and the
+ *     model's output contract is the same keys in the same order, V4's offered
+ *     values a subset of the then-current ones (byte-identical until prompt
+ *     5.10.0 narrowed its wording), so either side can be rolled back alone.
  *   · **Readers and client** — this build, with every V4 reader kept so a
  *     workout accepted under V4 (saved guides, accepted targets, ranges,
  *     request meaning, 4.3.0 favorites) stays readable, built with

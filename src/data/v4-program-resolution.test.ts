@@ -705,9 +705,10 @@ describe('AC-V4-005-04 superseded Goal and Experience instructions are gone at t
     expect(SYSTEM_PROMPT).toContain('recovery true: gentle mobility and recovery flow only.')
     // Nothing is appended after the prompt's own closing instruction.
     expect(SYSTEM_PROMPT.endsWith('and the JSON matches the schema. Return JSON only.')).toBe(true)
-    // V4 TASK-010 (REQ-009) was 5.7.0, V4 TASK-007 (REQ-007) 5.8.0 and V4 TASK-013
-    // (REQ-013) is 5.9.0; the program checks here are unchanged.
-    expect(PROMPT_VERSION).toBe('5.9.0')
+    // V4 TASK-010 (REQ-009) was 5.7.0, V4 TASK-007 (REQ-007) 5.8.0, V4 TASK-013
+    // (REQ-013) 5.9.0 and the prompt/check agreement fix is 5.10.0; the program
+    // checks here are unchanged.
+    expect(PROMPT_VERSION).toBe('5.10.0')
     expect(CONTRACT_VERSION).toBe('4.2.0')
   })
 

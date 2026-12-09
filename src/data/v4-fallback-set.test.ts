@@ -577,8 +577,23 @@ describe('AC-V4-020-01 disabling new composition and derivations restores the co
       expect(call.system + call.user, v4Only).not.toContain(v4Only)
     }
     expect(lane.databaseRequests().map((request) => request.path)).not.toContain('/training_contexts')
-    // The output contract the model answers is the same bytes on both sides.
-    expect(then.prompt.OUTPUT_CONTRACT).toBe(OUTPUT_CONTRACT)
+    // The output contract the model answers is one shape on both sides: the
+    // same keys in the same order, and every value V4's offers is one the
+    // then-current contract offers. (It was the same bytes until prompt 5.10.0
+    // narrowed V4's wording: modality reps|time; distance_unit, overview and
+    // section_notes null.)
+    const lines = (contract: string) =>
+      [...contract.matchAll(/^\s*"(\w+)": "([^"]*)"/gm)].map(([, key, value]) => ({
+        key,
+        offered: value.split(' — ')[0].split('|').map((alternative) => alternative.trim()),
+      }))
+    const v4Lines = lines(OUTPUT_CONTRACT)
+    const thenLines = lines(then.prompt.OUTPUT_CONTRACT)
+    expect(v4Lines.map((line) => line.key)).toEqual(thenLines.map((line) => line.key))
+    v4Lines.forEach(({ key, offered }, index) => {
+      for (const value of offered) expect(thenLines[index].offered, key).toContain(value)
+    })
+    expect(then.prompt.CONTRACT_VERSION).toBe(CONTRACT_VERSION)
 
     expect(acceptance).toMatchObject({ prompt_version: '5.4.0', contract_version: '4.2.0' })
     expect(v4ShapesIn(acceptance)).toEqual([])

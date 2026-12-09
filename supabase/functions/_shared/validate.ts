@@ -56,7 +56,7 @@ import {
 } from '../../../src/state/schemas.ts'
 import { GenerationFailure, type AttemptFailure } from './claude.ts'
 import { checkDuration, estimateDuration, type WorkoutDuration } from './duration.ts'
-import type { PromptInput } from './prompt.ts'
+import { coreHostSections, type PromptInput } from './prompt.ts'
 import {
   DELOAD_MIN_SETS,
   DELOAD_SET_FACTOR,
@@ -310,6 +310,14 @@ function prescriptionPath(site: PrescriptionSite, field: string): string {
  * by id. A section retrieved twice would be a retrieval defect, so the later
  * one does not silently win — `candidateIndex` keeps the first and the sections
  * are what GEN-02a returned, which is one entry per enabled section.
+ *
+ * Prompt 5.10.0: when the core group is offered beside an accessory or
+ * conditioning group, purposeful core may be integrated there (BALANCED
+ * COMPOSITION), so that host's set also holds the core candidates — exactly the
+ * hosts `coreHostSections` names on the core heading the prompt prints. A
+ * host's own candidate wins where both offer an id, and check 2 then reads the
+ * core candidate's own usable equipment. A request that does not offer the core
+ * group (a section regeneration or swap) gains nothing.
  */
 function candidateIndex(
   input: PromptInput,
@@ -322,6 +330,12 @@ function candidateIndex(
       if (!existing.has(candidate.exerciseId)) existing.set(candidate.exerciseId, candidate)
     }
     index.set(section.section, existing)
+  }
+
+  const core = index.get('core')
+  for (const host of coreHostSections(input.sections)) {
+    const own = index.get(host)
+    for (const [id, candidate] of core ?? []) if (own && !own.has(id)) own.set(id, candidate)
   }
 
   return index
@@ -339,6 +353,7 @@ export function checkReferences(
   const violations: HardViolation[] = []
   const index = candidateIndex(input)
   const enabled = new Set(input.request.effectiveSections)
+  const coreHosts = new Set(coreHostSections(input.sections))
 
   // Owner intent clarification, 2026-10-02: resolved sections are an allowed
   // candidate pool, not mandatory output headings. Claude chooses useful work
@@ -375,14 +390,16 @@ export function checkReferences(
 
         // Check 1. "In that section's candidate set", which is stricter than
         // "in the library" on purpose: a mobility drill eligible for the warmup
-        // is not thereby eligible for the primary lift.
+        // is not thereby eligible for the primary lift. An offered core group
+        // is part of an accessory or conditioning host's set (prompt 5.10.0).
         if (!candidate) {
           violations.push({
             check: 1,
             code: GenerationFailure.INVALID_REFERENCE,
             path: prescriptionPath(site, 'exercise_id'),
             message:
-              `'${exercise.exercise_id}' is not in the ${section.section_type} candidate set`,
+              `'${exercise.exercise_id}' is not in the ${section.section_type} candidate set` +
+              (coreHosts.has(section.section_type) ? ' or the core set' : ''),
           })
           return
         }
@@ -1108,6 +1125,13 @@ export interface ValidationOptions {
   /** The envelope's per-request logger, where there is one. */
   readonly logger?: Logger
   readonly requestId?: string
+  /**
+   * The duration overrun to report beside another failure (prompt 5.10.0), or
+   * null when it fits. Defaults to check 8 on this reply against the request's
+   * target; a section regeneration supplies the whole session's, which is the
+   * duration it is held to. Reporting only: it never decides the verdict.
+   */
+  readonly overrunDetail?: (workout: GenerationOutput) => string | null
 }
 
 /**
@@ -1116,6 +1140,23 @@ export interface ValidationOptions {
  * its original refusal branch and error invariant.
  */
 export const LADDER_TIMING_GENERATION_ACTIVE = true
+
+/**
+ * The generation-only execution invariants `validateComposition` refuses
+ * inline, by name, with the §6 check each is filed under. Named so every rule
+ * that can reject a reply is enumerable beside `HARD_CHECKS`, `DURATION_CHECK`,
+ * `MODALITY_CHECKS` and `LOAD_RANGE_CHECK`
+ * (`src/data/v4-prompt-rule-coverage.test.ts` holds each to the prompt
+ * sentence that states it).
+ */
+export const EXECUTION_INVARIANTS = {
+  /** REQ-018's refusal while the ladder_timing generation gate is inactive. */
+  ladder_timing_inactive: 6,
+  /** A timed protocol enables its clock. */
+  enabled_clock: 6,
+  /** Superset rest lives on the block; members carry none. */
+  superset_member_rest: 6,
+} as const
 
 /**
  * V4 REQ-009's execution invariants, filed under the §6 check whose subject
@@ -1167,7 +1208,7 @@ export function validateComposition(
       // persistence can carry the field under the updated contract version.
       if (!LADDER_TIMING_GENERATION_ACTIVE && Object.hasOwn(block, 'ladder_timing')) {
         violations.push({
-          check: 6,
+          check: EXECUTION_INVARIANTS.ladder_timing_inactive,
           code: GenerationFailure.MALFORMED,
           path: `${sectionPath(sectionIndex)}.blocks[${blockIndex}].ladder_timing`,
           message: 'ladder_timing is not yet supported in generated workouts; omit it',
@@ -1176,7 +1217,7 @@ export function validateComposition(
       // EMOM treats `none` as untimed; generated timed protocols enable clocks.
       if (['emom', 'amrap', 'for_time'].includes(block.structure_type) && block.timer_type === 'none') {
         violations.push({
-          check: 6,
+          check: EXECUTION_INVARIANTS.enabled_clock,
           code: GenerationFailure.MALFORMED,
           path: `${sectionPath(sectionIndex)}.blocks[${blockIndex}].timer_type`,
           message: `${block.structure_type} requires an enabled clock, not timer_type 'none'`,
@@ -1188,7 +1229,7 @@ export function validateComposition(
         block.exercises.forEach((exercise, exerciseIndex) => {
           if ((exercise.rest_seconds ?? 0) <= 0) return
           violations.push({
-            check: 6,
+            check: EXECUTION_INVARIANTS.superset_member_rest,
             code: GenerationFailure.MALFORMED,
             path: prescriptionPath({
               sectionIndex, blockIndex, exerciseIndex, sectionType: section.section_type,
@@ -1241,19 +1282,30 @@ export function validateComposition(
       violations: violations.length,
     })
 
+    // Prompt 5.10.0: the verdict is unchanged — the first failing stage's code,
+    // one corrected retry, then the typed failure — but an overrun is reported
+    // beside the other failures rather than hidden behind them, so the one
+    // retry can correct both together instead of meeting check 8 for the
+    // first time on its last attempt.
+    const overrun = (options.overrunDetail ??
+      ((reply: GenerationOutput) => checkDuration(reply, input.request.durationTargetMins).detail))(workout)
+
     return err({
       code: violations[0].code,
-      detail: violations
-        .slice(0, MAX_REPORTED_VIOLATIONS)
-        .map((violation) => `${violation.path}: ${violation.message}`)
-        .join('\n'),
+      detail: [
+        ...violations
+          .slice(0, MAX_REPORTED_VIOLATIONS)
+          .map((violation) => `${violation.path}: ${violation.message}`),
+        ...(overrun === null ? [] : [overrun]),
+      ].join('\n'),
     })
   }
 
   // Check 8, after 1–3 and before anything is recorded. Last of the hard checks
-  // because it is the most expensive to act on — a workout that references an
-  // exercise nobody offered has a wrong duration too, and telling the model about
-  // the clock when the real fault is the candidate set is a wasted retry.
+  // as a verdict: a workout that references an exercise nobody offered fails
+  // with that code, not this one. Since prompt 5.10.0 an overrun beside such a
+  // failure is still reported above, because the retry is the model's only
+  // other chance to see it.
   const duration = checkDuration(workout, input.request.durationTargetMins)
 
   if (!duration.fits) {

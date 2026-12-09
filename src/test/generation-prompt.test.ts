@@ -39,6 +39,7 @@ import {
   SNAPSHOT_SCHEMAS,
 } from '../state/schemas'
 import { FOCUS_PATTERNS } from '../state/session-suggestion'
+import { durationCeilingMins } from '../../supabase/functions/_shared/duration.ts'
 import { createCandidatesDouble } from './candidates-double'
 import {
   CANDIDATE_LIBRARY,
@@ -150,8 +151,10 @@ describe('the system prompt against PROMPT_v4.md §2', () => {
     expect(SYSTEM_PROMPT).toContain(
       'Return overview and every section_notes as null; write no workout overview or section introduction.',
     )
-    expect(OUTPUT_CONTRACT).toContain('"overview": "null — always null; no workout overview"')
-    expect(OUTPUT_CONTRACT).toContain('"section_notes": "null — always null; no section introduction"')
+    // Prompt 5.10.0: the contract asks for the two as null without restating
+    // the system prompt's sentence above.
+    expect(OUTPUT_CONTRACT).toContain('"overview": "null",')
+    expect(OUTPUT_CONTRACT).toContain('"section_notes": "null",')
     expect(OUTPUT_CONTRACT).not.toMatch(/"(overview|section_notes)": "string/)
     // The removed clauses, gone from source and (byte-for-byte above) from the spec.
     expect(SYSTEM_PROMPT).not.toMatch(/in\s+overview or section_notes/)
@@ -160,8 +163,8 @@ describe('the system prompt against PROMPT_v4.md §2', () => {
     expect(read(SPEC)).toContain('**5.2.0 (REQ-010, U31):**')
   })
 
-  it('stamps V4 REQ-013 as 5.9.0 over V4 REQ-007, REQ-009, REQ-008 and REQ-005, with unchanged contract 4.2.0 and readable 4.1.0', () => {
-    expect(PROMPT_VERSION).toBe('5.9.0')
+  it('stamps the prompt/check agreement fix as 5.10.0 over V4 REQ-013, REQ-007, REQ-009, REQ-008 and REQ-005, with unchanged contract 4.2.0 and readable 4.1.0', () => {
+    expect(PROMPT_VERSION).toBe('5.10.0')
     expect(CONTRACT_VERSION).toBe('4.2.0')
     expect(read(SPEC)).toContain('**5.3.0 (REQ-018, E03):**')
     expect(read(SPEC)).toContain('**5.4.0 (reviewed V3):**')
@@ -170,6 +173,7 @@ describe('the system prompt against PROMPT_v4.md §2', () => {
     expect(read(SPEC)).toContain('**5.7.0 (V4 TASK-010, REQ-009):**')
     expect(read(SPEC)).toContain('**5.8.0 (V4 TASK-007, REQ-007):**')
     expect(read(SPEC)).toContain('**5.9.0 (V4 TASK-013, REQ-013):**')
+    expect(read(SPEC)).toContain('**5.10.0 (V4 pre-release prompt/check agreement, 2026-12-09):**')
     // Additive: sessions and favorites stamped before the key still restore.
     // 4.3.0 is TASK-002's V4 reader (optional keys only): the prompt still
     // stamps 4.2.0, and every older stamp reads through the same schema.
@@ -378,7 +382,9 @@ describe('available parts and time-aware composition instructions', () => {
   const candidateHeadings = (user: string) =>
     user.split('\n')
       .filter((line) => line.startsWith('CANDIDATES — '))
-      .map((line) => line.replace(' (pattern predicate relaxed to reach the floor)', ''))
+      // The heading's notes — a relaxed floor, and since prompt 5.10.0 the core
+      // group's host sections — are not part of the section's name.
+      .map((line) => line.replace(/ \(.*\)$/, ''))
 
   // Independent request inputs, not arcs parsed from the prompt or fabricated
   // model workouts. These prove what composition is asked, not what it produces.
@@ -399,7 +405,9 @@ describe('available parts and time-aware composition instructions', () => {
         `program: balanced\nrecovery: ${goal === 'active_recovery'}\nfocus: ${focus}`,
       )
       expect(assembled.user).not.toMatch(/^goal:/m)
-      expect(assembled.user).toContain(`effective_duration_target_mins: ${minutes}`)
+      expect(assembled.user).toContain(
+        `effective_duration_target_mins: ${minutes} (limit ${durationCeilingMins(minutes)})`,
+      )
       expect(assembled.user).toContain(`enabled_sections: [${request.effectiveSections.join(',')}]`)
       expect(candidateHeadings(assembled.user)).toEqual(
         request.effectiveSections.map((section) => `CANDIDATES — ${section}`),
@@ -411,7 +419,9 @@ describe('available parts and time-aware composition instructions', () => {
       // V4 REQ-008 (5.6.0): DURATION drops work by reverse priority and keeps
       // protected rest, rather than "prioritize the program's main work".
       expect(assembled.system).toContain('When short, drop by\nreverse priority: more accessories and standalone core, then conditioning, never a token finisher.')
-      expect(assembled.system).toContain('recovery favors gentle mobility.')
+      // Prompt 5.10.0: DURATION's "recovery favors gentle mobility" went; the
+      // BALANCED COMPOSITION recovery line still says it.
+      expect(assembled.system).toContain('recovery true: gentle mobility and recovery flow only.')
       expect(assembled.system).toContain('Never shorten prescribed rest.')
       expect(assembled.system).toContain('its tolerance is a check, never a target.')
       expect(assembled.system).toContain('More time earns useful work, not filler')

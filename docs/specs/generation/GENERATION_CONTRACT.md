@@ -192,6 +192,14 @@ refused before any model call (`src/state/section-regeneration.ts`). It writes n
 is the revised composition (`sectionRegenerationSuccessSchema`), its `computed_duration_mins`
 rechecked, and Review's Start persists it as before. The output contract is unchanged (`4.2.0`).
 
+**V4 (pre-release prompt/check agreement, prompt `5.10.0`):** the request states the duration limit
+beside the target (`effective_duration_target_mins: 45 (limit 54)`, `durationCeilingMins` in
+`_shared/duration.ts`), and when the core group is offered beside an accessory or conditioning group
+its heading names those groups (`CANDIDATES — core (also usable in accessory and conditioning)`). The
+output contract text offers `modality` `reps|time` and asks for `distance_unit`, `overview` and every
+`section_notes` as `null`; the parsed shape — keys, enums and the zod schema — is unchanged, so the
+contract stays `4.2.0` and a legacy `distance` prescription still reads (`PROMPT_v4.md`).
+
 ---
 
 ## 5. What Claude returns
@@ -377,6 +385,16 @@ unordered, an unknown unit, an unstated per-hand meaning, a range beside a scala
 earlier by `generationOutputSchema`, on the same path. Nothing is rewritten. Prompt and output
 contract unchanged.
 
+**V4 (prompt `5.10.0`).** Check 1's set for an accessory or conditioning section also holds the core
+group's candidates when the request offers both groups — purposeful core is integrated into accessory
+or conditioning work (REQ-008), and most core movements are offered only in the core group. Check 2
+then reads that core candidate's usable equipment, and the conditioning rules still apply to the
+block. A section regeneration or swap is offered its one group and gains nothing. A refusal's
+correction also reports a check-8 overrun on a final line beside the other failures (a section
+regeneration reports the whole session's); the failure code, the one corrected retry and the typed
+failure are unchanged. `src/data/v4-prompt-rule-coverage.test.ts` holds every rule that can refuse
+an answer to the prompt text that states it.
+
 ### Soft — record, never reject
 
 Relationship ratios against goal · warmup component coverage · variety (component overlap within a section) · pattern repetition against recent history.
@@ -417,6 +435,10 @@ per workout:
 constants:  WORK_PER_SET ≈ 30–45s      TRANSITION ≈ small fixed allowance
 tolerance:  ~15–20%
 ```
+
+As built (`GEN-06`): 40 s per set, twice for a `per_side` prescription (V4 TASK-009), 30 s per
+exercise and per section, and a 20% tolerance rounded to whole minutes. Since prompt `5.10.0` the
+model is told these numbers and the request's limit.
 
 Shared rest is counted once per round because it lives on the block. That is the normalization fix doing real work — under the old shape, rest duplicated across three circuit members could be summed three times.
 

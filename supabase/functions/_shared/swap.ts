@@ -1260,13 +1260,26 @@ export function sectionValidator(
       })
     }
 
-    const checked = validateComposition(workout, input, options)
+    const wholeSession = (reply: GenerationOutput) =>
+      checkDuration(
+        withSection(acceptance.workout, sectionIndex, reply.sections[0]),
+        acceptance.effective_duration_target_mins,
+      )
+    const wholeDetail = (detail: string | null) =>
+      `With this section the whole session no longer fits. ${detail ?? ''}`.trim()
+
+    // Prompt 5.10.0: a refusal of the section reports the whole session's
+    // overrun beside it, the duration this path is held to.
+    const checked = validateComposition(workout, input, {
+      ...options,
+      overrunDetail: (reply) => {
+        const whole = wholeSession(reply)
+        return whole.fits ? null : wholeDetail(whole.detail)
+      },
+    })
     if (!checked.ok) return checked
 
-    const whole = checkDuration(
-      withSection(acceptance.workout, sectionIndex, workout.sections[0]),
-      acceptance.effective_duration_target_mins,
-    )
+    const whole = wholeSession(workout)
     if (!whole.fits) {
       options.logger?.warn('section regeneration duration implausible', {
         requestId: options.requestId,
@@ -1276,7 +1289,7 @@ export function sectionValidator(
       })
       return err<AttemptFailure>({
         code: GenerationFailure.DURATION_IMPLAUSIBLE,
-        detail: `With this section the whole session no longer fits. ${whole.detail ?? ''}`.trim(),
+        detail: wholeDetail(whole.detail),
       })
     }
 
