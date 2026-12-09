@@ -1184,6 +1184,26 @@ export const LOAD_RANGE_CHECK = 7
 const MAX_REPORTED_VIOLATIONS = 10
 
 /**
+ * A refusal's correction lines with the duration overrun appended as the last
+ * line when the answer also runs past its limit (prompt 5.10.0). Every
+ * refusal of a parsed answer reports through this — `validateComposition` and
+ * the swap and section scope checks in `swap.ts` — so the one corrected retry
+ * sees the overrun beside whatever else failed. Reporting only: it never
+ * decides the verdict. `options.overrunDetail` names the duration the path is
+ * held to; the default is check 8 on the answer against the request's target.
+ */
+export function withOverrun(
+  lines: readonly string[],
+  workout: GenerationOutput,
+  input: PromptInput,
+  options: Pick<ValidationOptions, 'overrunDetail'> = {},
+): string {
+  const overrun = (options.overrunDetail ??
+    ((reply: GenerationOutput) => checkDuration(reply, input.request.durationTargetMins).detail))(workout)
+  return [...lines, ...(overrun === null ? [] : [overrun])].join('\n')
+}
+
+/**
  * §6, in the order §6 states it: reject, then record.
  *
  * The rejection is one `AttemptFailure`, which is what `claude.ts` already
@@ -1287,17 +1307,16 @@ export function validateComposition(
     // beside the other failures rather than hidden behind them, so the one
     // retry can correct both together instead of meeting check 8 for the
     // first time on its last attempt.
-    const overrun = (options.overrunDetail ??
-      ((reply: GenerationOutput) => checkDuration(reply, input.request.durationTargetMins).detail))(workout)
-
     return err({
       code: violations[0].code,
-      detail: [
-        ...violations
+      detail: withOverrun(
+        violations
           .slice(0, MAX_REPORTED_VIOLATIONS)
           .map((violation) => `${violation.path}: ${violation.message}`),
-        ...(overrun === null ? [] : [overrun]),
-      ].join('\n'),
+        workout,
+        input,
+        options,
+      ),
     })
   }
 

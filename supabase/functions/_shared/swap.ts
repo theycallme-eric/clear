@@ -118,7 +118,7 @@ import {
   type PromptInput,
 } from './prompt.ts'
 import { buildTrainingHistory } from './training-history.ts'
-import { validateComposition, type Validated } from './validate.ts'
+import { validateComposition, withOverrun, type Validated } from './validate.ts'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Scope — what is being replaced, and what is staying
@@ -555,12 +555,22 @@ export function swapValidator(
         violations: violations.length,
       })
 
+      // Prompt 5.10.0: an overrun is reported beside the scope failure too —
+      // check 8 on the reply, the duration this path is held to — so the one
+      // retry is not the first to meet it. Only a reply in the slot's shape
+      // (one section, one block) is measured: a whole workout returned in its
+      // place is corrected by the shape message alone. The verdict is unchanged.
+      const slotShaped = workout.sections.length === 1 && workout.sections[0].blocks.length === 1
       return err<AttemptFailure>({
         code: GenerationFailure.MALFORMED,
-        detail: violations
-          .slice(0, MAX_REPORTED_VIOLATIONS)
-          .map((violation) => `${violation.path}: ${violation.message}`)
-          .join('\n'),
+        detail: withOverrun(
+          violations
+            .slice(0, MAX_REPORTED_VIOLATIONS)
+            .map((violation) => `${violation.path}: ${violation.message}`),
+          workout,
+          input,
+          slotShaped ? {} : { overrunDetail: () => null },
+        ),
       })
     }
 
@@ -1244,6 +1254,23 @@ export function sectionValidator(
   sectionIndex: number,
   options: { readonly logger?: Logger; readonly requestId?: string } = {},
 ): CompositionValidator<Validated> {
+  const wholeSession = (reply: GenerationOutput) =>
+    checkDuration(
+      withSection(acceptance.workout, sectionIndex, reply.sections[0]),
+      acceptance.effective_duration_target_mins,
+    )
+  const wholeDetail = (detail: string | null) =>
+    `With this section the whole session no longer fits. ${detail ?? ''}`.trim()
+  // Prompt 5.10.0: every refusal of the section — its scope check and
+  // GEN-02c's checks — reports the whole session's overrun beside it, the
+  // duration this path is held to. Measurable only when the reply holds the
+  // one section that is spliced in; reporting only, never the verdict.
+  const overrunDetail = (reply: GenerationOutput) => {
+    if (reply.sections.length !== 1) return null
+    const whole = wholeSession(reply)
+    return whole.fits ? null : wholeDetail(whole.detail)
+  }
+
   return (workout, input) => {
     const violations = checkSectionShape(workout, acceptance, sectionIndex)
     if (violations.length > 0) {
@@ -1253,30 +1280,18 @@ export function sectionValidator(
       })
       return err<AttemptFailure>({
         code: GenerationFailure.MALFORMED,
-        detail: violations
-          .slice(0, MAX_REPORTED_VIOLATIONS)
-          .map((violation) => `${violation.path}: ${violation.message}`)
-          .join('\n'),
+        detail: withOverrun(
+          violations
+            .slice(0, MAX_REPORTED_VIOLATIONS)
+            .map((violation) => `${violation.path}: ${violation.message}`),
+          workout,
+          input,
+          { overrunDetail },
+        ),
       })
     }
 
-    const wholeSession = (reply: GenerationOutput) =>
-      checkDuration(
-        withSection(acceptance.workout, sectionIndex, reply.sections[0]),
-        acceptance.effective_duration_target_mins,
-      )
-    const wholeDetail = (detail: string | null) =>
-      `With this section the whole session no longer fits. ${detail ?? ''}`.trim()
-
-    // Prompt 5.10.0: a refusal of the section reports the whole session's
-    // overrun beside it, the duration this path is held to.
-    const checked = validateComposition(workout, input, {
-      ...options,
-      overrunDetail: (reply) => {
-        const whole = wholeSession(reply)
-        return whole.fits ? null : wholeDetail(whole.detail)
-      },
-    })
+    const checked = validateComposition(workout, input, { ...options, overrunDetail })
     if (!checked.ok) return checked
 
     const whole = wholeSession(workout)

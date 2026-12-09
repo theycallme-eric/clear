@@ -443,6 +443,42 @@ describe('a response wider than the slot is rejected', () => {
     expect(violations[0].message).toContain('is staying in this block')
   })
 
+  // Prompt 5.10.0 repair round: a scope refusal also reports a duration
+  // overrun, so the one retry is not the first to meet it. Reporting only.
+  it('reports the reply’s duration overrun beside its scope failure, keeping the verdict', () => {
+    const workout = composed(['front-squat'])
+    const section = workout.sections[0]
+    const hour = {
+      ...workout,
+      sections: [{ ...section, blocks: [{ ...section.blocks[0], structure_type: 'amrap' as const, timer_seconds: 3600 }] }],
+    }
+    const rejected = swapValidator(scope)(hour, swapPromptInput(scope, CANDIDATES, [], TODAY, REQUEST_ID))
+
+    expect(rejected.ok).toBe(false)
+    if (rejected.ok) return
+    expect(rejected.error.code).toBe('generation.malformed_prescription')
+    const lines = (rejected.error.detail ?? '').split('\n')
+    expect(lines[0]).toContain('sections[0].blocks[0].structure_type: structure_type must stay superset')
+    expect(lines.at(-1)).toContain('over the 54 min limit')
+
+    // In the slot's shape and within the limit, nothing about duration is added.
+    const fits = swapValidator(scope)(composed(['front-squat', 'deadlift']), swapPromptInput(scope, CANDIDATES, [], TODAY, REQUEST_ID))
+    expect(!fits.ok && fits.error.detail).not.toContain('min limit')
+  })
+
+  it('measures no overrun for a reply that is not in the slot’s shape (the shape message corrects it)', () => {
+    const workout = composed(['front-squat'])
+    const section = workout.sections[0]
+    const hour = { ...section, blocks: [{ ...section.blocks[0], structure_type: 'amrap' as const, timer_seconds: 3600 }] }
+    const rejected = swapValidator(scope)(
+      { ...workout, sections: [hour, hour] },
+      swapPromptInput(scope, CANDIDATES, [], TODAY, REQUEST_ID),
+    )
+
+    expect(rejected.ok).toBe(false)
+    if (!rejected.ok) expect(rejected.error.detail).not.toContain('min limit')
+  })
+
   it('costs one corrected retry rather than a typed failure', () => {
     const validate = swapValidator(scope)
     const rejected = validate(composed(['front-squat', 'deadlift']), {

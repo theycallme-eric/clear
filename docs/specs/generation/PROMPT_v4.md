@@ -360,8 +360,10 @@ Never ask the model to patch a partial object. A second failure becomes `generat
 Since 5.10.0 the correction names every refused field (up to ten) and, when the answer also runs past
 the duration limit, the overrunning block and totals on a final line — the error code stays the first
 failing check's. Without that line an overrun hidden behind another failure was first reported only
-by the second, last attempt. A section regeneration reports the whole session's overrun. An answer
-that does not parse reports nothing about duration.
+by the second, last attempt. Every refusal of a parsed answer reports it, the swap and section
+scope checks included. A section regeneration reports the whole session's overrun when its reply
+holds one section; a swap reports its reply's when the reply holds one section and one block. An
+answer that does not parse reports nothing about duration.
 
 ## 5. Measurement and fixtures
 

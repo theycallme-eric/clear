@@ -389,9 +389,11 @@ contract unchanged.
 group's candidates when the request offers both groups — purposeful core is integrated into accessory
 or conditioning work (REQ-008), and most core movements are offered only in the core group. Check 2
 then reads that core candidate's usable equipment, and the conditioning rules still apply to the
-block. A section regeneration or swap is offered its one group and gains nothing. A refusal's
-correction also reports a check-8 overrun on a final line beside the other failures (a section
-regeneration reports the whole session's); the failure code, the one corrected retry and the typed
+block. A section regeneration or swap is offered its one group and gains nothing. Every refusal of
+a parsed answer — GEN-02c's checks and the swap and section scope checks alike (`withOverrun`) —
+also reports a check-8 overrun on a final line beside the other failures. A section regeneration
+reports the whole session's when its reply holds one section, and a swap reports its reply's when
+the reply holds one section and one block. The failure code, the one corrected retry and the typed
 failure are unchanged. `src/data/v4-prompt-rule-coverage.test.ts` holds every rule that can refuse
 an answer to the prompt text that states it.
 

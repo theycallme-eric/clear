@@ -309,3 +309,80 @@ The strict size tests (`generation-prompt.test.ts` "reviewed V3 budget and reque
 
 The controller reviews the local commit on `fix/workout-v4-prompt-checks-20261209`. The owner's UAT
 covers the wording tests listed above and the new prompt text in `PROMPT_v4.md` §2.
+
+## Repair round 1 — 2026-12-09
+
+An independent review of `771e507d` raised one blocking finding against item 2.
+
+### The finding
+
+A section regeneration refused by its scope check (`sectionValidator` in `swap.ts`) returned its
+correction without the whole-session duration-overrun line. Examples of a scope refusal: a
+movement repeated from elsewhere in the workout, or a `primary` prescription. The reviewer
+reproduced it through the lane: a 55-minute session against the 54-minute limit got a correction
+naming only the repeated exercise. The spec text said the opposite. Cause: round 1 added the
+overrun line inside `validateComposition`, but both scope checks in `swap.ts` return before
+`validateComposition` runs.
+
+### Change
+
+New commit on top of `771e507d`; no amend, no push.
+
+- `validate.ts`: new exported `withOverrun(lines, workout, input, options)`. It joins the correction
+  lines and appends the overrun line, taken from `options.overrunDetail` or by default check 8 on the
+  answer against the target. `validateComposition` now uses it, with identical output.
+- `swap.ts` `sectionValidator`: the whole-session `overrunDetail` is built once, and both the scope
+  refusal and `validateComposition` report through it. It measures only a reply that holds one
+  section, because that one section is what gets spliced into the session.
+- `swap.ts` `swapValidator`: found the same way, so fixed the same way. The scope refusal (wrong
+  structure, clock, ladder timing, count, a staying member, or modality) now reports check 8 on the
+  reply. This is the duration the swap path is held to. It measures only a reply in the slot's shape
+  (one section, one block). A whole workout returned in a slot's place is corrected by the shape
+  message alone.
+- No verdict, failure code or retry budget changed. `prompt.ts` is byte-unchanged, so the
+  strict-size numbers are unchanged (worst case 15,615 / 15,653).
+- `PROMPT_v4.md` §4 and `GENERATION_CONTRACT.md` §6 now say that every refusal of a parsed answer
+  reports the overrun, including the scope checks, and give the measurability conditions.
+
+### Refusal branches audited
+
+| Branch | Overrun reported? |
+| --- | --- |
+| `validate.ts` `validateComposition`, violations (checks 1–7, invariants, modality, load range) | Yes, since round 1 |
+| `validate.ts` check 8 itself | Is the overrun |
+| `swap.ts` `sectionValidator` scope refusal | **Fixed now** (the reviewer's case) |
+| `swap.ts` `sectionValidator` whole-session duration refusal | Is the overrun |
+| `swap.ts` `swapValidator` scope refusal | **Fixed now** (same pattern) |
+| `generate.ts` full generation | Calls `validateComposition` directly; covered |
+| `claude.ts` `parseCompletion` (not JSON / schema) and the `max_tokens` cut-off | No parsed answer to measure; reports nothing about duration, by design |
+| Pre-model refusals (`resolveSwapScope`, `sectionRegenerationRefusal`, no candidates) | No answer and no correction; not applicable |
+
+### Tests added
+
+- `src/data/v4-risky-shapes.test.ts`: the reviewer's case, through the mounted `generate-section`
+  lane, for a repeated movement and for a `primary` prescription. Each uses a 35-minute AMRAP
+  section that puts the session past 54 minutes. The correction carries the scope message, "With
+  this section the whole session no longer fits." and "over the 54 min limit". The verdict is
+  unchanged: three provider calls, one refused and corrected, then 200. 24 tests in the file.
+- `src/test/generation-swap.test.ts`, existing file, two tests added:
+  - A swap reply retimed to a 60-minute AMRAP: the scope failure comes first and the overrun line
+    last, still `generation.malformed_prescription`. A scope failure that fits gets no duration
+    line.
+  - A two-section reply gets no duration line (shape guard). 55 tests in the file.
+- Regression proof: with only `swap.ts` reverted to `771e507d`, the two reviewer-case tests and the
+  swap overrun test fail. With the fix, they pass.
+
+### Verification (exact)
+
+- `npm test`: 307 files passed, 1 skipped (308); 7,056 tests passed, 37 skipped (7,093).
+- `npm run typecheck`: exit 0.
+- `npm run lint`: exit 0, 0 errors and 172 warnings. `eslint` on the changed files reports nothing.
+- `npm run build`: exit 0.
+- Strict size checks pass unchanged:
+  - `generation-prompt.test.ts` "reviewed V3 budget and request isolation": 4 tests;
+  - `v4-assembled-prompt-size.test.ts` and `v4-generation-context-size.test.ts`: 13 tests.
+
+### Note
+
+An untracked `rehearsal-tmp/` directory appeared in this worktree during the round. It is not this
+work's. It was left untouched and not committed.

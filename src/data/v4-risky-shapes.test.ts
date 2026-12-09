@@ -18,7 +18,9 @@ import {
   generationSuccessSchema,
   sessionAcceptanceSchema,
   type GenerationOutput,
+  type Prescription,
   type SessionAcceptance,
+  type WorkoutSection,
 } from '../state/schemas'
 import { completion, createCompositionLane } from '../test/generation-reliability/composition-lane'
 import {
@@ -255,6 +257,57 @@ describe('the correction reports a duration overrun beside the other failures', 
     expect(first.user).not.toContain('also usable in')
     const correction = second.user.slice(first.user.length)
     expect(correction).toContain('a conditioning block prescribes one modality')
+    expect(correction).toContain('With this section the whole session no longer fits.')
+    expect(correction).toContain(`over the ${LIMIT} min limit`)
+  })
+})
+
+describe('a section regeneration refused by its scope check still reports the whole session’s overrun (repair round)', () => {
+  /** A 35-minute AMRAP conditioning section: the whole session no longer fits with it. */
+  const oversizedWith = (exercises: readonly Prescription[]): WorkoutSection => ({
+    section_type: 'conditioning',
+    section_title: 'Conditioning',
+    section_notes: null,
+    blocks: [{ ...amrapBlock(), timer_seconds: 35 * 60, exercises: [...exercises] }],
+  })
+  const burpees = amrapBlock().exercises[2]
+
+  it.each([
+    [
+      'a movement repeated from elsewhere in the workout',
+      oversizedWith([{ ...burpees, exercise_id: 'burpees' }, { ...burpees, exercise_id: 'three-point-row', equipment: 'dumbbells' }]),
+      'three-point-row is elsewhere in this workout and cannot be repeated here',
+    ],
+    [
+      'a primary prescription',
+      oversizedWith([{ ...burpees, exercise_id: 'burpees', session_function: 'primary' }]),
+      'the anchor is not regenerated with another section; no primary prescription here',
+    ],
+  ])('reports %s and the overrun together, and the one retry recovers', async (_case, oversized, scopeMessage) => {
+    const lane = createCompositionLane(RISKY_LANE, [
+      completion(answerWith([timedCarryBlock()])),
+      completion(sectionReply(oversized)),
+      completion(sectionReply(answerWith([timedCarryBlock()]).sections[3])),
+    ])
+    const generated = await lane.generate(riskyRequest(), undefined, GENERATION_V4_ACCEPT)
+    expect(generated.status).toBe(200)
+    const acceptance = sessionAcceptanceSchema.parse(generated.body.acceptance) as SessionAcceptance
+    // The reviewer's precondition: with this section the session is past its limit.
+    expect(estimateDuration({ ...acceptance.workout, sections: acceptance.workout.sections.map((section, index) =>
+      index === 3 ? oversized : section) }).minutes).toBeGreaterThan(LIMIT)
+
+    const regenerated = await lane.regenerateSection(
+      { request_id: 'req_promptchecks_scope', mode: 'section', section_index: 3, acceptance },
+      GENERATION_V4_ACCEPT,
+    )
+
+    // The verdict and budget are unchanged: refused once, corrected once, accepted.
+    expect(lane.providerCalls()).toHaveLength(3)
+    expect(regenerated.status).toBe(200)
+    const [, first, second] = lane.providerCalls()
+    const correction = second.user.slice(first.user.length)
+    expect(correction).toContain(`The prior response failed: ${GenerationFailure.MALFORMED}.`)
+    expect(correction).toContain(scopeMessage)
     expect(correction).toContain('With this section the whole session no longer fits.')
     expect(correction).toContain(`over the ${LIMIT} min limit`)
   })
