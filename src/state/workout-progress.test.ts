@@ -208,6 +208,48 @@ describe('startingSectionIndex', () => {
   })
 })
 
+describe('a superset of `rounds: 3` and members with no sets (Superset rounds, 2026-12-09)', () => {
+  /** Three logged rounds of the pair, its members written either way. */
+  function threeRoundsLogged(sets: number | null): SessionSnapshot {
+    const logged = [1, 2, 3].map((set_number) => ({ set_number, actual_reps: 10 }))
+    return snapshotFixture({
+      sections: [
+        {
+          sectionType: 'accessory',
+          blocks: [{
+            structureType: 'superset',
+            rounds: 3,
+            exercises: [
+              { prescription: { exercise_id: 'three-point-row', sets }, setLogs: logged },
+              { prescription: { exercise_id: 'db-incline-press', sets }, setLogs: logged },
+            ],
+          }],
+        },
+        { blocks: [{ exercises: ['not_started'] }] },
+      ],
+    })
+  }
+
+  it('completes its block and section after three rounds exactly as members that state three sets', () => {
+    const open = threeRoundsLogged(null)
+    const stated = threeRoundsLogged(3)
+    const blockId = open.sections[0].blocks[0].block.id
+    const statedId = stated.sections[0].blocks[0].block.id
+
+    // Completion is the block's confirmed save (REQ-013), never a count of
+    // prescribed sets, so the two shapes read the same before and after it.
+    const status = (snapshot: SessionSnapshot, recorded: ReadonlySet<string>) => {
+      const progress = sessionProgress(snapshot, recorded)
+      return [firstBlock(progress).status, progress.sections.map((section) => section.status), startingSectionIndex(progress)]
+    }
+    expect(status(open, new Set())).toEqual(status(stated, new Set()))
+    expect(status(open, new Set([blockId]))).toEqual(['complete', ['complete', 'not_started'], 1])
+    expect(status(stated, new Set([statedId]))).toEqual(['complete', ['complete', 'not_started'], 1])
+    // Its rounds travel with the block, where the set logger reads them.
+    expect(firstBlock(sessionProgress(open)).rounds).toBe(3)
+  })
+})
+
 describe('clampSectionIndex', () => {
   it('keeps a restored index inside a session it no longer fits', () => {
     const progress = sessionProgress(snapshotFixture({ sections: [{}, {}] }))

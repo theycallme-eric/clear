@@ -351,7 +351,7 @@ function blockDetail(
     notes: result === null ? null : blankToNull(result.notes),
     movementActuals: movementActualReadings(entry.block, entry.exercises),
     exercises: entry.exercises.map(({ exercise, set_logs }) =>
-      exerciseDetail(exercise, set_logs, weightUnit),
+      exerciseDetail(exercise, set_logs, weightUnit, entry.block),
     ),
   }
 }
@@ -478,13 +478,16 @@ function exerciseDetail(
   exercise: WorkoutExerciseRow,
   setLogs: readonly ExerciseSetLogRow[],
   weightUnit: BriefingWeightUnit | null = null,
+  block: WorkoutBlockRow | null = null,
 ): ExerciseDetailView {
   const lineage = prescriptionLineage(exercise)
 
   return {
     id: exercise.id,
     name: exerciseName(exercise.exercise_id),
-    prescription: prescriptionText(exercise),
+    // Read in its block: a superset member with no `sets` of its own states
+    // the superset's rounds — `3 × 10 reps`, the three rounds Review stated.
+    prescription: prescriptionText(exercise, block),
     equipment: equipmentName(exercise.equipment_used),
     // Range, else the accepted target, else the row's own single guidance —
     // all as saved that day. Never a prepared record's current suggestion.

@@ -386,3 +386,170 @@ New commit on top of `771e507d`; no amend, no push.
 
 An untracked `rehearsal-tmp/` directory appeared in this worktree during the round. It is not this
 work's. It was left untouched and not committed.
+
+## Superset rounds — 2026-12-09
+
+New commit on top of `b96e3288`; no amend, no push, no PR, no deploy, no migration.
+
+### The defect and the decision
+
+A superset written with block `rounds: 3` and members with `sets: null` passes the checker. The V4
+fixtures use this shape (`accessories()` in `src/test/v4-guide-fixtures.ts`,
+`src/test/v4-risky-shape-fixtures.ts`). Review showed `3 ROUNDS`. The workout logger counted each
+member as `Set 1/1`, then `Extra set 2`. History showed `1 × 10 reps`. The adaptive loop read no
+intended sets, so a superset attempt was never complete. Owner decision, relayed by the controller:
+Review is right. A superset that shows N rounds logs N sets per movement: the logger reads Set 1/N
+to N/N through the round flow (REQ-016), and History shows N × reps.
+
+Cause: `prescribedSetCount` in `src/state/prescription.ts` returned `exercise.sets ?? 1` and never
+saw the block.
+
+### Approach: read it in the block (b), not normalise on save (a)
+
+One helper, `statedSets(exercise, block)` in `prescription.ts`. It returns the member's own `sets`,
+or, for a `superset` member with no `sets`, the block's `rounds`. Otherwise null. `prescribedSetCount`
+and `prescriptionText` take the same optional block and use it. Sequence rungs still win first. Every
+other structure reads exactly as before.
+
+Why (b):
+
+- **Already-saved rows.** The shape predates V4 (see below), so saved sessions can hold it. Read-time
+  fixes them. Normalising on save fixes only new saves.
+- **Fallback client.** `V4_FALLBACK_SET` redeploys the then-current `generate-workout` /
+  `generate-section` (the old save path) but keeps this build's readers. A `persist.ts` normalisation
+  would not apply under the fallback. The readers do.
+- **Review and duration.** Both already read the block: `groupRounds` (Review, and the workout
+  header) and `roundsOf` in `duration.ts`. Normalising on save would also make the saved rows differ
+  from the accepted payload Review showed and from a favorite's byte-for-byte snapshot.
+- **Adaptive loop.** Read-time evidence also counts sessions already logged.
+- **Least code.** One helper, four readers. No edge function, schema, SQL or prompt change.
+
+### Readers changed
+
+| Reader | File | Change |
+| --- | --- | --- |
+| Workout logger counter (`Set X/Y`), its correction sheet context and detail line | `src/ui/set-logger.tsx` (`ExerciseSetLogger`, new optional `block` prop) | `prescribedSetCount` / `prescriptionText` read the block |
+| Superset round sheet, each movement's line (REQ-016 Log round) | `src/ui/set-logger.tsx` (`SupersetRoundSheet`, new optional `block` prop) | `prescriptionText` reads the block |
+| Superset renderer | `src/ui/superset-block.tsx` | passes `{ structure_type, rounds }` to both |
+| History detail (SessionDetail, also the as-performed reading) | `src/state/session-detail.ts` (`exerciseDetail`) | `prescriptionText(exercise, block)` |
+| Adaptive loop: observation evidence (`target.sets`, `extra`, `coverage`), so the advisory engine's `intendedSets` and the prepared-context `isComplete` | `src/state/v4-observation-evidence.ts` | `statedSets(row, block)` |
+
+### Readers checked and left unchanged
+
+- **Block and section completion** (`workout-progress.ts`). Status comes from `execution_status` and
+  the confirmed block save (REQ-013). It never reads a set count. A test proves `sets: null` and
+  `sets: 3` read the same before and after completion.
+- **Review** (`review.ts`). Already right. Its per-member `prescription` string is not drawn inside
+  counted rounds (`roundTarget` is), so it is left alone.
+- **Duration** (`duration.ts`). A superset already counts `block.rounds`.
+- **Summary** (`src/data/summary.ts`, `Summary.tsx`). Reads no prescribed set count.
+- **Favorites and repeat.** `snapshotOf` restores the prescription byte-for-byte, so a restarted
+  superset keeps `rounds: 3` / `sets: null` and goes through the fixed readers.
+  `favorite-progression.ts` reads lineage, status and top sets only.
+- **Kept raw on purpose:**
+  - `v4-comparable-work.ts` `prescribedWork`: an identity string, so saved identities do not change.
+  - `swap.ts`: copies the raw `sets` into a replacement row (write path).
+  - `conditioning.ts`: timed-conditioning reps per round and fingerprint, not supersets.
+- **`validate.ts` `observeDirectiveCompliance`.** A soft observation that never rejects. It reads raw
+  member `sets`, so a deload superset with `rounds` over the ceiling and `sets: null` is not observed
+  as over. Not touched: the brief forbids checker changes. Possible follow-up.
+- **`prompt.ts`.** Byte-identical. No checker or prompt rule was added.
+
+### Both set and disagreeing
+
+Example: `rounds: 3` with a member `sets: 4`. The member's own `sets` win (`statedSets`), so the
+logger, History and evidence read 4, unchanged from before. Review and the workout header state the
+block's `3 ROUNDS` (`groupRounds`). That pre-existing mismatch remains, for a shape no fixture or
+recorded answer uses. It is left alone because changing it would reinterpret saved rows whose members
+state their own count. History and evidence would change for workouts already logged against that
+count. Owner call if wanted.
+
+### Circuits
+
+The same symptom shows up only in two places, and the cause differs. In a circuit with `rounds: 3`
+and member `sets: null` (V4 `conditioning()`), the card states each member's per-round target and
+the block's rounds. The round is recorded as `block_results.rounds_completed`. Logging a set is
+optional load entry, so a circuit is not logged as N sets per movement.
+
+- The opened load entry (`CircuitMovement` → `ExerciseSetLogger`, no block) still reads `Set 1/1`,
+  then `Extra set 2`.
+- History still shows the member as `1 × 40 sec` beside the block's Rounds outcome.
+- Evidence coverage stays `open`, and circuits are excluded from advisory (`conditioning_format`).
+
+Unchanged by design; tests pin the circuit readings. If wanted, the load-entry counter and the
+History line are a separate wording question.
+
+### Did it exist before V4? Yes
+
+- `git show 59defda5:src/state/prescription.ts`: `prescribedSetCount` was identical
+  (`return exercise.sets ?? 1`, lines 123–127).
+- `59defda5:src/ui/set-logger.tsx`:205 and :443: the same counter.
+- `59defda5:src/state/session-detail.ts`:434: `prescription: prescriptionText(exercise)`.
+- `59defda5:src/state/review.ts`:323–330: the same `groupRounds`, so block rounds already gave
+  `3 ROUNDS`.
+- Pre-V4 prompt (5.4.0, `59defda5:supabase/functions/_shared/prompt.ts`):
+  - The `STRUCTURES` superset line sets no count.
+  - `OUTPUT_CONTRACT` gives `"rounds": "int > 0 | null — required for circuit, null when open-ended"`
+    and `"sets": "int > 0 | null — null inside an open-ended block"`. Nothing required member `sets`
+    on a superset.
+- V3 fixtures and answers used the shape:
+  - `59defda5:src/test/generation-response-fixtures.ts` `VALID_RESPONSE`: the accessory superset has
+    `"rounds": 3` and member `"sets": null` (lines 148–162).
+  - Both supersets in the recorded contract-4.1.0 answers
+    (`59defda5:src/test/generation-reliability/composition-recordings.json`) have block `rounds` set
+    and every member `sets: null` (2 of 2).
+
+### Tests added (next to each module's tests)
+
+- `src/state/prescription.test.ts`, 5 tests:
+  - superset `rounds: 3` with `sets: null` → `statedSets` 3, `prescribedSetCount` 3,
+    `3 × 10 reps`; read alone, still 1;
+  - explicit member `sets` win (`rounds` 3, `sets` 4 → 4);
+  - `rounds: null` → 1;
+  - standard, circuit, EMOM, AMRAP and For Time unchanged;
+  - a sequence still counts rungs.
+- `src/ui/superset-block.test.tsx`, 2 tests:
+  - the round flow on `rounds: 3` / `sets: null`: both counters Set 1/3 → 2/3 → 3/3, then
+    `Extra set 4`; each round sheet line reads `· 3 × 8 reps`; six sets logged at set numbers 1–3;
+  - a member stating `sets: 4` beside one stating none reads `Set 1/4` and `Set 1/3`.
+- `src/state/session-detail.test.ts`, 2 tests: History `3 × 10 reps` (and `4 × 10 reps` for a stated
+  member); a circuit member stays `1 × 10 reps`.
+- `src/state/v4-observation-evidence.test.ts`, 2 tests:
+  - superset `target.sets` 3, coverage `complete`, the fourth set `extra`; the stated `sets: 4`
+    member is `partial`;
+  - circuit `target.sets` null, coverage `open`.
+- `src/state/v4-advisory-policy.test.ts`, 3 tests, from evidence through `advisoryAttempts` and the
+  engine:
+  - three dates of three logged rounds on `rounds: 3` / `sets: null` → `intendedSets` 3 and an
+    `increase` to 30 lb per hand, the same decision as `sets: 3`;
+  - `sets: 4` stays 4 and is not an increase;
+  - `rounds: null` / `sets: null` stays null.
+- `src/state/workout-progress.test.ts`, 1 test: completion after three rounds is identical for
+  `sets: null` and `sets: 3`.
+- Regression proof: with only the five source files reverted to `b96e3288`, 5 of the new tests fail
+  (History, evidence, advisory, both superset renderer tests). The prescription test cannot import
+  `statedSets`. The completion test passes either way, by design. With the fix, all pass.
+
+Wording or look tests updated: none. No behaviour or saved-data test was changed.
+
+### Verification (exact)
+
+- `npm test`: 307 files passed, 1 skipped (308); 7,071 tests passed, 37 skipped (7,108). That is the
+  previous 7,056 plus the 15 added.
+- The strict size checks pass unchanged (`headroomAtWorstCase` 38; `prompt.ts` byte-identical).
+- `npm run typecheck`: exit 0.
+- `npm run lint`: exit 0, 0 errors and 172 warnings (unchanged). `eslint` on the changed files
+  reports only the two existing `react-refresh/only-export-components` warnings in
+  `set-logger.tsx`.
+- `npm run build`: exit 0.
+- Not verified: the running app in a browser. The proof is the unit and renderer tests above.
+
+### Next action
+
+The controller reviews the new local commit. Open for the owner, if wanted:
+
+- the disagreeing `rounds` / member `sets` case;
+- the circuit load-entry counter and History line;
+- the `observeDirectiveCompliance` soft observation.
+
+None of these blocks this fix.

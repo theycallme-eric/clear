@@ -109,6 +109,9 @@ export function SupersetBlock({ block }: BlockRendererProps) {
  */
 function SupersetRound({ block }: BlockRendererProps) {
   const movements = block.exercises
+  // A member with no `sets` of its own is performed once per round: its count
+  // is the block's rounds, the `N ROUNDS` Review and the header state.
+  const setCountBlock = { structure_type: block.structureType, rounds: block.rounds }
   const rest = supersetRestText(block.roundRestSeconds, movements.length)
   const { loggedSets } = useSetLogging()
   const sheet = useSetLoggingSheetPlacement(`round:${block.blockId}`)
@@ -194,6 +197,7 @@ function SupersetRound({ block }: BlockRendererProps) {
         exercise,
         ordinal: supersetOrdinal(exercise.position),
       }))}
+      block={setCountBlock}
       round={round}
       held={entry}
       onHeld={setEntry}
@@ -234,6 +238,7 @@ function SupersetRound({ block }: BlockRendererProps) {
                 restSeconds={null}
                 // REQ-016: entered together, by the block's one action.
                 logging={{ round }}
+                block={setCountBlock}
                 onReturnToRound={() => logButton.current?.focus()}
               />
             </BlockPanel.MovementItem>

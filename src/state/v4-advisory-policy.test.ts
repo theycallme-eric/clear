@@ -1242,3 +1242,59 @@ describe('AC-V4-012-07 every decision records its policy version, evidence ident
     expect(attempts.find((entry) => entry.context.exerciseId === 'back-squat')?.prescribedLoad).toEqual({ value: 100, unit: 'lb' })
   })
 })
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Superset rounds (2026-12-09): three logged rounds are a complete attempt
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('Superset rounds: a superset member with no sets is a complete attempt after its rounds', () => {
+  const SUPERSET_CURL: ComparableContext = { ...CURL, format: 'superset' }
+
+  /** The V4 accessory shape: `rounds` on the superset, the curl's own `sets` as given. */
+  function curlSuperset(rounds: number | null, sets: number | null): EvidenceSection {
+    return {
+      type: 'accessory',
+      blocks: [
+        {
+          block: { structure_type: 'superset', rounds, round_rest_seconds: 60 },
+          exercises: [
+            {
+              row: { exercise_id: 'dumbbell-curl', equipment_used: 'dumbbells', sets, target_kind: 'range', target_value: null, target_min: 8, target_max: 12, load_value: 25 },
+              sets: [{ actual_reps: 12, weight: 25 }, { actual_reps: 12, weight: 25 }, { actual_reps: 12, weight: 25 }],
+            },
+          ],
+        },
+      ],
+    }
+  }
+
+  const outcomeOf = (rounds: number | null, sets: number | null) => {
+    const { attempts } = advisoryAttempts(evidenceOf(...[2, 9, 16].map((daysAgo) => performed(daysBefore(daysAgo), [curlSuperset(rounds, sets)]))))
+    return { attempts, outcome: evaluateAdvisoryPolicy({ context: SUPERSET_CURL, attempts, asOf: AS_OF }) }
+  }
+
+  it('reads three logged rounds of `rounds: 3`, `sets: null` as three complete intended sets', () => {
+    const { attempts, outcome } = outcomeOf(3, null)
+
+    expect(attempts.map((entry) => entry.intendedSets)).toEqual([3, 3, 3])
+    expect(outcome.kind).toBe('increase')
+    expect(outcome.suggested).toEqual({ value: 30, unit: 'lb', per_hand: true })
+    // The same work written with the member's sets stated decides the same.
+    expect(decisionShape(outcomeOf(3, 3).outcome)).toEqual(decisionShape(outcome))
+  })
+
+  it('keeps a member’s own sets as its intended sets', () => {
+    const { attempts, outcome } = outcomeOf(3, 4)
+
+    expect(attempts.map((entry) => entry.intendedSets)).toEqual([4, 4, 4])
+    // Three of four stated sets is not a complete attempt.
+    expect(outcome.kind).not.toBe('increase')
+  })
+
+  it('states no intended sets where neither the member nor the superset says how many', () => {
+    const { attempts, outcome } = outcomeOf(null, null)
+
+    expect(attempts.map((entry) => entry.intendedSets)).toEqual([null, null, null])
+    expect(outcome.kind).not.toBe('increase')
+  })
+})

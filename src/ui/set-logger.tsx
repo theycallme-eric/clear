@@ -61,6 +61,7 @@ import {
   prescribedSetCount,
   prescriptionText,
   restText,
+  type SetCountBlock,
   targetForSet,
   targetText,
 } from '../state/prescription'
@@ -142,6 +143,13 @@ export interface ExerciseSetLoggerProps {
    * Saved rows keep their own Edit either way.
    */
   logging?: 'self' | { readonly round: number }
+  /**
+   * The block this movement is performed in, where its set count reads the
+   * block (`statedSets`): a superset member with no `sets` of its own is its
+   * superset's rounds, so its `Set X/Y` counts the rounds Review states.
+   * Omitted, the prescription's own columns are the whole count.
+   */
+  block?: SetCountBlock
   /** The grouped logger's available fallback after its edited row is removed. */
   onReturnToRound?: () => void
   /**
@@ -166,6 +174,7 @@ export function ExerciseSetLogger({
   sheetRest,
   restSeconds,
   logging = 'self',
+  block,
   onReturnToRound,
   onCorrectSet,
   openSheetOnMount = false,
@@ -204,7 +213,7 @@ export function ExerciseSetLogger({
 
   const prescription = exercise.prescription
   const logged = loggedSets(exercise.exerciseId)
-  const prescribed = prescribedSetCount(prescription)
+  const prescribed = prescribedSetCount(prescription, block)
   const logsSelf = logging === 'self'
   const setNumber = logging === 'self' ? nextSetNumber(logged) : logging.round
   const rest = statesRest ? restText(prescription.rest_seconds) : null
@@ -354,7 +363,7 @@ export function ExerciseSetLogger({
       rest={sheetRest}
       setNumber={sheetSetNumber}
       exerciseName={name}
-      context={[title, prescriptionText(prescription), equipment].join(' · ')}
+      context={[title, prescriptionText(prescription, block), equipment].join(' · ')}
       draft={edit === null ? entry : edit.draft}
       onDraft={edit === null ? setDraft : setCorrection}
       referenceUnit={
@@ -446,7 +455,7 @@ export function ExerciseSetLogger({
     <BlockPanel.Movement
       title={title}
       counter={setNumber > prescribed ? `Extra set ${setNumber}` : `Set ${setNumber}/${prescribed}`}
-      detail={statesRest || prescription.target_kind === 'sequence' ? prescriptionText(prescription) : targetText(prescription)}
+      detail={statesRest || prescription.target_kind === 'sequence' ? prescriptionText(prescription, block) : targetText(prescription)}
       load={load}
       context={equipment}
     >
@@ -1160,6 +1169,12 @@ export interface RoundDraft {
 export interface SupersetRoundSheetProps {
   /** The movements, in prescribed order, each with its block ordinal. */
   movements: readonly { readonly exercise: ExerciseProgress; readonly ordinal: string }[]
+  /**
+   * The superset, so each movement's line states the rounds Review does for a
+   * member with no `sets` of its own (`statedSets`). Omitted, each line reads
+   * its prescription alone.
+   */
+  block?: SetCountBlock
   round: number
   /** The entry so far, or `null` before anything was entered. */
   held: RoundDraft | null
@@ -1177,6 +1192,7 @@ export interface SupersetRoundSheetProps {
 
 export function SupersetRoundSheet({
   movements,
+  block,
   round,
   held,
   onHeld: setHeld,
@@ -1308,7 +1324,7 @@ export function SupersetRoundSheet({
             className="clr-stack clr-stack--tight clr-round-movement"
           >
             <p style={ROUND_MOVEMENT_STYLE}>
-              {[`${part.ordinal} ${part.name}`, prescriptionText(prescription)].join(' · ')}
+              {[`${part.ordinal} ${part.name}`, prescriptionText(prescription, block)].join(' · ')}
             </p>
             <Checkbox
               label="Performed"

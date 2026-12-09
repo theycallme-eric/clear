@@ -49,6 +49,7 @@
 import type { Enums } from '../data/database.types'
 import { loadApplies } from '../data/refinement-logging-rules'
 import { isLadderScheme } from './ladder'
+import { statedSets, type SetCountBlock } from './prescription'
 import { programOfSession } from './program'
 import type {
   BlockMovementResultRow,
@@ -365,6 +366,11 @@ export interface PrescribedTarget {
   readonly min: number | null
   readonly max: number | null
   readonly sequence: readonly number[] | null
+  /**
+   * The prescribed set count, read in its block (`statedSets`): the row's own
+   * `sets`, or a superset's rounds for a member that states none — the count
+   * the workout logged against. Null where nothing states one.
+   */
   readonly sets: number | null
   readonly perSide: boolean
   readonly distanceUnit: DistanceUnit | null
@@ -578,7 +584,7 @@ function blockEvidence(entry: ReconstructedBlock, role: SectionType, session: Se
   const { block } = entry
   const family = formatFamilyOf(block)
   const prescriptions = entry.exercises.map((exercise) =>
-    prescriptionEvidence(exercise.exercise, exercise.set_logs, exercise.movement_result, { role, family, session }),
+    prescriptionEvidence(exercise.exercise, exercise.set_logs, exercise.movement_result, { role, family, session, block }),
   )
   const result = entry.block_result === null ? null : blockResultObservation(entry.block_result, family)
 
@@ -688,6 +694,8 @@ interface PrescriptionContext {
   readonly role: SectionType
   readonly family: FormatFamily
   readonly session: SessionContext
+  /** The block it was performed in: a superset member's set count is its rounds. */
+  readonly block: SetCountBlock
 }
 
 function prescriptionEvidence(
@@ -719,7 +727,7 @@ function prescriptionEvidence(
       min: row.target_min,
       max: row.target_max,
       sequence: row.target_sequence,
-      sets: row.sets,
+      sets: statedSets(row, context.block),
       perSide: row.per_side,
       distanceUnit: row.distance_unit,
       restSeconds: row.rest_seconds,
@@ -732,7 +740,7 @@ function prescriptionEvidence(
     lineage: prescriptionLineage(row),
     executionStatus: row.execution_status,
     note: note === null ? null : { context: 'movement-note', text: note },
-    coverage: setCoverage(row, sets),
+    coverage: setCoverage(row, sets, statedSets(row, context.block)),
     sets,
     movementResult,
   }
@@ -758,6 +766,7 @@ function setContextOf(row: WorkoutExerciseRow, family: FormatFamily, role: Secti
 }
 
 function setObservation(log: ExerciseSetLogRow, row: WorkoutExerciseRow, context: PrescriptionContext): SetObservation {
+  const prescribed = statedSets(row, context.block)
   const distance = log.actual_distance === null ? null : { value: log.actual_distance, unit: log.actual_distance_unit }
   const load = log.weight === null ? null : { value: log.weight, unit: log.weight_unit }
 
@@ -769,7 +778,7 @@ function setObservation(log: ExerciseSetLogRow, row: WorkoutExerciseRow, context
     corrected: log.mutation_revision > 1,
     setNumber: log.set_number,
     round: context.family === 'superset' ? log.set_number : null,
-    extra: row.sets !== null && log.set_number > row.sets,
+    extra: prescribed !== null && log.set_number > prescribed,
     warmup: log.is_warmup_set,
     context: setContextOf(row, context.family, context.role, log.set_number),
     reps: log.actual_reps,
@@ -842,11 +851,10 @@ function eligibility(row: WorkoutExerciseRow, context: PrescriptionContext, warm
   }
 }
 
-function setCoverage(row: WorkoutExerciseRow, sets: readonly SetObservation[]): SetCoverage {
+function setCoverage(row: WorkoutExerciseRow, sets: readonly SetObservation[], prescribed: number | null): SetCoverage {
   const working = sets.filter((set) => !set.warmup)
   const workingSetNumbers = working.map((set) => set.setNumber)
   const logged = new Set(sets.map((set) => set.setNumber))
-  const prescribed = row.sets
   const absentSetNumbers = prescribed === null ? [] : range(prescribed).filter((number) => !logged.has(number))
   const workingNumbers = new Set(workingSetNumbers)
 

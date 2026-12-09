@@ -656,6 +656,68 @@ describe('set progression follows the round, and each movement keeps its own row
   })
 })
 
+describe('a superset whose rounds are the block’s (Superset rounds, 2026-12-09)', () => {
+  /**
+   * The V4 fixtures' accessory shape, which the checker accepts: `rounds: 3`
+   * on the block and `sets: null` on each member. Review states `3 ROUNDS`, so
+   * each movement is three sets here too — never `Set 1/1` and an extra set.
+   */
+  const threeRounds = (): BlockFixture => ({
+    structureType: 'superset',
+    rounds: 3,
+    roundRestSeconds: 90,
+    exercises: pair({ sets: null }),
+  })
+
+  it('counts each movement through the three rounds Review states, round by round', async () => {
+    const user = userEvent.setup()
+    const { workout } = mount({ block: threeRounds() })
+
+    // Each movement counts the rounds Review stated.
+    expect(rowFor('A1 romanian deadlift').getByText('Set 1/3')).toBeInTheDocument()
+    expect(rowFor('A2 back squat').getByText('Set 1/3')).toBeInTheDocument()
+
+    for (const round of [1, 2, 3]) {
+      for (const name of ['romanian deadlift', 'back squat']) {
+        const form = formFor(name, round)
+        await user.clear(form.getByLabelText('Weight'))
+        await user.type(form.getByLabelText('Weight'), '20')
+      }
+      // The round's own lines state the whole prescription the way History will.
+      const sheet = screen.getByRole('form', { name: /^Log round \d+ of / })
+      expect(within(sheet).getByText('A1 romanian deadlift · 3 × 8 reps')).toBeInTheDocument()
+      expect(within(sheet).getByText('A2 back squat · 3 × 8 reps')).toBeInTheDocument()
+      await user.click(logRoundButton(round))
+      await screen.findByRole('dialog', { name: `Round ${round} logged` })
+
+      const next = round + 1
+      const counter = next <= 3 ? `Set ${next}/3` : `Extra set ${next}`
+      expect(rowFor('A1 romanian deadlift').getByText(counter)).toBeInTheDocument()
+      expect(rowFor('A2 back squat').getByText(counter)).toBeInTheDocument()
+    }
+
+    await waitFor(() => expect(workout.loggedSets()).toHaveLength(6))
+    expect(workout.loggedSets().map((set) => set.performed.setNumber)).toEqual([1, 1, 2, 2, 3, 3])
+  })
+
+  it('keeps a member’s own sets where it states them', () => {
+    mount({
+      block: {
+        structureType: 'superset',
+        rounds: 3,
+        roundRestSeconds: 90,
+        exercises: [
+          { prescription: { exercise_id: 'back-squat', order_index: 1, sets: 4 } },
+          { prescription: { exercise_id: 'romanian-deadlift', order_index: 0, sets: null } },
+        ],
+      },
+    })
+
+    expect(rowFor('A1 romanian deadlift').getByText('Set 1/3')).toBeInTheDocument()
+    expect(rowFor('A2 back squat').getByText('Set 1/4')).toBeInTheDocument()
+  })
+})
+
 describe('saving, refusing and retrying a set', () => {
   it('holds the round’s action busy and disabled while a set from it is in flight', async () => {
     const user = userEvent.setup()

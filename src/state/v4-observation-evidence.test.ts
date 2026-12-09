@@ -865,3 +865,64 @@ describe('session context: deload, recovery, completion and rest days', () => {
 function window(completedSessions: number) {
   return { offset: 0, limit: 30, sessionsRead: completedSessions, hasMore: false }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Superset rounds (2026-12-09): a member with no sets is its superset's rounds
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('Superset rounds: a superset member with no sets is read as its block’s rounds', () => {
+  it('counts the rounds Review stated as the prescribed sets, with a fourth round as an extra set', () => {
+    const session = sessionEvidence(
+      performed([
+        {
+          type: 'accessory',
+          blocks: [
+            {
+              block: { structure_type: 'superset', rounds: 3, round_rest_seconds: 60 },
+              exercises: [
+                {
+                  row: { exercise_id: 'three-point-row', equipment_used: 'dumbbells', sets: null, target_value: 10, load_type: 'rir', load_value: 2 },
+                  sets: [1, 2, 3, 4].map(() => ({ actual_reps: 10, weight: 20 })),
+                },
+                {
+                  row: { exercise_id: 'db-incline-press', equipment_used: 'dumbbells', sets: 4, target_value: 10, load_type: 'rir', load_value: 2 },
+                  sets: [1, 2, 3].map(() => ({ actual_reps: 10, weight: 18 })),
+                },
+              ],
+            },
+          ],
+        },
+      ]),
+    )
+    const [row, press] = blockIn(session, 'accessory').prescriptions
+
+    expect(row.target.sets).toBe(3)
+    expect(row.coverage).toMatchObject({ prescribedSets: 3, workingSetNumbers: [1, 2, 3, 4], extraSetNumbers: [4], absentSetNumbers: [], status: 'complete' })
+    expect(row.sets.map((set) => [set.round, set.extra])).toEqual([[1, false], [2, false], [3, false], [4, true]])
+    // A member's own sets still win: four stated, three logged.
+    expect(press.target.sets).toBe(4)
+    expect(press.coverage).toMatchObject({ prescribedSets: 4, absentSetNumbers: [4], status: 'partial' })
+  })
+
+  it('leaves a circuit member with no sets open: its rounds are the block’s recorded outcome', () => {
+    const session = sessionEvidence(
+      performed([
+        {
+          type: 'conditioning',
+          blocks: [
+            {
+              block: { structure_type: 'circuit', rounds: 3, round_rest_seconds: 60 },
+              result: { rounds_completed: 3 },
+              exercises: [{ row: { exercise_id: 'kettlebell-swing', equipment_used: 'kettlebell', sets: null, target_value: 15 }, sets: [{ actual_reps: 15, weight: 16 }] }],
+            },
+          ],
+        },
+      ]),
+    )
+    const swing = only(blockIn(session, 'conditioning'))
+
+    expect(swing.target.sets).toBeNull()
+    expect(swing.coverage).toMatchObject({ prescribedSets: null, absentSetNumbers: [], status: 'open' })
+    expect(swing.sets[0].extra).toBe(false)
+  })
+})

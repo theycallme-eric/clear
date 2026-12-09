@@ -465,6 +465,35 @@ describe('what happened to a prescription', () => {
     expect(block.exercises[0].prescription).toBe('4 × 6 reps')
     expect(block.exercises[0].name).toBe('back squat')
   })
+
+  it('states a superset member with no sets as its superset’s rounds, as Review did (Superset rounds)', () => {
+    const block = firstBlock(
+      oneBlock({
+        structureType: 'superset',
+        rounds: 3,
+        exercises: [
+          { prescription: { sets: null, target_value: 10 }, setLogs: [1, 2, 3].map((set_number) => ({ set_number, actual_reps: 10 })) },
+          { prescription: { exercise_id: 'romanian-deadlift', sets: 4, target_value: 10 } },
+        ],
+      }),
+    )
+
+    expect(block.exercises.map((exercise) => exercise.prescription)).toEqual(['3 × 10 reps', '4 × 10 reps'])
+    expect(block.exercises[0].sets).toHaveLength(3)
+  })
+
+  it('leaves a circuit member’s prescription as its own columns say', () => {
+    const block = firstBlock(
+      oneBlock({
+        structureType: 'circuit',
+        rounds: 3,
+        exercises: [{ prescription: { sets: null, target_value: 10 } }],
+      }),
+    )
+
+    // A circuit's rounds are the block's recorded outcome, never a member's sets.
+    expect(block.exercises[0].prescription).toBe('1 × 10 reps')
+  })
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
