@@ -216,7 +216,7 @@ async function syntheticApp(page: Page, mode: Mode = {}) {
       }
       if (mode.activeWorkout && name === 'workout_exercises') return reply(WORKOUT_EXERCISES)
       if (name === 'workout_sessions') return reply(mode.review ? [] : history)
-      if (['load_anchors', 'location_equipment', 'saved_workout_attempts', 'saved_workouts', 'rest_days'].includes(name)) {
+      if (['load_anchors', 'training_contexts', 'location_equipment', 'saved_workout_attempts', 'saved_workouts', 'rest_days'].includes(name)) {
         return reply([])
       }
       unexpected.push(`GET ${url.pathname}`)

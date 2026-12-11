@@ -120,6 +120,15 @@ export interface WorkoutShellState {
   readonly sectionIndex: number
   /** When it was written, so a stale record is legible in a bug report. */
   readonly updatedAt: string
+  /**
+   * V4 TASK-017 (REQ-017, JOURNEY-010): the block-less Warm-up/Cooldown guide
+   * sections the athlete has moved past in this workout. A guide has no row
+   * whose status a reload could re-ask (TASK-016's `guideStatus`), so where the
+   * athlete has been is all there is — kept here, like the open section, so a
+   * reload reads the same progress. Written only when there is one; it can
+   * never complete a section with blocks, which always reads from its rows.
+   */
+  readonly passedSectionIds?: readonly string[]
 }
 
 /** The subset of `Storage` this module uses; injectable, so a test owns it. */
@@ -151,7 +160,10 @@ function isShellState(value: unknown): value is WorkoutShellState {
     typeof record.sectionIndex === 'number' &&
     Number.isInteger(record.sectionIndex) &&
     record.sectionIndex >= 0 &&
-    typeof record.updatedAt === 'string'
+    typeof record.updatedAt === 'string' &&
+    (record.passedSectionIds === undefined ||
+      (Array.isArray(record.passedSectionIds) &&
+        record.passedSectionIds.every((id) => typeof id === 'string' && id !== '')))
   )
 }
 
@@ -222,6 +234,23 @@ export function restoredSectionIndex(
   return state !== null && state.sessionId === sessionId ? state.sectionIndex : null
 }
 
+const NO_PASSED_SECTIONS: ReadonlySet<string> = new Set()
+
+/**
+ * V4 TASK-017: the guide sections moved past, for this session only — empty for
+ * another session's record, an unreadable one, or none.
+ */
+export function restoredPassedSections(
+  storage: ShellStorage | null,
+  sessionId: string,
+): ReadonlySet<string> {
+  const state = readWorkoutShellState(storage)
+  if (state === null || state.sessionId !== sessionId || state.passedSectionIds === undefined) {
+    return NO_PASSED_SECTIONS
+  }
+  return new Set(state.passedSectionIds)
+}
+
 export interface PersistedSection {
   readonly index: number
   setIndex(index: number): void
@@ -249,15 +278,17 @@ export function usePersistedSection(
   initialIndex: number,
   storage: ShellStorage | null = defaultShellStorage(),
   now: () => number = Date.now,
+  /** V4 TASK-017: the guide sections moved past, kept in the same record. */
+  passed: ReadonlySet<string> = NO_PASSED_SECTIONS,
 ): PersistedSection {
   const [index, setIndexState] = useState(initialIndex)
 
   // Refs, so the hidden/pagehide listeners are registered once and still see
   // the latest values — re-subscribing on every index change would be a new
   // listener per tap of Next.
-  const latest = useRef({ index, sessionId, storage, now })
+  const latest = useRef({ index, sessionId, storage, now, passed })
   useEffect(() => {
-    latest.current = { index, sessionId, storage, now }
+    latest.current = { index, sessionId, storage, now, passed }
   })
 
   const persist = useCallback(() => {
@@ -266,13 +297,16 @@ export function usePersistedSection(
       sessionId: current.sessionId,
       sectionIndex: current.index,
       updatedAt: new Date(current.now()).toISOString(),
+      // Only when there is one, so a session with no guide passed keeps the
+      // record it always had.
+      ...(current.passed.size === 0 ? {} : { passedSectionIds: [...current.passed] }),
     })
   }, [])
 
   // On change. The common path, and the one a refresh depends on.
   useEffect(() => {
     persist()
-  }, [index, persist])
+  }, [index, passed, persist])
 
   // On the way out. Neither listener cancels, blocks or prompts anything.
   useEffect(() => {

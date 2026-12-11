@@ -46,15 +46,22 @@
  *     exist to prevent. Undo therefore restores the prior *exercise*, and the
  *     sets logged against it are untouched by that.
  */
+import { estimateDuration } from '../../supabase/functions/_shared/duration.ts'
 import type { Candidate, SectionCandidates, SectionType } from '../data/candidates'
 import type { SwapResult } from '../data/sessions'
+import { takesPrescription } from './conditioning-modality'
 import { prescriptionSiteKey } from './load-suggestions'
 import type {
+  CatalogMovementRef,
+  GenerationOutput,
+  LoadRange,
+  LoadRecommendation,
   Prescription,
   SessionAcceptance,
   SessionSnapshot,
   WorkoutExerciseRow,
 } from './schemas'
+import { composedAnchor, readLoadRange, readLoadRecommendation } from './v4-contracts'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // What may replace a slot
@@ -192,8 +199,11 @@ export function undoTarget(
  * least it can: the function the *section* already implies, and an anchor
  * relationship of `neutral`, which claims nothing. Neither value reaches a row;
  * they exist so the payload is the shape `prescriptionSchema` describes.
+ *
+ * Exported for V4 TASK-012: a prepared movement context records its
+ * programming role in the same vocabulary, from the same section.
  */
-const SECTION_FUNCTION: Readonly<Record<SectionType, Prescription['session_function']>> = {
+export const SECTION_FUNCTION: Readonly<Record<SectionType, Prescription['session_function']>> = {
   warmup: 'prep',
   mobility: 'recovery',
   primary_lift: 'primary',
@@ -227,6 +237,9 @@ export function prescriptionFor(
   exercise: { readonly exerciseId: string; readonly equipment: string },
   sectionType: SectionType,
 ): Prescription | null {
+  const v4 = carriedV4Load(row, exercise)
+  if (v4 === null) return null
+
   const common = {
     exercise_id: exercise.exerciseId,
     equipment: exercise.equipment,
@@ -244,6 +257,7 @@ export function prescriptionFor(
     load_type: row.load_type ?? 'none',
     load_value: row.load_value,
     is_interval_exercise: row.is_interval_exercise,
+    ...v4,
   } as const
 
   switch (row.target_kind) {
@@ -277,6 +291,31 @@ export function prescriptionFor(
         target_min: null,
         target_max: null,
       }
+  }
+}
+
+/**
+ * V4 (TASK-002): a row's load range and accepted-recommendation provenance,
+ * carried only while the movement and its equipment stay the same — a
+ * favorite or an undo keeps them, a replacement movement does not inherit
+ * guidance or evidence that belongs to another one. Absent keys stay absent, so
+ * a legacy row converts to exactly the payload it did before. `null` for a
+ * document this build cannot read: carrying it on unread would be the silent
+ * loss the reader exists to prevent.
+ */
+function carriedV4Load(
+  row: WorkoutExerciseRow,
+  exercise: { readonly exerciseId: string; readonly equipment: string },
+): { load_range?: LoadRange; load_recommendation?: LoadRecommendation } | null {
+  if (exercise.exerciseId !== row.exercise_id || exercise.equipment !== row.equipment_used) return {}
+
+  const range = readLoadRange(row.load_range)
+  const recommendation = readLoadRecommendation(row.load_recommendation)
+  if (range.status === 'unreadable' || recommendation.status === 'unreadable') return null
+
+  return {
+    ...(range.status === 'ready' ? { load_range: range.value } : {}),
+    ...(recommendation.status === 'ready' ? { load_recommendation: recommendation.value } : {}),
   }
 }
 
@@ -374,7 +413,15 @@ export function exercisesInComposition(acceptance: SessionAcceptance): ReadonlyS
   return used
 }
 
-/** The alternatives for one site, under the same constraints as any swap. */
+/**
+ * The alternatives for one site, under the same constraints as any swap.
+ *
+ * V4 REQ-009 (TASK-010): the replacement takes the slot's prescription as it
+ * stands, so only a movement that can be prescribed that way is offered — a
+ * carry never for a rep slot (carries are timed, never given invented reps),
+ * and nothing for a legacy distance slot, whose replacement would be new work
+ * in distance (`takesPrescription`).
+ */
 export function compositionSwapOptions(
   sections: readonly SectionCandidates[],
   acceptance: SessionAcceptance,
@@ -387,7 +434,7 @@ export function compositionSwapOptions(
     slot.sectionType,
     { equipment_used: slot.prescription.equipment },
     exercisesInComposition(acceptance),
-  )
+  ).filter((option) => takesPrescription(slot.prescription.modality, option.exerciseId))
 }
 
 /**
@@ -395,31 +442,129 @@ export function compositionSwapOptions(
  * `prescriptionFor`, only the movement and its equipment change: sets, the
  * target, rest, tempo and load guidance are the slot's, not the movement's.
  * A key the composition lacks answers the composition unchanged.
+ *
+ * V4 TASK-015 (REQ-015, AC-V4-015-02): a conditioning load range belongs to
+ * the movement and equipment it was supported for, never to the slot. The
+ * replacement carries the range composed for that same movement in this slot
+ * (`original`, what generation composed — so an undo restores it), and
+ * otherwise none: no range is supported for a new movement while
+ * `LOAD-RANGE-RULE` is open, and the row then shows no number.
+ *
+ * V4 TASK-016 (REQ-016, AC-V4-016-02; SESSION_BEHAVIOR "Movement/block swap"):
+ * the anchor's rehearsal is a linked dependency, so replacing the anchor moves
+ * every guide rehearsal that named it to the new anchor before acceptance — the
+ * link follows the lift, and nothing else in the guide changes. And the whole
+ * session's duration is rechecked: `computed_duration_mins` is GEN-06's
+ * estimate of the composition as it now stands, never the one it was composed
+ * with.
  */
 export function swapInComposition(
   acceptance: SessionAcceptance,
   site: string,
   exercise: { readonly exerciseId: string; readonly equipment: string },
+  original: SessionAcceptance = acceptance,
 ): SessionAcceptance {
+  const swapped: GenerationOutput = {
+    ...acceptance.workout,
+    sections: acceptance.workout.sections.map((section, sectionIndex) => ({
+      ...section,
+      blocks: section.blocks.map((block, blockIndex) => ({
+        ...block,
+        exercises: block.exercises.map((prescription, exerciseIndex) =>
+          prescriptionSiteKey(sectionIndex, blockIndex, exerciseIndex) === site
+            ? withLoadOf(
+                { ...prescription, exercise_id: exercise.exerciseId, equipment: exercise.equipment },
+                [prescription, compositionSlot(original, site)?.prescription ?? null],
+              )
+            : prescription,
+        ),
+      })),
+    })),
+  }
+  const workout = followAnchorRehearsal(swapped, composedAnchor(acceptance.workout))
   return {
     ...acceptance,
-    workout: {
-      ...acceptance.workout,
-      sections: acceptance.workout.sections.map((section, sectionIndex) => ({
-        ...section,
-        blocks: section.blocks.map((block, blockIndex) => ({
-          ...block,
-          exercises: block.exercises.map((prescription, exerciseIndex) =>
-            prescriptionSiteKey(sectionIndex, blockIndex, exerciseIndex) === site
-              ? {
-                  ...prescription,
-                  exercise_id: exercise.exerciseId,
-                  equipment: exercise.equipment,
-                }
-              : prescription,
-          ),
-        })),
-      })),
-    },
+    computed_duration_mins: recheckedDuration(acceptance, workout),
+    workout,
   }
+}
+
+/**
+ * The prescription with the range composed for its own movement and
+ * equipment, from the first of `sources` that names them, or with none.
+ *
+ * V4 TASK-018 (REQ-018, AC-V4-018-02): the same for an accepted target. A
+ * restored favorite or a restarted session arrives on Review with each
+ * prescription's accepted target and its provenance (TASK-014's
+ * `load_recommendation`), and that target was decided for that movement.
+ * A replacement never inherits it — neither the provenance nor the absolute
+ * load it set — so the row states no number until the replacement's own
+ * prepared target supplies one, and Start never saves another movement's
+ * decision as this one's. An undo restores it from the source that names the
+ * movement again.
+ */
+function withLoadOf(prescription: Prescription, sources: readonly (Prescription | null)[]): Prescription {
+  const source = sources.find((candidate) =>
+    candidate !== null &&
+    candidate.exercise_id === prescription.exercise_id &&
+    candidate.equipment === prescription.equipment) ?? null
+  const carried: Prescription = { ...prescription }
+  delete carried.load_range
+  delete carried.load_recommendation
+
+  const range = source?.load_range
+  if (range !== null && range !== undefined) carried.load_range = range
+
+  const recommendation = source?.load_recommendation
+  if (source !== null && recommendation !== null && recommendation !== undefined) {
+    return { ...carried, load_type: source.load_type, load_value: source.load_value, load_recommendation: recommendation }
+  }
+  const outgoing = prescription.load_recommendation
+  if (outgoing !== null && outgoing !== undefined) {
+    // The slot's load was the outgoing movement's accepted target.
+    return { ...carried, load_type: 'none', load_value: null }
+  }
+  return carried
+}
+
+/** Two references to the same movement performed with the same equipment. */
+function sameMovement(left: CatalogMovementRef, right: CatalogMovementRef): boolean {
+  return left.exercise_id === right.exercise_id && left.equipment === right.equipment
+}
+
+/**
+ * Every guide rehearsal that was linked to `previous` (the anchor before a
+ * change), relinked to the workout's anchor now. A rehearsal of anything else,
+ * and a guide with none, is left exactly as it was; so is the workout when the
+ * anchor did not change.
+ */
+export function followAnchorRehearsal(
+  workout: GenerationOutput,
+  previous: CatalogMovementRef | null,
+): GenerationOutput {
+  const anchor = composedAnchor(workout)
+  if (previous === null || anchor === null || sameMovement(previous, anchor)) return workout
+  return {
+    ...workout,
+    sections: workout.sections.map((section) => {
+      const guide = section.preparation_guide
+      if (guide === null || guide === undefined) return section
+      const rehearsal = guide.anchor_rehearsal
+      if (rehearsal === null || !sameMovement(rehearsal, previous)) return section
+      return {
+        ...section,
+        preparation_guide: {
+          ...guide,
+          anchor_rehearsal: { exercise_id: anchor.exercise_id, equipment: anchor.equipment },
+        },
+      }
+    }),
+  }
+}
+
+/** GEN-06's whole-session estimate after a change, as the session stores it. */
+function recheckedDuration(acceptance: SessionAcceptance, workout: GenerationOutput): number | null {
+  // A composition recorded before GEN-06 carries none, and none is invented.
+  if (acceptance.computed_duration_mins === null) return null
+  return estimateDuration(workout).minutes
 }

@@ -662,39 +662,44 @@ async function newUser(project: string, purpose: string) {
   } }
 }
 
+// V4 TASK-003 (REQ-003): Setup is two steps, Equipment (place name, gym setup,
+// equipment) and Review your setup, committed through `complete_setup`. The
+// Experience, Goal and Limitations shots this case used to take went with
+// their steps; the state ids are TASK-001's inventory and are kept.
 backendTest('onboarding: real new user, every step, selection, kept draft, held commit and retry', async ({ page, visit, evidence }, testInfo) => {
   test.setTimeout(240_000)
   const user = await newUser(testInfo.project.name, 'onboarding')
   const hold = deferred()
   let commitPosts = 0
   let failCommit = true
-  evidence.note('fixture', 'A namespaced real new user verified through the public endpoint; the first onboarding commit is held then answered 500, the retry is the genuine RPC.')
+  evidence.note('fixture', 'A namespaced real new user verified through the public endpoint; the first setup commit is held then answered 500, the retry is the genuine RPC.')
   await page.route(REST, async (route) => {
     if (route.request().method() !== 'POST' ||
-      !new URL(route.request().url()).pathname.endsWith('/rpc/complete_onboarding')) return route.fallback()
+      !new URL(route.request().url()).pathname.endsWith('/rpc/complete_setup')) return route.fallback()
     commitPosts += 1
     if (!failCommit) return route.continue()
     await hold.wait
     await answer(route, 500, serverFailure)
   })
   const at = '/onboarding'
-  const step = (name: string) => expect(page.getByRole('heading', { name })).toBeVisible()
+  const step = (name: string) => expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeVisible()
   const bar = page.getByRole('progressbar')
   const expectStep = async (n: number) => {
     await expect(bar).toHaveAttribute('aria-valuenow', String(n))
     const probe = await progressProbe(bar)
-    // Twenty discrete segments, four per real step, and nothing drawn over them.
-    expect(probe).toMatchObject({ segments: 20, lit: n * 4, unlit: 20 - n * 4, sized: false, overlay: 0, max: '5' })
-    await visibleText(page, `Step ${n} of 5`)
+    // Twenty discrete segments, ten per real step, and nothing drawn over them.
+    expect(probe).toMatchObject({ segments: 20, lit: n * 10, unlit: 20 - n * 10, sized: false, overlay: 0, max: '2' })
+    await visibleText(page, `Step ${n} of 2`)
     return probe
   }
   try {
     await enterNewUser(page, visit, user.email, user.client)
     evidence.note('contract', 'Successful new-user verification landed on /onboarding (existing guard), not Home.')
-    const next = page.getByRole('button', { name: 'Next', exact: true })
+    const next = page.getByRole('button', { name: 'Continue', exact: true })
     const back = page.getByRole('button', { name: 'Back', exact: true })
+    const placeName = page.getByRole('textbox', { name: 'Place name', exact: true })
     await evidence.shot('Onboarding', '/onboarding', 'selection-incomplete-disabled', at, 'Set up CLEAR', async () => {
-      await step('What’s your gym setup?')
+      await step('Equipment')
       await expect(next).toBeDisabled()
       await visibleText(page, 'Choose the setup closest to yours.')
       await expect(page.getByRole('radiogroup')).toHaveCount(1)
@@ -702,7 +707,8 @@ backendTest('onboarding: real new user, every step, selection, kept draft, held 
       expect(unselected.chamfered).toBe(true)
       expect(unselected.tickOpacity, 'an unselected chip shows a tick').toBe(0)
       expect(unselected.labelOffCentre, 'an unselected chip label is off centre').toBeLessThanOrEqual(1.5)
-      evidence.note('contract', 'Onboarding step 1 of 5 lights 4 of 20 discrete progress segments.', await expectStep(1))
+      await expectFramedField(placeName, 'the place name')
+      evidence.note('contract', 'Setup step 1 of 2 lights 10 of 20 discrete progress segments.', await expectStep(1))
     }, { short: next })
 
     const homeGym = page.getByRole('radio', { name: /^Home gym/ })
@@ -718,11 +724,12 @@ backendTest('onboarding: real new user, every step, selection, kept draft, held 
     await evidence.shot('Onboarding', '/onboarding', 'five-step-draft', at, 'Set up CLEAR', async () => {
       await expect(homeGym).toHaveAttribute('aria-checked', 'true')
       await expect(next).toBeEnabled()
+      await expect(placeName).toHaveValue('Home gym')
       // Selection is a tick as well as a tint, in every skin.
       await expect.poll(async () => (await chipProbe(homeGym)).tickOpacity).toBe(1)
       expect((await chipProbe(homeGym)).tickWidth).toBeGreaterThan(8)
       // The legend says what is being chosen; the role says one of them.
-      await expect(page.getByRole('group', { name: 'Setup' }).or(page.locator('fieldset', { has: page.locator('legend', { hasText: 'Setup' }) })).first()).toBeVisible()
+      await expect(page.locator('fieldset', { has: page.locator('legend', { hasText: 'Gym setup' }) }).first()).toBeVisible()
     }, { variant: 'setup-selected', skins: true })
 
     await homeGym.focus()
@@ -735,76 +742,37 @@ backendTest('onboarding: real new user, every step, selection, kept draft, held 
     await homeGym.click()
     await expect(homeGym).toHaveAttribute('aria-checked', 'true')
 
-    await next.click()
-    await evidence.shot('Onboarding', '/onboarding', 'five-step-draft', at, 'Set up CLEAR', async () => {
-      await step('How familiar are you with the gym?')
-      await expectStep(2)
-    }, { variant: 'experience' })
-    await page.getByRole('radio', { name: /^Some experience/ }).click()
-    await next.click()
-    await page.getByRole('radio', { name: /^Balanced/ }).click()
-    await evidence.shot('Onboarding', '/onboarding', 'five-step-draft', at, 'Set up CLEAR', async () => {
-      await step('What are you going for?')
-      await expectStep(3)
-      await expect(page.getByRole('radio', { name: /^Balanced/ })).toHaveAttribute('aria-checked', 'true')
-      // REQ-004: the goal's sections are a read-only preview, never a control.
-      const preview = page.getByRole('list', { name: 'Sections this goal enables', exact: true })
-      await expect(preview).toBeVisible()
-      await expect(page.getByRole('checkbox')).toHaveCount(0)
-    }, { variant: 'goal', skins: true, short: next })
-    evidence.note('discrepancy', 'The owned routes render no native RadioButton: every single choice is a ChoiceGroup of Chips with radio semantics. The solid-square mark is therefore proved on the real Checkbox, whose .clr-check__box rule the package RadioButton shares.',
-      { source: 'src/design-system/components/Selection/RadioButton.jsx' })
-
-    await next.click()
-    const note = page.getByLabel(/Note/)
-    await evidence.shot('Onboarding', '/onboarding', 'five-step-draft', at, 'Set up CLEAR', async () => {
-      await step('Any ongoing limitations?')
-      await expectStep(4)
-      const probe = await expectFramedField(note, 'the limitations note')
-      expect(probe).toMatchObject({ resize: 'none', fieldSizing: 'content', clipped: false })
-    }, { variant: 'limitations' })
-    const pattern = page.getByRole('checkbox').first()
-    await pattern.focus()
+    // The equipment checklist: Space toggles a focused box; the mark is a solid square.
+    const box = page.getByRole('group', { name: 'Equipment', exact: true }).getByRole('checkbox', { name: 'Barbell', exact: true })
+    await box.focus()
     await page.keyboard.press('Space')
-    await expect(pattern).toBeChecked()
-    const mark = await checkProbe(pattern)
+    await expect(box).toBeChecked()
+    const mark = await checkProbe(box)
     expect(mark).toMatchObject({ width: '10px', height: '10px', markRadius: '0px', boxRadius: '0px', solid: true })
     expect(mark.content).not.toBe('none')
     expect(mark.target, 'the checkbox target is under 40px').toBeGreaterThanOrEqual(40)
     const unchecked = await checkProbe(page.getByRole('checkbox', { checked: false }).first())
     expect(unchecked.content, 'an unchecked box shows a mark').toBe('none')
-    evidence.note('keyboard', 'Space toggles a focused limitation checkbox; the checked state is a solid 10px square, the unchecked state has no mark.',
+    evidence.note('keyboard', 'Space toggles a focused equipment checkbox; the checked state is a solid 10px square, the unchecked state has no mark.',
       { focus: await focusProbe(page), unchecked })
     await page.keyboard.press('Space')
-    await expect(pattern).not.toBeChecked()
-    const emptyHeight = (await fieldProbe(note)).height
-    await note.fill(Array.from({ length: 9 }, (_, line) => `Disposable fixture note line ${line + 1}`).join('\n'))
+    await expect(box).not.toBeChecked()
+    await placeName.fill('Disposable fixture place')
+
+    await next.click()
     await evidence.shot('Onboarding', '/onboarding', 'five-step-draft', at, 'Set up CLEAR', async () => {
-      const grown = await fieldProbe(note)
-      expect(grown.height, 'the textarea did not grow with its content').toBeGreaterThan(emptyHeight + 20)
-      expect(grown).toMatchObject({ resize: 'none', clipped: false, inViewport: true })
-      await expect(note).toBeFocused()
-    }, { variant: 'limitations-multiline-focus', short: page.getByRole('button', { name: /^(Next|Skip)$/ }) })
-    await note.fill('Disposable fixture note')
-    await page.getByRole('button', { name: /^(Next|Skip)$/ }).click()
-    await evidence.shot('Onboarding', '/onboarding', 'five-step-draft', at, 'Set up CLEAR', async () => {
-      await step('Here’s your setup')
-      await expectStep(5)
+      await step('Review your setup')
+      await expectStep(2)
       // One card per step: a card is never drawn inside another.
       expect(await page.locator('main .clr-card .clr-card').count()).toBe(0)
-    }, { variant: 'confirmation', short: page.getByRole('button', { name: 'Finish setup', exact: true }) })
+    }, { variant: 'confirmation', short: page.getByRole('button', { name: 'Save setup', exact: true }) })
     await back.click()
-    await evidence.shot('Onboarding', '/onboarding', 'back-preserves-draft', at, 'Set up CLEAR', () =>
-      expect(note).toHaveValue('Disposable fixture note'))
-    await back.click()
-    await expect(page.getByRole('radio', { name: /^Balanced/ })).toHaveAttribute('aria-checked', 'true')
-    await back.click()
-    await expect(page.getByRole('radio', { name: /^Some experience/ })).toHaveAttribute('aria-checked', 'true')
-    await back.click()
-    await expect(homeGym).toHaveAttribute('aria-checked', 'true')
-    await next.click(); await next.click(); await next.click()
-    await page.getByRole('button', { name: /^(Next|Skip)$/ }).click()
-    await page.getByRole('button', { name: 'Finish setup', exact: true }).click()
+    await evidence.shot('Onboarding', '/onboarding', 'back-preserves-draft', at, 'Set up CLEAR', async () => {
+      await expect(placeName).toHaveValue('Disposable fixture place')
+      await expect(homeGym).toHaveAttribute('aria-checked', 'true')
+    })
+    await next.click()
+    await page.getByRole('button', { name: 'Save setup', exact: true }).click()
     await evidence.shot('Onboarding', '/onboarding', 'committing', at, 'Set up CLEAR', async () => {
       expect(commitPosts).toBe(1)
       await expect(page.locator('main').getByRole('status')).toContainText(/Saving your setup|Taking longer than usual/)
@@ -832,29 +800,24 @@ backendTest('onboarding: real new user, every step, selection, kept draft, held 
 backendTest('onboarding-refusal: an impossible saved preference is refused and the draft is kept', async ({ page, visit, evidence }, testInfo) => {
   test.setTimeout(180_000)
   const user = await newUser(testInfo.project.name, 'refusal')
-  evidence.note('fixture', 'A namespaced real new user; the impossible Minimal-with-no-equipment proposal is refused by the genuine onboarding RPC.')
+  evidence.note('fixture', 'A namespaced real new user; the impossible Minimal-with-no-equipment proposal is refused by the genuine setup RPC.')
   try {
     await enterNewUser(page, visit, user.email, user.client)
-    const next = page.getByRole('button', { name: 'Next', exact: true })
+    const next = page.getByRole('button', { name: 'Continue', exact: true })
     const back = page.getByRole('button', { name: 'Back', exact: true })
     await page.getByRole('radio', { name: /^Minimal/ }).click()
-    // REQ-004: sections are a read-only goal preview, so the refused choice is the equipment.
+    // V4 TASK-003: Setup shows no section, so the refused choice is the equipment.
     for (const name of ['Bodyweight', 'Resistance bands', 'Foam roller']) {
       await page.getByRole('checkbox', { name, exact: true }).uncheck()
     }
     await next.click()
-    await page.getByRole('radio', { name: /^Some experience/ }).click(); await next.click()
-    await page.getByRole('radio', { name: /^Strength/ }).click()
-    await next.click()
-    await page.getByRole('checkbox', { name: 'Hard conditioning', exact: true }).check()
-    await page.getByLabel(/Note/).fill('Disposable fixture note')
-    await next.click()
-    const finish = page.getByRole('button', { name: 'Finish setup', exact: true })
+    const finish = page.getByRole('button', { name: 'Save setup', exact: true })
     await finish.click()
     await evidence.shot('Onboarding', '/onboarding', 'typed-viability-refusal', '/onboarding', 'Set up CLEAR', async () => {
       await expect(page.getByRole('alert')).toContainText('no equipment chosen')
       await expect(page.getByRole('alert')).toContainText(/add equipment to your setup/i)
-      await expect(page.getByRole('heading', { name: 'Here’s your setup' })).toBeVisible()
+      await expect(page.getByRole('alert')).not.toContainText(/turn off/i)
+      await expect(page.getByRole('heading', { name: 'Review your setup' })).toBeVisible()
       expect(await page.locator('main .clr-card .clr-card').count()).toBe(0)
     }, { skins: true, short: finish })
     // Refused, not saved: the guard still holds the user on onboarding with every answer.
@@ -863,13 +826,9 @@ backendTest('onboarding-refusal: an impossible saved preference is refused and t
     expect(profiles.ok).toBe(true)
     expect((profiles.body as Array<{ onboarded_at: string | null }>).every((row) => row.onboarded_at === null)).toBe(true)
     await back.click()
-    await expect(page.getByLabel(/Note/)).toHaveValue('Disposable fixture note')
-    await expect(page.getByRole('checkbox', { name: 'Hard conditioning', exact: true })).toBeChecked()
-    await back.click()
-    await expect(page.getByRole('radio', { name: /^Strength/ })).toHaveAttribute('aria-checked', 'true')
-    await back.click(); await back.click()
+    await expect(page.getByRole('radio', { name: /^Minimal/ })).toHaveAttribute('aria-checked', 'true')
     await expect(page.getByRole('checkbox', { name: 'Bodyweight', exact: true })).not.toBeChecked()
-    evidence.note('contract', 'After the typed refusal no profile was onboarded, and Back shows the note, limitation, goal and equipment exactly as chosen.')
+    evidence.note('contract', 'After the typed refusal no profile was onboarded, and Back shows the gym setup and equipment exactly as chosen.')
     expect(evidence.modelAttempts()).toBe(0)
   } finally { await user.remove() }
 })
@@ -970,9 +929,10 @@ backendTest('generate: the full real form, selection, disabled, validation and r
 
   const recovery = page.getByRole('button', { name: 'Recovery session', exact: true })
   await recovery.click()
-  // U27 (TASK-017 #499): every goal requests 1–10; Recovery's 1–3 is applied downstream and said
-  // in the slider's hint, so the top of the slider is asked for and read as composed at 3.
-  // Test-update rule 2026-11-23: the build read the slider capped at max '3'.
+  // U27 (TASK-017 #499): every goal requests 1–10; Recovery's 1–3 is applied downstream.
+  // V4 TASK-006 (REQ-006): the slider no longer says so (no helper or description), and
+  // Recovery offers only Upper, Lower and Full body. It drew Power disabled and read the
+  // slider's description as "Recovery works at 1 to 3, so 10 is composed as 3.".
   await slider.focus()
   await slider.press('End')
   await evidence.shot('Generate', '/generate', 'recovery-override', at, 'Generate', async () => {
@@ -980,11 +940,9 @@ backendTest('generate: the full real form, selection, disabled, validation and r
     await expect(slider).toHaveAttribute('min', '1')
     await expect(slider).toHaveAttribute('max', '10')
     await expect(slider).toHaveValue('10')
-    await expect(slider).toHaveAccessibleDescription('Recovery works at 1 to 3, so 10 is composed as 3.')
-    const power = anchor.getByRole('button', { name: 'Power', exact: true })
-    await expect(power).toBeDisabled()
-    // Disabled is said by the control and its cursor, not by a tint alone.
-    expect(await power.evaluate((el) => getComputedStyle(el).cursor)).toBe('not-allowed')
+    expect(await slider.getAttribute('aria-describedby')).toBeNull()
+    await expect(anchor.getByRole('button')).toHaveText(['Upper body', 'Lower body', 'Full body'])
+    await expect(anchor.getByRole('button', { name: 'Power', exact: true })).toHaveCount(0)
   }, { skins: true })
   evidence.disposition('Generate', '/generate', 'profile-or-places-loading',
     'BootGate follows the same shared query keys and withholds the route tree while they are pending; the native surface is Boot, pictured by the boot case.',
@@ -1030,10 +988,13 @@ backendTest('generate-reads: Goal and Focus ownership, missing goal, no place an
   await transformProfile(page, session.userId, null)
   await visit('/generate')
   await evidence.shot('Generate', '/generate', 'goal-correction', at, 'Generate', async () => {
-    await visibleText(page, 'Set your goal in Settings')
-    await expect(page.getByRole('button', { name: 'Open Settings', exact: true })).toBeVisible()
-    // Goal is Settings' to own: Generate offers no way to set it here.
-    await expect(page.getByRole('group', { name: 'Anchor', exact: true })).toHaveCount(0)
+    // V4 REQ-005 (TASK-005): a missing stored Goal no longer stops Generate or
+    // sends the athlete to a Settings Goal chooser that is gone (TASK-004); the
+    // form opens on the Balanced program. The state id is kept for the 0.14.3
+    // evidence records.
+    await expect(page.getByText('Set your goal in Settings')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Open Settings', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Generate workout', exact: true })).toBeVisible()
   })
   await page.unroute(REST)
   await page.route(REST, async (route) => {
@@ -1066,15 +1027,21 @@ backendTest('generate-reads: Goal and Focus ownership, missing goal, no place an
     // confirmation. Test-update rule 2026-11-23: the build read it here; its absence is read instead.
     await expect(page.getByText(/^No \w+ in 16 days\.$/)).toHaveCount(0)
   })
+  // V4 TASK-006 (UI-D03): the Focus value opens the shared Focus dialog (it was
+  // an inline disclosure with its expanded state); a choice commits and closes it.
   await page.getByRole('button', { name: 'Lower body, change focus', exact: true }).click()
-  const focusGroup = page.getByRole('group', { name: 'Focus for this workout', exact: true })
-  await focusGroup.getByRole('button', { name: 'Upper body', exact: true }).click()
+  const focusDialog = page.getByRole('dialog', { name: 'Focus', exact: true })
+  await focusDialog.getByRole('radio', { name: 'Upper body', exact: true }).click()
+  await expect(focusDialog).toHaveCount(0)
   await evidence.shot('Generate', '/generate', 'focus-override', at, 'Generate', async () => {
-    await expect(page.getByRole('button', { name: 'Upper body, change focus', exact: true })).toHaveAttribute('aria-expanded', 'true')
-    await expect(focusGroup.getByRole('button', { name: 'Upper body', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('button', { name: 'Upper body, change focus', exact: true })).toHaveText('Upper body')
+    await expect(page.getByRole('button', { name: 'Upper body, change focus', exact: true })).toHaveAttribute('aria-haspopup', 'dialog')
+    await visibleText(page, 'this workout only')
     expect(new URL(page.url()).searchParams.get('override')).toBe('upper_body')
   }, { skins: true })
-  await page.getByRole('button', { name: 'Use the recommended focus', exact: true }).click()
+  await page.getByRole('button', { name: 'Upper body, change focus', exact: true }).click()
+  await focusDialog.getByRole('button', { name: 'Use the recommended focus', exact: true }).click()
+  await expect(focusDialog).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Lower body, change focus', exact: true })).toHaveText('Lower body')
   evidence.note('contract', 'Focus stays Generate’s for this workout only: the override lives in the URL and "Use the recommended focus" returns to the history recommendation.')
   await page.unroute(REST)

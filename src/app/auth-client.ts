@@ -30,9 +30,11 @@ import {
 } from '../data/generation'
 import { createOtpClient, otpError, type OtpClient } from '../data/otp'
 import { createRestDayClient, type RestDayClient } from '../data/rest-days'
-import { configFromEnv } from '../data/supabase'
+import { configFromEnv, type SupabaseConfig } from '../data/supabase'
 import { createSummaryClient, type SummaryClient } from '../data/summary'
 import { createUserDataClient, type UserDataClient } from '../data/user-data'
+import { createPreparedContextClient } from '../data/v4-prepared-context'
+import type { TrainingContextsClient } from '../data/training-contexts'
 import {
   createWorkoutClients,
   unconfiguredWorkoutClients,
@@ -46,6 +48,11 @@ import {
   type Result,
 } from '../state/errors'
 import { createLogger } from '../state/logger'
+import {
+  V4_CLIENT_RELEASE,
+  v4ClientWiring,
+  type V4ClientRelease,
+} from '../state/v4-fallback-set'
 
 const logger = createLogger({ scope: 'app.auth-client' })
 
@@ -102,6 +109,9 @@ function unconfiguredUserDataClient(): UserDataClient {
       return failure()
     },
     async completeOnboarding() {
+      return failure()
+    },
+    async completeSetup() {
       return failure()
     },
     async updatePreferences() {
@@ -229,6 +239,45 @@ interface Clients {
   readonly generation: GenerationClient
 }
 
+/**
+ * V4 TASK-020: Review's prepared-record read in the fallback set's client —
+ * no records, so every prescription keeps its composed guidance and Start
+ * records no accepted-target provenance. Nothing is requested.
+ */
+const NO_PREPARED_TARGETS: TrainingContextsClient = {
+  async movements() {
+    return ok([])
+  },
+}
+
+/**
+ * The two clients the V4 release switch decides (`v4-fallback-set.ts`): the
+ * workout clients, with or without the prepared-context refresh at Finish and
+ * the prepared targets on Review, and the generation client, naming the 4.3.0
+ * or the 4.2.0 reader. Every reader is the same in both releases.
+ */
+export function releaseClients(
+  release: V4ClientRelease,
+  auth: AuthClient,
+  supabase: Omit<SupabaseConfig, 'accessToken'>,
+): Pick<Clients, 'workout' | 'generation'> {
+  const wiring = v4ClientWiring(release)
+  // V4 TASK-012: completion and late actuals carry the prepared training
+  // context they change into their own saving call.
+  const workout = createWorkoutClients({
+    auth,
+    supabase,
+    preparedContext: wiring.refreshesPreparedContext
+      ? createPreparedContextClient({ auth, supabase })
+      : undefined,
+  })
+
+  return {
+    workout: wiring.readsPreparedTargets ? workout : { ...workout, trainingContexts: NO_PREPARED_TARGETS },
+    generation: createGenerationClient({ auth, supabase, accept: wiring.accept }),
+  }
+}
+
 let clients: Clients | null = null
 
 /**
@@ -267,9 +316,10 @@ export function appAuthClients(env: Record<string, unknown> = import.meta.env): 
     userData: createUserDataClient({ auth, supabase: config.value }),
     summary: createSummaryClient({ auth, supabase: config.value }),
     restDays: createRestDayClient({ auth, supabase: config.value }),
-    workout: createWorkoutClients({ auth, supabase: config.value }),
     constraints: createLiveUserConstraintsClient({ auth, supabase: config.value }),
-    generation: createGenerationClient({ auth, supabase: config.value }),
+    // V4 TASK-020: this build's release (`V4_CLIENT_RELEASE`) wires the workout
+    // and generation clients.
+    ...releaseClients(V4_CLIENT_RELEASE, auth, config.value),
   }
   return clients
 }

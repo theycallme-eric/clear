@@ -50,6 +50,21 @@ Rules:
 - **Not Overview's Duration.** The Overview fact stays the effective target (REV-01). The guide's
   time is the section's approximate cost and is never compared with the target.
 
+### 2.1 Saved guides (workout v4 TASK-002)
+
+A Warm-up or Cooldown section may carry a saved guide (`preparation_guide`, version 1,
+`docs/specs/V4_ADDITIVE_CONTRACTS.md` §2). When it does, the reading comes from the guide and not
+from blocks — a guide section carries none:
+
+| Field | Owner (module, export) | Reads | Never reads |
+| --- | --- | --- | --- |
+| Movements | `src/state/v4-contracts.ts`, `guideMovements` | `preparation_guide.movements` in saved order, then `preparation_guide.anchor_rehearsal` | `sets`, `target_value`, `target_min`, `target_max`, `target_sequence`, `per_side`, `rest_seconds`, `tempo`, `load_type`, `load_value` |
+| Approximate time | `src/state/schemas.ts`, `preparationGuideSchema` | `preparation_guide.approx_duration_mins`, whole minutes, read `~N minutes` | `estimated_duration_mins`, `computed_duration_mins` |
+
+The title stays `sectionTypeLabel`'s and the names stay `exerciseName`'s. A section with no saved
+guide — every section written before V4 — is read exactly as above. A saved guide of a version this
+build cannot read is an `error` reading, never a guess.
+
 ## 3. Reading states
 
 `preparationGuideReading(source, type)` takes the `QueryState` the consumer already holds — the
@@ -75,7 +90,9 @@ section.
 
 The recorded generation response (`src/test/generation-response-fixtures.ts`, `VALID_RESPONSE`),
 parsed by the edge parser, composes a two-movement Warm-up (`cat cow`, `worlds greatest stretch`,
-each 2 sets with 30 s rest): 2 × (2 × 40 + 30) + 2 × 30 = 280 s, read as `~5 minutes`. It composes
+each 2 sets with 30 s rest; the stretch is per side): (2 × 40 + 30) + (2 × 2 × 40 + 30) + 2 × 30 =
+360 s, read as `~6 minutes`. Since V4 TASK-009 (AC-V4-008-05) GEN-06 counts separate sides, so the
+per-side stretch works each side; before that the same Warm-up read 280 s, `~5 minutes`. It composes
 no Cooldown, so its Cooldown reading is `missing` / `not-composed`.
 
 ## 5. Limitations and open owner review

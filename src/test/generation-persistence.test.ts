@@ -381,7 +381,7 @@ describe('every session records prompt_version and contract_version', () => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('the session records what it was composed against', () => {
-  it('carries the request, the goal and the facts only the caller knows', async () => {
+  it('carries the request, the resolved program and the facts only the caller knows', async () => {
     const store = double()
     await persisted(store)
 
@@ -391,7 +391,8 @@ describe('the session records what it was composed against', () => {
       location_id: LOCATION_ID,
       date: FACTS.date,
       session_focus: 'lower_body',
-      goal_preset: 'strength',
+      // V4 REQ-005: the fixture's strength Goal composes the Balanced program.
+      goal_preset: 'balanced',
       requested_duration_mins: 45,
       effective_duration_target_mins: 45,
       computed_duration_mins: null,
@@ -838,7 +839,9 @@ describe('one run per goal preset persists a contract-valid workout', () => {
       expect(stored.exercises.length).toBeGreaterThanOrEqual(arc.length)
 
       const [session] = stored.sessions
-      expect(session.goal_preset).toBe(goal)
+      // V4 REQ-005: what a request carries is resolved to the program — Balanced,
+      // or Recovery's own value — and that is what the session records.
+      expect(session.goal_preset).toBe(goal === 'active_recovery' ? 'active_recovery' : 'balanced')
       expect(session.prompt_version).toBe(PROMPT_VERSION)
       expect(session.contract_version).toBe(CONTRACT_VERSION)
       expect(session.effective_intensity).toBe(input.request.effectiveIntensity)
@@ -1159,6 +1162,8 @@ describe('the migration that carries it is additive', () => {
       '20261027000028_set_observation_mutations.sql',
       '20261110000029_block_result_effort.sql',
       '20261110000030_block_movement_results.sql',
+      '20261203000031_v4_additive_contracts.sql',
+      '20261207000032_prepared_context_refresh.sql',
     ])
   })
 
@@ -1179,18 +1184,27 @@ describe('the migration that carries it is additive', () => {
     })
   })
 
-  it('makes it the newest persist_session, which writes the timing as sent', () => {
+  it('makes persist_session write the timing as sent, in it and in every later definition', () => {
     const definers = migrationFiles().filter((file) =>
       read(`supabase/migrations/${file}`).includes('create or replace function public.persist_session('),
     )
-    expect(definers.at(-1)).toBe(LADDER_MIGRATION.split('/').at(-1))
+    // TASK-002 (V4) restates the function once more, with the request meaning
+    // and the saved guide; the ladder timing write must survive it unchanged.
+    const ladder = LADDER_MIGRATION.split('/').at(-1)!
+    expect(definers.slice(definers.indexOf(ladder))).toEqual([
+      ladder,
+      '20261203000031_v4_additive_contracts.sql',
+    ])
 
-    expect(migration).toMatch(/round_rest_seconds, rep_scheme, block_notes,\s+ladder_timing\s+\) values/)
-    expect(migration).toContain("nullif(v_block -> 'ladder_timing', 'null'::jsonb)")
-    // Everything else in the function is the deload migration's, unchanged.
-    expect(migration).toContain("coalesce((p_session ->> 'is_deload')::boolean, false)")
-    expect(migration).toContain('return public.session_snapshot(v_session_id);')
-    expect(migration).toMatch(/revoke all on function public\.persist_session\(uuid, jsonb\) from public, anon;/)
+    for (const file of definers.slice(definers.indexOf(ladder))) {
+      const definition = read(`supabase/migrations/${file}`)
+      expect(definition, file).toMatch(/round_rest_seconds, rep_scheme, block_notes,\s+ladder_timing\s+\) values/)
+      expect(definition, file).toContain("nullif(v_block -> 'ladder_timing', 'null'::jsonb)")
+      // Everything else in the function is the deload migration's, unchanged.
+      expect(definition, file).toContain("coalesce((p_session ->> 'is_deload')::boolean, false)")
+      expect(definition, file).toContain('return public.session_snapshot(v_session_id);')
+      expect(definition, file).toMatch(/revoke all on function public\.persist_session\(uuid, jsonb\) from public, anon;/)
+    }
   })
 
   it('reads it back through to_jsonb, so no reader needed changing', () => {

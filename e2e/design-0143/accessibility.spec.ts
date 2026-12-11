@@ -1181,22 +1181,23 @@ backendTest('JOURNEY-020: Summary feeling is one 1–5 row at 390x844, keyboard-
 
 test.describe('onboarding', () => {
   test.use({ onboarded: false })
-  backendTest('JOURNEY-002: all five onboarding steps keep readable controls and concise grouping', async ({
+  // V4 TASK-003: Setup is two steps, Equipment and Review your setup.
+  backendTest('JOURNEY-002: both onboarding steps keep readable controls and concise grouping', async ({
     page, visit, world,
   }, testInfo) => {
     test.skip(testInfo.project.name !== 'mobile', 'JOURNEY-002 is proven at the 390 by 844 phone viewport')
     void world
     await visit('/onboarding')
     await reached(page, '/onboarding', 'Set up CLEAR')
-    for (let step = 0; step < 5; step += 1) {
+    for (let step = 0; step < 2; step += 1) {
       await expect(page.locator('main .clr-card')).toHaveCount(1)
       await expectContainedRoute(page, `/onboarding step ${step + 1}`)
       await expectEnlargedFits(page, `/onboarding step ${step + 1}`)
-      if (step < 3) await page.getByRole('radio').first().click()
-      if (step < 4) await page.getByRole('button', { name: /^(Next|Skip)$/ }).click()
+      if (step < 1) await page.getByRole('radio').first().click()
+      if (step < 1) await page.getByRole('button', { name: 'Continue', exact: true }).click()
     }
     // Review the final grouping without submitting onboarding or generating.
-    await expect(page.getByRole('button', { name: 'Finish setup', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Save setup', exact: true })).toBeVisible()
   })
   backendTest('onboarding: the guard serves a new athlete and the contract holds', async ({
     page, visit, checkA11y, world,
@@ -1604,10 +1605,12 @@ backendTest('toast: assertive failure overlays without obstruction, dismisses by
 }) => {
   test.setTimeout(180_000)
   void world
-  await page.route('**/rest/v1/profiles*', async (route) => {
+  // V4 TASK-004: Settings no longer shows Experience; the controlled failure
+  // is a limitation save, through the same inline save and toast.
+  await page.route('**/rest/v1/user_constraints*', async (route) => {
     const request = route.request()
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS })
-    if (request.method() !== 'PATCH') return route.fallback()
+    if (request.method() !== 'POST') return route.fallback()
     return route.fulfill({ status: 503, headers: CORS,
       json: { code: 'PGRST000', message: 'Controlled TASK-026 save failure.' } })
   })
@@ -1618,13 +1621,13 @@ backendTest('toast: assertive failure overlays without obstruction, dismisses by
   // With no toast the host renders nothing at all: no permanent obstruction.
   await expect(page.locator('[data-clear-toast-host]')).toHaveCount(0)
 
-  const choice = page.getByRole('radio', { name: /^Confident/ })
+  const choice = page.getByRole('checkbox', { name: 'Hard conditioning', exact: true })
   await choice.click()
   const toast = page.getByRole('alert').filter({ has: page.getByRole('button', { name: 'Dismiss', exact: true }) })
   await expect(toast).toBeVisible()
   await expect(toast).toHaveAttribute('aria-live', 'assertive')
   // Recovery context: the rollback is real and said in words, with a glyph beside it.
-  await expect(page.getByRole('radio', { name: /^Some experience/ })).toHaveAttribute('aria-checked', 'true')
+  await expect(choice).not.toBeChecked()
   await expect(toast.locator('svg[aria-hidden="true"]').first()).toBeAttached()
   expect(await toast.innerText()).not.toBe('')
 
@@ -1654,12 +1657,12 @@ backendTest('toast: assertive failure overlays without obstruction, dismisses by
     document.querySelector('main')?.contains(document.activeElement) === true)).toBe(true)
 
   // A positive outcome waits for a gap in speech: the real save says so politely, in place.
-  await page.unroute('**/rest/v1/profiles*')
+  await page.unroute('**/rest/v1/user_constraints*')
   await choice.click()
-  const training = page.getByRole('region', { name: 'Training', exact: true })
-  const saved = training.getByRole('status')
+  const limitations = page.getByRole('region', { name: 'Limitations', exact: true })
+  const saved = limitations.getByRole('status')
   await expect(saved).toHaveText('Saved')
   expect(await saved.getAttribute('aria-live')).not.toBe('assertive')
   await expect(page.getByRole('alert')).toHaveCount(0)
-  await expect(choice).toHaveAttribute('aria-checked', 'true')
+  await expect(choice).toBeChecked()
 })

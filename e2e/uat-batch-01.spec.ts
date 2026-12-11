@@ -121,9 +121,11 @@ test('onboarding holds each step in one card with a pinned footer action', async
     await expect(card.getByRole('button', { name: action })).toHaveCount(0)
   }
 
-  await expectContainedStep('What’s your gym setup?', 'Next')
+  // V4 TASK-003 (REQ-003): two steps, Equipment and Review your setup; the
+  // Experience, Goal and Limitations steps this walk used to visit are gone.
+  await expectContainedStep('Equipment', 'Continue')
   await expect(card.getByText('Choose the setup closest to yours.')).toBeVisible()
-  await expect(footer().getByRole('button', { name: 'Next' })).toBeDisabled()
+  await expect(footer().getByRole('button', { name: 'Continue' })).toBeDisabled()
   await page.screenshot({ path: testInfo.outputPath('vibe-d-onboarding-question.png') })
 
   await page.getByRole('radio', { name: 'Home gym' }).click()
@@ -131,44 +133,22 @@ test('onboarding holds each step in one card with a pinned footer action', async
     'aria-checked',
     'true',
   )
+  await expect(card.getByRole('textbox', { name: 'Place name' })).toHaveValue('Home gym')
   const equipment = card.getByRole('group', { name: 'Equipment' })
   await expect(equipment).toHaveCSS('border-top-width', '0px')
-  await expectContainedStep('What’s your gym setup?', 'Next')
-  await footer().getByRole('button', { name: 'Next' }).click()
+  await expectContainedStep('Equipment', 'Continue')
+  await footer().getByRole('button', { name: 'Continue' }).click()
 
-  await expectContainedStep('How familiar are you with the gym?', 'Next')
-  await page.getByRole('radio', { name: 'Some experience' }).click()
-  await footer().getByRole('button', { name: 'Next' }).click()
-
-  await expectContainedStep('What are you going for?', 'Next')
-  await page.getByRole('radio', { name: 'Balanced' }).click()
-  // REQ-004: the goal's sections are a read-only list inside the card, not a control group.
-  await expect(card.getByRole('list', { name: 'Sections this goal enables' })).toBeVisible()
-  await expect(card.getByRole('group', { name: 'Sections' })).toHaveCount(0)
-  await expectContainedStep('What are you going for?', 'Next')
-  await footer().getByRole('button', { name: 'Next' }).click()
-
-  await expectContainedStep('Any ongoing limitations?', 'Skip')
-  await expect(card.getByRole('group', { name: 'Work around' })).toHaveCSS(
-    'border-top-width',
-    '0px',
-  )
-  await expect(
-    page.getByText('Kept with the movements ticked above. Editable later in Settings.'),
-  ).toHaveCount(0)
-  await footer().getByRole('button', { name: 'Skip' }).click()
-
-  await expectContainedStep('Here’s your setup', 'Finish setup')
-  // The confirmation list is the card's content, not a second frame inside it.
+  await expectContainedStep('Review your setup', 'Save setup')
+  // The review list is the card's content, not a second frame inside it.
   await expect(card.locator('.clr-list')).toHaveCount(1)
   await expect(card.locator('.clr-list.clr-chamfer')).toHaveCount(0)
   await page.screenshot({ path: testInfo.outputPath('vibe-d-onboarding-confirmation.png') })
 
   // Stepping back keeps the answer that was given.
   await footer().getByRole('button', { name: 'Back' }).click()
-  await footer().getByRole('button', { name: 'Back' }).click()
-  await expectContainedStep('What are you going for?', 'Next')
-  await expect(page.getByRole('radio', { name: 'Balanced' })).toHaveAttribute(
+  await expectContainedStep('Equipment', 'Continue')
+  await expect(page.getByRole('radio', { name: 'Home gym' })).toHaveAttribute(
     'aria-checked',
     'true',
   )
@@ -246,15 +226,16 @@ test('Generate and Settings follow the contained-form and measured-footer ruling
 
   await visit('/settings')
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
+  // V4 TASK-004: Settings has no Training card.
   const settingsCards = page.locator('main .clr-card')
-  await expect(settingsCards).toHaveCount(6)
+  await expect(settingsCards).toHaveCount(5)
   await expect(page.locator('main .clr-list')).toHaveCount(0)
-  for (const name of ['Training', 'Limitations', 'Appearance', 'Places and equipment', 'Workout formats', 'Session']) {
+  for (const name of ['Limitations', 'Appearance', 'Places and equipment', 'Workout formats', 'Session']) {
     const heading = page.getByRole('heading', { level: 2, name, exact: true })
     await expect(settingsCards.filter({ has: heading })).toHaveCount(1)
     await expect(heading).toBeVisible()
   }
-  await expect(page.getByRole('heading', { name: 'Training' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Training' })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Places and equipment' })).toBeVisible()
   await expect(settingsCards.filter({
     has: page.getByRole('heading', { level: 2, name: 'Workout formats', exact: true }),

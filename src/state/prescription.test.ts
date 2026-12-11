@@ -14,6 +14,8 @@ import {
   prescribedTarget,
   prescriptionText,
   restText,
+  type SetCountBlock,
+  statedSets,
   targetForSet,
   targetText,
 } from './prescription'
@@ -98,6 +100,61 @@ describe('each target kind, as the screen states it', () => {
 
     expect(prescribedTarget(row)).toBeNull()
     expect(targetText(row)).toBe('No target')
+  })
+})
+
+describe('a superset member read in its block (Superset rounds, 2026-12-09)', () => {
+  const superset = (rounds: number | null): SetCountBlock => ({ structure_type: 'superset', rounds })
+
+  it('counts a member with no sets as its superset’s rounds — the rounds Review states', () => {
+    // The V4 fixtures' accessory shape: `rounds: 3` on the block, `sets: null` on each member.
+    const row = exercise({ sets: null, target_kind: 'fixed', target_value: 10 })
+
+    expect(statedSets(row, superset(3))).toBe(3)
+    expect(prescribedSetCount(row, superset(3))).toBe(3)
+    expect(prescriptionText(row, superset(3))).toBe('3 × 10 reps')
+    // Read alone, it is still the one set it always was.
+    expect(statedSets(row)).toBeNull()
+    expect(prescribedSetCount(row)).toBe(1)
+    expect(prescriptionText(row)).toBe('1 × 10 reps')
+  })
+
+  it('keeps a member’s own sets wherever it states them', () => {
+    const own = exercise({ sets: 4, target_kind: 'fixed', target_value: 10 })
+
+    expect(prescribedSetCount(own, superset(3))).toBe(4)
+    expect(prescriptionText(own, superset(3))).toBe('4 × 10 reps')
+    expect(prescribedSetCount(own, superset(null))).toBe(4)
+  })
+
+  it('stays one set for a superset that states no rounds either', () => {
+    const row = exercise({ sets: null, target_kind: 'fixed', target_value: 10 })
+
+    expect(statedSets(row, superset(null))).toBeNull()
+    expect(prescribedSetCount(row, superset(null))).toBe(1)
+  })
+
+  it('leaves every other structure’s member exactly as its own columns say', () => {
+    const row = exercise({ sets: null, target_kind: 'fixed', target_value: 10 })
+
+    for (const structure of ['standard', 'circuit', 'emom', 'amrap', 'for_time'] as const) {
+      const block: SetCountBlock = { structure_type: structure, rounds: 3 }
+      expect(statedSets(row, block)).toBeNull()
+      expect(prescribedSetCount(row, block)).toBe(1)
+      expect(prescriptionText(row, block)).toBe('1 × 10 reps')
+    }
+  })
+
+  it('still counts a sequence by its rungs, in a superset too', () => {
+    const row = exercise({
+      target_kind: 'sequence',
+      target_value: null,
+      target_sequence: [12, 10, 8, 6],
+      sets: null,
+    })
+
+    expect(prescribedSetCount(row, superset(3))).toBe(4)
+    expect(prescriptionText(row, superset(3))).toBe('4 rungs · 12-10-8-6 reps')
   })
 })
 

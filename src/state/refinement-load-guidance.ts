@@ -31,6 +31,9 @@
  */
 import type { Enums } from '../data/database.types'
 import { equipmentName, loadText } from './review'
+import type { LoadRange } from './schemas'
+import { readLoadRange } from './v4-contracts'
+import { prescribedRangeText } from './v4-load-range'
 
 type WeightUnit = Enums<'weight_unit'>
 type LoadGuidance = Enums<'load_guidance'>
@@ -79,10 +82,22 @@ export const LOAD_GUIDANCE_SOURCES: readonly LoadGuidanceSource[] = [
     meaning: 'The implement the load is for, named beside the movement; it carries any per-hand sense.',
   },
   {
+    field: 'target.range',
+    columns: ['workout_exercises.load_range'],
+    owner: { module: 'src/state/v4-load-range.ts', name: 'prescribedRangeText' },
+    meaning: 'A conditioning load range the prescription carries (V4 TASK-015): both bounds, one unit and the per-hand meaning, read from the row; never a midpoint or a performed weight. No producer emits one while LOAD-RANGE-RULE is open.',
+  },
+  {
     field: 'target.suggestion',
-    columns: ['load_anchors.anchor_value', 'load_anchors.unit'],
-    owner: { module: 'src/state/load-suggestions.ts', name: 'reviewLoadSuggestions' },
-    meaning: 'Review’s one suggested weight with its confidence (OVR-01c); a single number, never a range.',
+    columns: ['training_contexts.context_key', 'training_contexts.payload'],
+    owner: { module: 'src/state/v4-accepted-target.ts', name: 'preparedTargets' },
+    meaning: 'Review’s suggested starting load (V4 TASK-014): the stored prepared decision, or its held reference, read through the shared fallback; one number with its unit and per-hand meaning, never a range.',
+  },
+  {
+    field: 'target.accepted',
+    columns: ['workout_exercises.load_type', 'workout_exercises.load_value', 'workout_exercises.load_recommendation'],
+    owner: { module: 'src/state/v4-accepted-target.ts', name: 'acceptedTargetText' },
+    meaning: 'The target accepted with its provenance (V4 TASK-014), read from the saved row on Review, Workout and History; never a performed weight.',
   },
   {
     field: 'performed.set',
@@ -169,10 +184,12 @@ export const LOAD_DEFINITION_DEPENDENCIES: readonly LoadDefinitionDependency[] =
 export interface PrescribedLoadColumns {
   readonly load_type: LoadGuidance | null
   readonly load_value: number | null
+  /** V4 TASK-002's optional conditioning range document, read by version (TASK-015). */
+  readonly load_range?: unknown
   readonly equipment_used: string
 }
 
-/** A prescribed target. Never a performed weight; never a range. */
+/** A prescribed target. Never a performed weight; a range only as the prescription carries it. */
 export interface PrescribedLoad {
   readonly role: 'prescribed-target'
   readonly loadType: LoadGuidance | null
@@ -187,14 +204,20 @@ export interface PrescribedLoad {
   readonly implement: string
   /** Not stated by any current input (`LOAD-PER-HAND`). */
   readonly perHand: { readonly stated: false; readonly dependency: 'LOAD-PER-HAND' }
-  /** No production rule exists (`LOAD-RANGE-RULE`). */
-  readonly range: null
+  /**
+   * V4 TASK-015: the conditioning range the prescription carries, as stored,
+   * or null — no range, or one this build cannot read. No producer emits one
+   * while the range rule is open (`LOAD-RANGE-RULE`); the reader ships first.
+   */
+  readonly range: LoadRange | null
   readonly rangeDependency: 'LOAD-RANGE-RULE'
 }
 
 /**
  * A prescription's target load, through `loadText` and the profile's unit.
- * It reads the prescription alone: no logged weight can reach it.
+ * It reads the prescription alone: no logged weight can reach it. V4 TASK-015:
+ * a prescription carrying a readable range reads it as the target row does
+ * (`prescribedRangeText`); its scalar columns state no load by construction.
  */
 export function prescribedLoad(
   columns: PrescribedLoadColumns,
@@ -202,16 +225,17 @@ export function prescribedLoad(
 ): PrescribedLoad {
   const { load_type: loadType, load_value: amount } = columns
   const meaning = loadType === null ? null : LOAD_MEANINGS[loadType]
+  const range = readLoadRange(columns.load_range)
   return {
     role: 'prescribed-target',
     loadType,
     value: meaning?.value ?? 'none',
     amount: meaning === null || meaning.value === 'none' ? null : amount,
     unit: meaning?.weightUnit === true ? weightUnit : null,
-    text: loadType === null ? null : loadText(loadType, amount, weightUnit),
+    text: prescribedRangeText(columns) ?? (loadType === null ? null : loadText(loadType, amount, weightUnit)),
     implement: equipmentName(columns.equipment_used),
     perHand: { stated: false, dependency: 'LOAD-PER-HAND' },
-    range: null,
+    range: range.status === 'ready' ? range.value : null,
     rangeDependency: 'LOAD-RANGE-RULE',
   }
 }

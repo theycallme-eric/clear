@@ -192,7 +192,7 @@ async function syntheticApp(page: Page, options: AppOptions) {
       if (name === 'resume_session' || name === 'session_as_performed') return reply(null)
       return reply([])
     }
-    // Includes complete_onboarding: the Setup commit is never sent here.
+    // Includes complete_onboarding and complete_setup: the Setup commit is never sent here.
     unexpected.push(`${request.method()} ${url.pathname}`)
     return reply({ code: 'PGRST000', message: 'Unexpected synthetic TASK-113 request.' }, 503)
   }
@@ -481,18 +481,18 @@ const SETUP_INTENDED: readonly Intended[] = [
     reason: 'The pinned title is the screen’s own h1, Set up CLEAR, in Round 7’s setup header (C52, R24); the gallery part is labelled Setup.' },
   { side: 'gallery only', match: /^Setup$/i, criterion: 'AC-C52-01',
     reason: 'The gallery part’s own label in place of the screen title (the route’s title is Set up CLEAR).' },
-  { side: 'gallery only', match: /^Step 1 of 5 · Equipment$/i, criterion: 'TASK-AC-A76ECE156C75',
-    reason: 'Every onboarding step stays with its own question: the route’s first step is the setup and its equipment, asked by the step card; the pinned step line is the progress’s own name (Step 1 of 5).' },
-  { side: 'route only', match: /^Step 1 of 5$/i, criterion: 'AC-C52-01',
+  { side: 'gallery only', match: /^Step 1 of 2 · Equipment$/i, criterion: 'TASK-AC-A76ECE156C75',
+    reason: 'Every onboarding step stays with its own heading: the route’s first step (V4 TASK-003: Equipment, then Review your setup) is named by its step card; the pinned step line is the progress’s own name (Step 1 of 2).' },
+  { side: 'route only', match: /^Step 1 of 2$/i, criterion: 'AC-C52-01',
     reason: 'The pinned step label, the named progressbar’s visible label (C52; AC-R025-01: no hidden progress).' },
-  { side: 'route only', match: /^What’s your gym setup\?$/i, criterion: 'TASK-AC-A76ECE156C75',
-    reason: 'The first onboarding step’s own question, its card heading (every onboarding step stays).' },
+  { side: 'route only', match: /^(Equipment|Place name|Gym setup)$/i, criterion: 'AC-V4-003-01',
+    reason: 'V4 TASK-003 (UI-D01): the first step’s card heading, Equipment, and its place name and gym setup labels.' },
   { side: 'gallery only', match: /^(Kettlebell|Bench)$/i, criterion: 'TASK-AC-7B8DC9E87617',
     reason: 'Gallery sample options. The route lists the real Setup equipment catalogue (EQUIPMENT): Kettlebells, and no Bench, which is not a Setup equipment ID (the gallery’s own asset note says so).' },
   { side: 'route only', match: /^(Bodyweight|Resistance bands|Foam roller|Kettlebells|Pull-up bar|Barbell|Plyo box|Cable machine|Rowing machine|Assault bike|Battle ropes|Assisted pull-up \/ dip|Leg press|Leg curl \/ extension|Hack squat)$/i, criterion: 'TASK-AC-7B8DC9E87617',
     reason: 'The real Setup equipment catalogue (EQUIPMENT), every choice the step offers; the gallery part shows a three-item sample.' },
-  { side: 'route only', match: /^(Next|Skip)$/i, criterion: 'TASK-AC-A76ECE156C75',
-    reason: 'The step control in the pinned footer: the onboarding steps stay reachable.' },
+  { side: 'route only', match: /^(Continue)$/i, criterion: 'AC-V4-003-05',
+    reason: 'The step control in the pinned footer: the onboarding steps stay reachable (V4 TASK-003 names it Continue).' },
 ]
 
 /**
@@ -565,10 +565,10 @@ for (const { name, viewport } of VIEWPORTS) {
     const routeScrolledCapture = await keep(page.locator('body'), `screens-${name}-route-scrolled`)
     const tiers = await tierLines(main)
 
-    const progress = main.getByRole('progressbar', { name: 'Step 1 of 5' })
+    const progress = main.getByRole('progressbar', { name: 'Step 1 of 2' })
     await expect(progress).toBeVisible()
     await expect(progress).toHaveAttribute('aria-valuenow', '1')
-    await expect(progress).toHaveAttribute('aria-valuemax', '5')
+    await expect(progress).toHaveAttribute('aria-valuemax', '2')
 
     // The tier choices' own words are the step's, read from the route itself.
     const tierIntended: Intended[] = tiers.map((line) => ({

@@ -162,10 +162,13 @@ describe('a standard block', () => {
     const block = composed().sections[0].blocks[0]
     const estimate = estimateBlock(block, 'sections[0].blocks[0]', 'warmup')
 
-    // Two members, two sets each at 30s rest: 2×(2×40) work, 2×(1×30) rest.
-    expect(estimate.workSeconds).toBe(2 * 2 * WORK_PER_SET_SECONDS)
+    // Two members, two sets each at 30s rest. V4 TASK-009 counts separate
+    // sides: the per-side stretch works each side, so its sets cost twice the
+    // work — (2 + 2×2)×40 work, 2×(1×30) rest. Was 220 before sides counted.
+    expect(block.exercises.map((exercise) => exercise.per_side)).toEqual([false, true])
+    expect(estimate.workSeconds).toBe((2 + 2 * 2) * WORK_PER_SET_SECONDS)
     expect(estimate.restSeconds).toBe(2 * 30)
-    expect(estimate.seconds).toBe(220)
+    expect(estimate.seconds).toBe(300)
     expect(estimate.declaredClock).toBe(false)
   })
 
@@ -203,9 +206,10 @@ describe('a superset and a circuit', () => {
     }
     const estimate = estimateBlock(block, 'sections[2].blocks[0]', 'accessory')
     expect(estimate.rounds).toBe(5)
-    expect(estimate.workSeconds).toBe(5 * 2 * WORK_PER_SET_SECONDS)
+    // Per round: the per-side split squat's two sides and the bridge (V4 TASK-009).
+    expect(estimate.workSeconds).toBe(5 * (2 + 1) * WORK_PER_SET_SECONDS)
     expect(estimate.restSeconds).toBe(4 * 60)
-    expect(estimate.seconds).toBe(640)
+    expect(estimate.seconds).toBe(840)
   })
 
   it('count shared rest once per round, not once per member per round', () => {
@@ -217,8 +221,9 @@ describe('a superset and a circuit', () => {
 
     const estimate = estimateBlock(block, 'sections[2].blocks[0]', 'accessory')
 
-    // 4 rounds × 3 members × 40s work; rest after rounds 1–3 only.
-    expect(estimate.workSeconds).toBe(4 * 3 * WORK_PER_SET_SECONDS)
+    // 4 rounds × 3 members' work — two of them per side, so 2 + 1 + 2 sides
+    // (V4 TASK-009) — at 40s; rest after rounds 1–3 only.
+    expect(estimate.workSeconds).toBe(4 * (2 + 1 + 2) * WORK_PER_SET_SECONDS)
     expect(estimate.restSeconds).toBe(3 * 60)
     // What the un-normalized shape would have produced, with the same rest
     // duplicated on all three members: the number this check must not be.
@@ -294,12 +299,13 @@ describe('sections and the workout', () => {
     expect(duration.transitionSeconds).toBe(3 * TRANSITION_SECONDS)
   })
 
-  it('total the fixture session at 28 minutes against its 45-minute request', () => {
+  it('total the fixture session at 31 minutes against its 45-minute request', () => {
     const duration = estimateDuration(composed())
 
-    // 220 + 60 warmup, 800 + 30 primary, 420 + 60 accessory, 90 between.
-    expect(duration.seconds).toBe(1_680)
-    expect(duration.minutes).toBe(28)
+    // 300 + 60 warmup, 800 + 30 primary, 540 + 60 accessory, 90 between. Was
+    // 28 minutes before V4 TASK-009 counted the two per-side members' sides.
+    expect(duration.seconds).toBe(1_880)
+    expect(duration.minutes).toBe(31)
     expect(checkDuration(composed(), TARGET_MINS).fits).toBe(true)
   })
 
@@ -366,9 +372,9 @@ describe('a workout that clearly cannot fit', () => {
     expect(detail).toContain('primary_lift')
     expect(detail).toContain('standard')
     expect(detail).toContain('52 min')
-    expect(detail).toContain('67 min')
+    expect(detail).toContain('70 min')
     expect(detail).toContain(`${TARGET_MINS} min target`)
-    expect(detail).toContain('13 min over')
+    expect(detail).toContain('16 min over')
     // The addendum is a correction, not the model's own answer read back to it.
     expect(detail).not.toContain('Lower Body Strength')
     expect(detail).not.toContain('{')
@@ -391,8 +397,8 @@ describe('a workout that clearly cannot fit', () => {
 
     const rejected = lines.find((entry) => entry.line.includes('duration implausible'))
     expect(rejected?.level).toBe('warn')
-    expect(rejected?.line).toContain('"computedDurationMins":67')
-    expect(rejected?.line).toContain('"overrunMins":13')
+    expect(rejected?.line).toContain('"computedDurationMins":70')
+    expect(rejected?.line).toContain('"overrunMins":16')
     expect(rejected?.line).toContain('sections[1].blocks[0]')
     expect(rejected?.line).not.toContain('back-squat')
   })
@@ -421,7 +427,7 @@ describe('check 8 alongside the seven that have constraints', () => {
     expect(validated.ok).toBe(true)
     if (!validated.ok) return
 
-    expect(validated.value.quality.computedDurationMins).toBe(28)
+    expect(validated.value.quality.computedDurationMins).toBe(31)
     // Claude's own number, carried beside it and read by nothing (§5).
     expect(validated.value.quality.modelEstimateMins).toBe(46)
     expect(validated.value.duration.blocks).toHaveLength(3)
@@ -436,7 +442,7 @@ describe('check 8 alongside the seven that have constraints', () => {
 
     const quality = lines.find((entry) => entry.line.includes('composition quality'))
 
-    expect(quality?.line).toContain('"computedDurationMins":28')
+    expect(quality?.line).toContain('"computedDurationMins":31')
     expect(quality?.line).toContain('"modelEstimateMins":46')
   })
 })
@@ -487,7 +493,7 @@ describe('the retry a duration failure buys', () => {
 
     expect(composition.value.attempts).toBe(2)
     expect(composition.value.retriedAfter?.code).toBe(GenerationFailure.DURATION_IMPLAUSIBLE)
-    expect(composition.value.validation?.quality.computedDurationMins).toBe(28)
+    expect(composition.value.validation?.quality.computedDurationMins).toBe(31)
 
     const retry = userMessage(fetch.calls, 1)
     expect(retry).toContain('RETRY CORRECTION')

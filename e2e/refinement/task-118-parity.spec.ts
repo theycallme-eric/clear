@@ -855,7 +855,7 @@ for (const { name, viewport } of VIEWPORTS) {
     const setup = await syntheticApp(page, { acceptance: assetAcceptance(), setup: true })
     await page.clock.setFixedTime(ENTRY)
     await visit('/onboarding')
-    await expect(page.getByRole('heading', { level: 2, name: 'What’s your gym setup?' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 2, name: 'Equipment', exact: true })).toBeVisible()
     await page.locator('main').getByRole('radio', { name: /^Home gym/ }).click()
     const group = page.locator('main').getByRole('group', { name: 'Equipment' })
     await expect(group.getByRole('checkbox')).toHaveCount(EQUIPMENT.length)

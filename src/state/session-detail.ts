@@ -28,10 +28,11 @@
  *     the work; showing it unmarked would claim it was prescribed.
  */
 import type { Enums } from '../data/database.types'
+import { intensityEffectOf, intensityLabelOf } from './conditioning-intensity'
 import { formatDay, formatFocus } from './history'
 import { moodStep, type MoodStep } from './mood'
 import { prescriptionText, exerciseName } from './prescription'
-import { equipmentName, requiredEquipment } from './review'
+import { equipmentName, requiredEquipment, targetRowLoad, type BriefingWeightUnit } from './review'
 import type {
   BlockMovementResultRow,
   BlockResultRow,
@@ -77,8 +78,17 @@ export interface LoggedSetView {
   readonly reps: string | null
   /** `60 kg` — the row carries its own unit, so nothing here converts. */
   readonly weight: string | null
-  /** `RPE 8`, the per-set effort. */
+  /**
+   * `RPE 8` — a legacy set's numeric RPE, exactly as stored. Shown under the
+   * Effort title (V4 TASK-018) and never converted to a category.
+   */
   readonly rpe: string | null
+  /**
+   * V4 TASK-018: the set's categorical Effort as recorded (REQ-012's
+   * `effort`), or null when nobody answered. Never derived from the RPE, and
+   * the RPE is never derived from it.
+   */
+  readonly effort: Enums<'set_effort'> | null
   /** `45s`, for a set measured in time. */
   readonly duration: string | null
   /** `400 m`, for a set measured in distance. */
@@ -95,6 +105,20 @@ export interface ExerciseDetailView {
   readonly prescription: string
   /** Historical equipment when available; absent fixture/legacy values stay absent. */
   readonly equipment?: string
+  /**
+   * V4 TASK-014: the accepted target this prescription recorded with its
+   * provenance (`25 lb per hand`), read from the saved row — never today's
+   * suggestion, and never a performed weight. Absent or null on a prescription
+   * accepted without one (every legacy session), which shows none as before.
+   * V4 TASK-015: or the conditioning range the prescription carried
+   * (`20–25 lb per hand`), as prescribed that day — guidance, never the
+   * performed weight, which stays in the set table.
+   * V4 TASK-018: or, for a prescription with neither, its own single load
+   * guidance as it was saved (`60 lb`, `2 RIR`) — the same reading Review and
+   * `/workout` give the row (`targetRowLoad`), so a legacy single-weight
+   * session still states the weight it prescribed.
+   */
+  readonly target?: string | null
   readonly status: Enums<'execution_status'>
   readonly statusLabel: string
   readonly lineage: PrescriptionLineage
@@ -169,7 +193,13 @@ export interface SessionDetailView {
   readonly stateLabel: string
   /** `42 min`, actual where it was measured and the estimate otherwise. */
   readonly duration: string | null
-  readonly intensity: number
+  /**
+   * The Intensity the record may be labelled with, or null (V4 TASK-007): a V4
+   * session whose saved composition holds no conditioning had no applied
+   * conditioning effect, and carries no Intensity reading. Legacy sessions keep
+   * their stored number.
+   */
+  readonly intensity: number | null
   /**
    * TASK-004 (C13, C14, G04): the Required equipment the recorded rows name —
    * each row's own `equipment_used`, once each, in the order first needed,
@@ -226,10 +256,24 @@ const LINEAGE_LABELS: Readonly<Record<PrescriptionLineage, string | null>> = {
 // Derivation
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** What a detail is read with, beside the payload. */
+export interface SessionDetailOptions {
+  /**
+   * V4 TASK-018: the athlete's unit, for a legacy `absolute` load — the unit
+   * Review and `/workout` state the same saved number in. Null (unread)
+   * states the number with no unit rather than a guessed one.
+   */
+  readonly weightUnit?: BriefingWeightUnit | null
+}
+
 /** The whole screen, from the one payload it is allowed to read. */
-export function sessionDetail(reconstruction: SessionReconstruction): SessionDetailView {
+export function sessionDetail(
+  reconstruction: SessionReconstruction,
+  options: SessionDetailOptions = {},
+): SessionDetailView {
   const { session } = reconstruction
-  const sections = reconstruction.sections.map(sectionDetail)
+  const weightUnit = options.weightUnit ?? null
+  const sections = reconstruction.sections.map((entry) => sectionDetail(entry, weightUnit))
 
   return {
     sessionId: session.id,
@@ -239,7 +283,13 @@ export function sessionDetail(reconstruction: SessionReconstruction): SessionDet
     state: reconstruction.state,
     stateLabel: STATE_LABELS[reconstruction.state],
     duration: sessionDuration(session.actual_duration_mins, session.computed_duration_mins),
-    intensity: session.effective_intensity,
+    intensity: intensityLabelOf(
+      intensityEffectOf({
+        request_meaning: session.request_meaning,
+        effective_intensity: session.effective_intensity,
+        sectionTypes: reconstruction.sections.map((entry) => entry.section.section_type),
+      }),
+    ),
     equipment: requiredEquipment(
       reconstruction.sections.flatMap((entry) =>
         entry.blocks.flatMap((block) => block.exercises.map(({ exercise }) => exercise.equipment_used)),
@@ -272,17 +322,19 @@ export function sessionDetail(reconstruction: SessionReconstruction): SessionDet
 
 function sectionDetail(
   entry: SessionReconstruction['sections'][number],
+  weightUnit: BriefingWeightUnit | null,
 ): SectionDetailView {
   return {
     id: entry.section.id,
     title: entry.section.section_title,
     type: entry.section.section_type,
-    blocks: entry.blocks.map(blockDetail),
+    blocks: entry.blocks.map((block) => blockDetail(block, weightUnit)),
   }
 }
 
 function blockDetail(
   entry: SessionReconstruction['sections'][number]['blocks'][number],
+  weightUnit: BriefingWeightUnit | null,
 ): BlockDetailView {
   const result = entry.block_result
 
@@ -299,7 +351,7 @@ function blockDetail(
     notes: result === null ? null : blankToNull(result.notes),
     movementActuals: movementActualReadings(entry.block, entry.exercises),
     exercises: entry.exercises.map(({ exercise, set_logs }) =>
-      exerciseDetail(exercise, set_logs),
+      exerciseDetail(exercise, set_logs, weightUnit, entry.block),
     ),
   }
 }
@@ -425,14 +477,21 @@ function movementAmount(row: BlockMovementResultRow): string | null {
 function exerciseDetail(
   exercise: WorkoutExerciseRow,
   setLogs: readonly ExerciseSetLogRow[],
+  weightUnit: BriefingWeightUnit | null = null,
+  block: WorkoutBlockRow | null = null,
 ): ExerciseDetailView {
   const lineage = prescriptionLineage(exercise)
 
   return {
     id: exercise.id,
     name: exerciseName(exercise.exercise_id),
-    prescription: prescriptionText(exercise),
+    // Read in its block: a superset member with no `sets` of its own states
+    // the superset's rounds — `3 × 10 reps`, the three rounds Review stated.
+    prescription: prescriptionText(exercise, block),
     equipment: equipmentName(exercise.equipment_used),
+    // Range, else the accepted target, else the row's own single guidance —
+    // all as saved that day. Never a prepared record's current suggestion.
+    target: targetRowLoad(exercise, weightUnit),
     status: exercise.execution_status,
     statusLabel: STATUS_LABELS[exercise.execution_status],
     lineage,
@@ -468,6 +527,7 @@ export function loggedSet(row: ExerciseSetLogRow): LoggedSetView {
         : `${row.actual_reps} ${row.actual_reps === 1 ? 'rep' : 'reps'}`,
     weight: row.weight === null ? null : `${formatNumber(row.weight)} ${row.weight_unit}`,
     rpe: row.rpe === null ? null : `RPE ${formatNumber(row.rpe)}`,
+    effort: row.effort,
     duration:
       row.actual_duration_seconds === null ? null : `${row.actual_duration_seconds}s`,
     distance:

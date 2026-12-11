@@ -332,9 +332,13 @@ describe('TASK-034 authoritative preparation guide content and approximate durat
     expect(composed.guide.movementCount).toBe(reviewWarmup?.movementCount)
     expect(composed.guide.approximateSeconds).toBe(estimateDuration(workout).sections[0].seconds)
     // The recorded Warm-up is two movements of 2 sets with 30 s rest (§4 of
-    // the contract), so its reading is that, not the illustration.
-    expect(composed.guide.approximateSeconds).toBe(2 * (2 * WORK_PER_SET_SECONDS + 30) + 2 * TRANSITION_SECONDS)
-    expect(composed.guide.durationText).toBe('~5 minutes')
+    // the contract), so its reading is that, not the illustration. The
+    // stretch is per side, and since V4 TASK-009 GEN-06 counts both sides
+    // (was 280 s, `~5 minutes`).
+    expect(composed.guide.approximateSeconds).toBe(
+      (2 * WORK_PER_SET_SECONDS + 30) + (2 * 2 * WORK_PER_SET_SECONDS + 30) + 2 * TRANSITION_SECONDS,
+    )
+    expect(composed.guide.durationText).toBe('~6 minutes')
     expect(composed.guide.movementCount).toBe(2)
 
     // The live workout's own reading of the persisted session.

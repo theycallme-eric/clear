@@ -1,7 +1,8 @@
 import type { Page, Request } from '@playwright/test'
 
 import { namespaceId } from '../scripts/e2e/namespace.mjs'
-import { SECTIONS, SECTIONS_BY_GOAL, labelOf } from '../src/state/onboarding'
+import { SECTIONS, labelOf } from '../src/state/onboarding'
+import { V4_SETUP_DEFAULTS } from '../src/state/schemas'
 import { seededCatalog } from '../src/test/seed-catalog'
 
 import { REQUIRED_SCREENS } from './required-routes'
@@ -334,19 +335,14 @@ test.describe('critical browser lane: a new user, sign-up to Review (REQ-023)', 
 
     // ── Onboarding (a new user is not sent Home) ───────────────────────────
     await screen('Onboarding', 'Set up CLEAR')
-    const next = page.getByRole('button', { name: 'Next', exact: true })
-
+    // V4 TASK-003 (REQ-003): Equipment, then Review your setup; the program
+    // is the setup defaults, not an answer.
     await page.getByRole('radio', { name: /^Full gym/ }).click()
-    await next.click()
-    await page.getByRole('radio', { name: /^Some experience/ }).click()
-    await next.click()
-    await page.getByRole('radio', { name: /^Strength/ }).click()
-    await next.click()
-    await page.getByRole('button', { name: 'Skip', exact: true }).click()
-    await expect(page.getByRole('heading', { name: 'Here’s your setup' })).toBeVisible()
+    await page.getByRole('button', { name: 'Continue', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Review your setup' })).toBeVisible()
     await routeEntrySettled(page)
     await checkA11y()
-    await page.getByRole('button', { name: 'Finish setup', exact: true }).click()
+    await page.getByRole('button', { name: 'Save setup', exact: true }).click()
 
     // ── Home ───────────────────────────────────────────────────────────────
     await screen('Home', 'Today')
@@ -361,9 +357,9 @@ test.describe('critical browser lane: a new user, sign-up to Review (REQ-023)', 
       goal_preset: string
       enabled_sections: SectionId[]
     }[]
-    expect(goal).toBe('strength')
-    expect(sections, 'a new Strength athlete starts on the Goal’s preset').toEqual(
-      SECTIONS_BY_GOAL.strength,
+    expect(goal).toBe(V4_SETUP_DEFAULTS.goal_preset)
+    expect(sections, 'a new athlete starts on the setup defaults').toEqual(
+      V4_SETUP_DEFAULTS.enabled_sections,
     )
 
     const locations = await client.selectAsService('locations', {
@@ -385,10 +381,13 @@ test.describe('critical browser lane: a new user, sign-up to Review (REQ-023)', 
     await screen('Generate', 'Generate')
     // The saved Goal is shown as context rather than asked for again. Round 7 states it as the
     // term "Goal" over its value, with no colon (src/app/Generate.tsx program summary; TASK-119).
-    // Test-update rule 2026-11-23: the build read /^Goal: Strength/.
+    // Test-update rule 2026-11-23: the build read /^Goal: Strength/. V4 TASK-003:
+    // the saved Goal is the setup defaults' Balanced.
     const goalTerm = page.locator('main').getByText('Goal', { exact: true })
     await expect(goalTerm).toBeVisible({ timeout: 30_000 })
-    await expect(goalTerm.locator('..').locator('strong')).toHaveText('Strength')
+    // V4 TASK-005 (REQ-005): Generate shows the one Balanced program whatever
+    // Goal is stored; here the stored one is the setup defaults' Balanced too.
+    await expect(goalTerm.locator('..').locator('strong')).toHaveText('Balanced')
     await pressGenerate(page)
 
     // ── Loading ────────────────────────────────────────────────────────────

@@ -430,9 +430,11 @@ describe('requested intensity across the legal states (REQ-009, U27)', () => {
     }
   })
 
-  it('interprets every requested 1–10 for every enumerated goal inside that goal’s range', () => {
+  it('interprets every requested 1–10 for every enumerated goal inside its resolved program’s range', () => {
     for (const goal of ENUMS.goal_preset) {
-      const { min, max } = INTENSITY_BY_GOAL[goal]
+      // V4 REQ-005: every Goal a request carries composes the Balanced program
+      // (1–10); only an explicit Recovery session keeps its 1–3.
+      const { min, max } = INTENSITY_BY_GOAL[goal === 'active_recovery' ? 'active_recovery' : 'balanced']
       for (let requested = 1; requested <= 10; requested += 1) {
         const request = resolveEffectiveRequest({
           requestId: 'req_matrix_intensity',
@@ -467,20 +469,23 @@ describe('requested intensity across the legal states (REQ-009, U27)', () => {
         },
       },
     })
+    // V4 TASK-007: history recommends a Focus only; it carries no intensity.
     const due = (focus: 'lower_body' | 'power'): FocusHistory => ({
       status: 'recommended',
       focus,
-      intensity: 9,
       reason: 'No hinge in 11 days.',
     })
-    const context: GenerationContext = { goalPreset: 'hypertrophy', history: due('lower_body') }
+    // V4 REQ-005: the profile's stored hypertrophy Goal is a hidden legacy
+    // value; the request is the Balanced program, composed at 1–10.
+    const context: GenerationContext = { history: due('lower_body') }
 
-    // Visit one: history's 9 stands. Visit two: the athlete asks for 10.
-    // Visit three: the same 10 on a Recovery day.
+    // Visit one: nothing set, so the program's start (V4 TASK-007: no history
+    // average). Visit two: the athlete asks for 10. Visit three: the same 10 on
+    // a Recovery day.
     const hard = withIntensity(initialDraft(LOCATION), 10)
     const visits = [
-      { draft: initialDraft(LOCATION), requested: 9, goal: 'hypertrophy', effective: 9 },
-      { draft: hard, requested: 10, goal: 'hypertrophy', effective: 9 },
+      { draft: initialDraft(LOCATION), requested: INTENSITY_BY_GOAL.balanced.start, goal: 'balanced', effective: INTENSITY_BY_GOAL.balanced.start },
+      { draft: hard, requested: 10, goal: 'balanced', effective: 10 },
       { draft: withRecovery(hard, true), requested: 10, goal: 'active_recovery', effective: 3 },
     ] as const
 
@@ -501,7 +506,10 @@ describe('requested intensity across the legal states (REQ-009, U27)', () => {
       expect(request.effectiveIntensity, `visit ${index}`).toBe(visit.effective)
       const message = buildUserMessage(promptInput({ request }))
       expect(message).toContain(`requested_intensity: ${visit.requested}\n`)
-      expect(message).toContain(`effective_intensity: ${visit.effective}\n`)
+      // V4 TASK-007: this customized profile offers no conditioning pool (and
+      // Recovery composes none), so the versioned directive applies the slider
+      // to nothing.
+      expect(message).toContain('conditioning_directive: v1 none\n')
       if (visit.goal === 'active_recovery') {
         // Recovery's gentle constraints hold whatever was requested.
         expect(request.effectiveSections).toEqual(ACTIVE_RECOVERY_SECTIONS)
@@ -539,7 +547,7 @@ describe('requested intensity across the legal states (REQ-009, U27)', () => {
     // substitution and not something a requested number can buy back.
     const refused = requestFrom(
       withRecovery(hard, true),
-      { goalPreset: 'hypertrophy', history: due('power') },
+      { history: due('power') },
       'req_returning_power',
     )
     expect(isErr(refused) && refused.error.code).toBe(ErrorCode.GENERATION_INVALID_PARAMS)

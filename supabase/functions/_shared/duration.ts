@@ -16,9 +16,11 @@
  * Three decisions are worth stating, because each one is a thing this module
  * deliberately does not do:
  *
- *   * **The allowances are constants in this file.** `WORK_PER_SET_SECONDS` and
- *     `TRANSITION_SECONDS`, and that is the entire model. No metadata table, no
- *     per-exercise override, no tempo parsing, no seconds-per-rep — every one of
+ *   * **The allowances are constants in this file.** `WORK_PER_SET_SECONDS`,
+ *     `TRANSITION_SECONDS` and, since V4 TASK-009, `SIDES_PER_SIDED_SET` (a
+ *     separate-sides prescription works each side), and that is the entire
+ *     model. No metadata table, no per-exercise override, no tempo parsing, no
+ *     seconds-per-rep — every one of
  *     those would make the estimate look authoritative, and an authoritative
  *     number is the thing §7 says this is not.
  *   * **Shared rest is counted once per round.** It lives on the block, which is
@@ -65,11 +67,34 @@ export const WORK_PER_SET_SECONDS = 40
 export const TRANSITION_SECONDS = 30
 
 /**
+ * V4 TASK-009 (AC-V4-008-05): separate sides are counted. A `per_side`
+ * prescription is performed once per side, so each side is charged a working
+ * set's work — two for every set or round — before any rest. Rest stays as
+ * prescribed: it falls between sets, not between the two sides of one. A
+ * declared clock is still the whole answer for a timed block.
+ */
+export const SIDES_PER_SIDED_SET = 2
+
+/** How many sides a prescription's every set is performed on. */
+function sidesOf(exercise: { readonly per_side: boolean }): number {
+  return exercise.per_side ? SIDES_PER_SIDED_SET : 1
+}
+
+/**
  * §7's tolerance, at the generous end of its 15–20%. Generous is the point: the
  * check has to be one a reasonable session never trips, so that the sessions it
  * does trip are the ones that genuinely do not fit.
  */
 export const DURATION_TOLERANCE = 0.2
+
+/**
+ * The whole minutes `fits` is measured on: the target plus the tolerance,
+ * rounded. One function, so the limit the prompt states beside the target
+ * (prompt 5.10.0) is the limit this check refuses above.
+ */
+export function durationCeilingMins(targetMins: number): number {
+  return Math.round(targetMins * (1 + DURATION_TOLERANCE))
+}
 
 /** The structures whose length is declared rather than derived (§7). */
 const TIMED_STRUCTURES = new Set<StructureType>(['emom', 'amrap', 'for_time'])
@@ -172,9 +197,9 @@ function ladderClockSeconds(timing: LadderTiming | null): number | null {
  * §7's per-block formula, one branch per structure and nothing else:
  *
  * ```
- * standard   → Σ members: sets × WORK_PER_SET + (sets − 1) × rest_seconds
- * superset   → rounds × Σ(member work) + (rounds − 1) × round_rest_seconds
- * circuit    → rounds × Σ(member work) + (rounds − 1) × round_rest_seconds
+ * standard   → Σ members: sets × sides × WORK_PER_SET + (sets − 1) × rest_seconds
+ * superset   → rounds × Σ(member sides × WORK_PER_SET) + (rounds − 1) × round_rest_seconds
+ * circuit    → rounds × Σ(member sides × WORK_PER_SET) + (rounds − 1) × round_rest_seconds
  * emom       → timer_seconds
  * amrap      → timer_seconds
  * for_time   → timer_seconds            (the full cap)
@@ -187,7 +212,8 @@ function ladderClockSeconds(timing: LadderTiming | null): number | null {
  *
  * A member of a round-based block is one set per round: the block is what
  * repeats (§5), so counting its members' own `sets` on top of `rounds` would
- * charge the same work twice.
+ * charge the same work twice. `sides` is 2 for a `per_side` member and 1
+ * otherwise (`SIDES_PER_SIDED_SET`, V4 TASK-009).
  */
 export function estimateBlock(
   block: WorkoutBlock,
@@ -217,7 +243,10 @@ export function estimateBlock(
 
   if (ROUND_STRUCTURES.has(block.structure_type)) {
     const { rounds, assumed } = roundsOf(block)
-    const workSeconds = rounds * block.exercises.length * WORK_PER_SET_SECONDS
+    const workSeconds =
+      rounds *
+      block.exercises.reduce((sides, exercise) => sides + sidesOf(exercise), 0) *
+      WORK_PER_SET_SECONDS
     // Once per round, because it is one fact on the block rather than one per
     // member. This is the line the old shape got wrong three times over.
     const restSeconds = Math.max(rounds - 1, 0) * (block.round_rest_seconds ?? 0)
@@ -243,7 +272,7 @@ export function estimateBlock(
     // A sequence's rungs are its performed set count, even when `sets` differs.
     // Use the same reader as execution rather than under-counting a ladder.
     const sets = prescribedSetCount(exercise)
-    workSeconds += sets * WORK_PER_SET_SECONDS
+    workSeconds += sets * sidesOf(exercise) * WORK_PER_SET_SECONDS
     restSeconds += Math.max(sets - 1, 0) * (exercise.rest_seconds ?? 0)
   }
 
@@ -274,6 +303,20 @@ export function estimateBlock(
 export function estimateDuration(workout: GenerationOutput): WorkoutDuration {
   const sections = workout.sections.map((section, sectionIndex): SectionDuration => {
     const path = `sections[${sectionIndex}]`
+
+    // V4 TASK-009: a saved Warm-up or Cooldown guide carries no blocks; its
+    // approximate minutes are the section's own estimate, made from the blocks
+    // it was composed with, so the preparation and cooldown still count.
+    const guide = section.preparation_guide
+    if (guide !== null && guide !== undefined && section.blocks.length === 0) {
+      return {
+        path,
+        sectionType: section.section_type,
+        blocks: [],
+        transitionSeconds: 0,
+        seconds: guide.approx_duration_mins * 60,
+      }
+    }
 
     const blocks = section.blocks.map((block, blockIndex) =>
       estimateBlock(block, `${path}.blocks[${blockIndex}]`, section.section_type),
@@ -344,7 +387,7 @@ const minutes = (seconds: number) => Math.round(seconds / 60)
  */
 export function checkDuration(workout: GenerationOutput, targetMins: number): DurationVerdict {
   const duration = estimateDuration(workout)
-  const ceilingMins = Math.round(targetMins * (1 + DURATION_TOLERANCE))
+  const ceilingMins = durationCeilingMins(targetMins)
   const longestBlock = duration.blocks[0] ?? null
 
   if (duration.minutes <= ceilingMins) {

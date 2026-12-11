@@ -115,9 +115,10 @@ const VIEWPORTS: ReadonlyArray<{ name: string; viewport: Viewport }> = [
 ]
 
 const TITLE = 'Set up CLEAR'
-const STEP_1 = 'What’s your gym setup?'
-const STEP_2 = 'How familiar are you with the gym?'
-const CONFIRM = 'Here’s your setup'
+// V4 TASK-003 (REQ-003): Setup is two steps, Equipment and Review your setup.
+const STEP_1 = 'Equipment'
+const CONFIRM = 'Review your setup'
+const STEPS = 2
 const COMMIT_FAILED = 'Your setup didn’t save'
 const EQUIPMENT_NAMES = [
   'Bodyweight', 'Resistance bands', 'Foam roller', 'Dumbbells', 'Kettlebells', 'Pull-up bar', 'Barbell',
@@ -163,7 +164,7 @@ async function syntheticApp(page: Page, options: AppOptions = {}) {
     }
     if (request.method() === 'POST' && url.pathname.includes('/rpc/')) {
       if (READ_RPCS.has(name)) return reply(name === 'resume_session' ? null : [])
-      if (name === 'complete_onboarding') {
+      if (name === 'complete_setup') {
         // Answered here, never forwarded: the commit fails and nothing is stored.
         commits.push(request.postDataJSON() as Record<string, unknown>)
         return reply({ code: 'PGRST000', message: 'Synthetic TASK-025 server failure.' }, 500)
@@ -188,7 +189,7 @@ async function syntheticApp(page: Page, options: AppOptions = {}) {
     commits: () => commits,
     assertContained(expected: { commits?: number } = {}) {
       expect(unexpected, 'Every API request has an explicit synthetic disposition').toEqual([])
-      expect(commits.length, 'The setup commit runs only when Finish setup or Try again is pressed').toBe(expected.commits ?? 0)
+      expect(commits.length, 'The setup commit runs only when Save setup or Try again is pressed').toBe(expected.commits ?? 0)
       expect(guard.blockedGenerations(), 'No generation reached the model route').toBe(0)
     },
   }
@@ -314,7 +315,7 @@ async function readHead(root: Locator): Promise<HeadReading> {
 function expectPinnedHead(reading: HeadReading, step: number, label: string, frameWidth?: number) {
   expect(reading.title, `${label}: the title is in the head`).toBe(TITLE)
   expect(reading.progress, `${label}: the step label and progress are in the head, named and shown`).toEqual({
-    name: `Step ${step} of 5`, now: String(step), max: '5', hidden: false, label: `Step ${step} of 5`,
+    name: `Step ${step} of ${STEPS}`, now: String(step), max: String(STEPS), hidden: false, label: `Step ${step} of ${STEPS}`,
   })
   expect(reading.progressBox.top, `${label}: the progress sits under the title`).toBeGreaterThanOrEqual(reading.titleBox.bottom - 0.5)
   expect(reading.rules, `${label}: one divider — the head's — and no second rule`).toEqual(['head'])
@@ -337,7 +338,8 @@ function expectStill(before: HeadReading, after: HeadReading, label: string) {
 
 /** Round 7's accepted Setup part (bec4454): its label and step line, as the gallery draws them. */
 const GALLERY_SETUP_TITLE = 'Setup'
-const GALLERY_STEP_1 = 'Step 1 of 5 · Equipment'
+// The accepted part counts the route's own steps (ONBOARDING_STEPS).
+const GALLERY_STEP_1 = `Step 1 of ${STEPS} · Equipment`
 
 /**
  * A3 TASK-113: the accepted Setup part read as `readHead` reads the route —
@@ -465,9 +467,9 @@ test.describe('TASK-025 Pinned Setup title, step and progress', () => {
       await attach(page, `setup-equipment-scrolled-${name}`)
       await checkA11y()
 
-      // The step controls: Next moves the pinned step on in place; Back keeps the draft.
-      await page.getByRole('button', { name: 'Next', exact: true }).tap()
-      await expect(page.getByRole('heading', { level: 2, name: STEP_2 })).toBeVisible()
+      // The step controls: Continue moves the pinned step on in place; Back keeps the draft.
+      await page.getByRole('button', { name: 'Continue', exact: true }).tap()
+      await expect(page.getByRole('heading', { level: 2, name: CONFIRM })).toBeVisible()
       await settle(page)
       const second = await readHead(main)
       expectPinnedHead(second, 2, `step 2 @${name}`, viewport.width)
@@ -520,7 +522,7 @@ test.describe('TASK-025 Pinned Setup title, step and progress', () => {
     await page.keyboard.press('Space')
     await expect(equipment(main, 'Hack squat')).toBeChecked()
     await page.keyboard.press('Tab')
-    await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeFocused()
+    await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeFocused()
     await attach(page, 'setup-keyboard-phone-320')
     await checkA11y()
 
@@ -538,32 +540,26 @@ test.describe('TASK-025 Pinned Setup title, step and progress', () => {
     const app = await syntheticApp(page)
     await openSetup(page, visit, app, checkA11y)
     const main = page.locator('main')
-    const next = page.getByRole('button', { name: /^(Next|Skip)$/ })
+    const next = page.getByRole('button', { name: 'Continue', exact: true })
 
     await main.getByRole('radio', { name: /^Home gym/ }).tap()
     await equipment(main, 'Barbell').tap()
     await next.tap()
-    await main.getByRole('radio', { name: /^Some experience/ }).tap()
-    await next.tap()
-    await main.getByRole('radio', { name: /^Balanced/ }).tap()
-    await next.tap()
-    await next.tap()
     await expect(page.getByRole('heading', { level: 2, name: CONFIRM })).toBeVisible()
     await settle(page)
-    expectPinnedHead(await readHead(main), 5, 'confirm', 320)
+    expectPinnedHead(await readHead(main), STEPS, 'confirm', 320)
 
-    await page.getByRole('button', { name: 'Finish setup', exact: true }).tap()
+    await page.getByRole('button', { name: 'Save setup', exact: true }).tap()
     await expect.poll(() => app.commits().length, { timeout: 10_000 }).toBe(1)
     await expect(main.getByText(COMMIT_FAILED)).toBeVisible({ timeout: 15_000 })
     const retry = page.getByRole('button', { name: 'Try again', exact: true })
     await expect(retry).toBeVisible()
     await settle(page)
     // The failure keeps its meaning and the head keeps its place.
-    expectPinnedHead(await readHead(main), 5, 'after a failed commit', 320)
+    expectPinnedHead(await readHead(main), STEPS, 'after a failed commit', 320)
     const card = main.locator('.clr-card')
     await expect(card).toContainText('Home gym')
     await expect(card).toContainText('Barbell')
-    await expect(card).toContainText('Balanced')
     await attach(page, 'setup-commit-failed-phone-320')
     await checkA11y()
 
@@ -573,7 +569,7 @@ test.describe('TASK-025 Pinned Setup title, step and progress', () => {
     expect(app.commits()[1]).toEqual(app.commits()[0])
     await expect(main.getByText(COMMIT_FAILED)).toBeVisible({ timeout: 15_000 })
     await expect(card).toContainText('Barbell')
-    expectPinnedHead(await readHead(main), 5, 'after a retry', 320)
+    expectPinnedHead(await readHead(main), STEPS, 'after a retry', 320)
     app.assertContained({ commits: 2 })
   })
 

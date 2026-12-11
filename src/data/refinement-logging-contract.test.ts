@@ -533,8 +533,9 @@ describe('TASK-030 logging field ownership before dependent writes', () => {
     expect(exerciseView(view, at.plank.id).sets.map((set) => set.duration)).toEqual(['45s', '0s'])
     expect(exerciseView(view, at.carry.id).sets.map((set) => [set.distance, set.weight])).toEqual([['40 m', '24 kg']])
     expect(view.loggedSetCount).toBe(sets.length)
-    // Observation recorded in the matrix: History has no reader for the per-set category.
-    expect(Object.keys(squat[0])).not.toContain('effort')
+    // V4 TASK-018 (AC-V4-018-01) closed the matrix's recorded gap: History reads
+    // the per-set category as recorded, beside the absent legacy RPE.
+    expect(squat.map((set) => set.effort)).toEqual(['too_hard', null, null])
   }, REHEARSAL_TIMEOUT_MS)
 
   it('AC-R030-01 consumer rehearsal: a saved set is corrected and cleared by ordered mutations that keep its identity, and a retry replays rather than duplicates', async () => {

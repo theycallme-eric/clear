@@ -227,7 +227,12 @@ export function SetLoggingProvider({
           inFlightRef.current = key
           setInFlight(key)
           applyQueue((items) => dispatched(items, key))
-          const result = await setLogs.mutate(request)
+          // V4 TASK-012: a request queued in another session may reach one
+          // already completed (a supported late actual); naming that session
+          // lets its prepared training context be confirmed in the same call.
+          const result = await (next.sessionId === sessionId
+            ? setLogs.mutate(request)
+            : setLogs.mutate(request, { sessionId: next.sessionId }))
           // A request may finish after its provider was torn down. It must
           // never overwrite a newer provider's queue, storage or row state.
           if (!current()) return
@@ -256,7 +261,7 @@ export function SetLoggingProvider({
     }
     void pending.then(settlePass, settlePass)
     return pending
-  }, [acceptHead, applyQueue, setLogs])
+  }, [acceptHead, applyQueue, sessionId, setLogs])
 
   const flushBeforeContinue = useCallback(async () => {
     // Join an existing pass rather than starting a duplicate write. A failed

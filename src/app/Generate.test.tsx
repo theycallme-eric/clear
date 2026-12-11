@@ -6,9 +6,11 @@
  * target and the notes, one full-width primary action — and no payload the
  * CORE-03 request schema would refuse ever reaches the generation client.
  *
- * And REQ-001/REQ-002's: the Goal is the profile's and is never asked here, the
- * profile read has its own loading and error states, and a missing or legacy
- * Goal is a correction state that sends nothing.
+ * And REQ-001's: the Goal is never asked here and the profile read has its own
+ * loading and error states. V4 TASK-005 (REQ-005): the Goal shown and sent is
+ * the one Balanced program — the profile's stored Goal (strength, unless a test
+ * says otherwise) is a hidden legacy value, and a missing or legacy one is no
+ * longer a correction state.
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -67,19 +69,17 @@ import {
   DURATION_UNIT,
   FIRST_WORKOUT_MESSAGE,
   Generate,
-  GOAL_CORRECTION_ACTION,
-  GOAL_CORRECTION_TITLE,
   HISTORY_ERROR_MESSAGE,
   HISTORY_LOADING_LABEL,
   HISTORY_RETRY_LABEL,
-  LEGACY_GOAL_MESSAGE,
-  MISSING_GOAL_MESSAGE,
   NOTES_HELPER,
   NOTES_PLACEHOLDER,
+  FOCUS_CLOSE_LABEL,
+  FOCUS_TITLE,
   OVERRIDE_CANCEL_LABEL,
-  OVERRIDE_GROUP_LABEL,
   OVERRIDE_SCOPE,
   PLACE_HELPER,
+  RECOVERY_FOCUS_TITLE,
   RECOVERY_LABEL,
 } from './Generate'
 import {
@@ -119,6 +119,10 @@ const GYM = fixtureLocation({
 
 /** The Goals a profile may stand on: onboarding's four. */
 const STANDING_GOALS = ['strength', 'hypertrophy', 'conditioning', 'balanced'] as const
+
+/** What every stored Goal resolves to on this screen (V4 REQ-005). */
+const PROGRAM = 'Balanced'
+const PROGRAM_START = INTENSITY_BY_GOAL.balanced.start
 
 /**
  * `history` is the page the shared history query already holds: nothing
@@ -186,7 +190,7 @@ describe('the screen’s composition (Form Screen template)', () => {
     renderGenerate()
 
     expect(screen.getByRole('heading', { level: 1, name: 'Generate' })).toBeInTheDocument()
-    expect(screen.getByText('Strength')).toBeInTheDocument()
+    expect(screen.getByText(PROGRAM)).toBeInTheDocument()
 
     const anchors = within(group('Anchor')).getAllByRole('button')
     expect(anchors.map((chip) => chip.textContent)).toEqual([
@@ -208,7 +212,7 @@ describe('the screen’s composition (Form Screen template)', () => {
     renderGenerate()
 
     const card = formCard()
-    expect(card).toContainElement(screen.getByText('Strength'))
+    expect(card).toContainElement(screen.getByText(PROGRAM))
     expect(screen.queryByRole('link', { name: 'Change in Settings' })).not.toBeInTheDocument()
     expect(card).toContainElement(screen.getByRole('button', { name: RECOVERY_LABEL }))
     expect(card).toContainElement(group('Anchor'))
@@ -240,10 +244,12 @@ describe('the screen’s composition (Form Screen template)', () => {
 
     // Round 7 (decision 4): the Focus value is the Change focus action, and
     // Recovery is one of the choices it opens rather than a paired action.
+    // V4 TASK-006 (UI-D03): it opens them in the shared Focus dialog.
     expect(focus).toContainElement(changeFocus())
     expect(screen.queryByRole('button', { name: RECOVERY_LABEL })).not.toBeInTheDocument()
     await user.click(changeFocus())
-    expect(formCard()).toContainElement(recovery())
+    expect(focusDialog()).toContainElement(recovery())
+    expect(formCard()).not.toContainElement(recovery())
   })
 
   it('keeps Recovery a lone action when there is no Focus to change', () => {
@@ -305,13 +311,13 @@ describe('the CTA', () => {
 })
 
 describe('goal → intensity (v3 delta §2.2, REQ-009 U27)', () => {
-  it('offers 1–10 for the standing goal and lands on its start', () => {
+  it('offers 1–10 and lands on the program’s start, whatever Goal is stored', () => {
     renderGenerate({ goal: 'conditioning' })
 
     expect(slider()).toBeEnabled()
     expect(slider()).toHaveAttribute('min', '1')
     expect(slider()).toHaveAttribute('max', '10')
-    expect(slider()).toHaveValue(String(INTENSITY_BY_GOAL.conditioning.start))
+    expect(slider()).toHaveValue(String(PROGRAM_START))
     // B05-02.5: the in-range explanation is gone; the control describes nothing.
     expect(screen.queryByText('Conditioning works at 4 to 10.')).not.toBeInTheDocument()
     expect(slider()).not.toHaveAttribute('aria-describedby')
@@ -333,23 +339,25 @@ describe('goal → intensity (v3 delta §2.2, REQ-009 U27)', () => {
     },
   )
 
+  // Was "sends %s’s chosen %i unchanged and says how the goal reads it": a
+  // stored Goal no longer narrows the range or adds a note (V4 REQ-005).
   it.each([
-    ['strength', 1, 'Strength works at 3 to 10, so 1 is composed as 3.'],
-    ['hypertrophy', 10, 'Hypertrophy works at 3 to 9, so 10 is composed as 9.'],
-    ['conditioning', 2, 'Conditioning works at 4 to 10, so 2 is composed as 4.'],
+    ['strength', 1],
+    ['hypertrophy', 10],
+    ['conditioning', 2],
   ] as const)(
-    'sends %s’s chosen %i unchanged and says how the goal reads it',
-    async (goal, chosen, note) => {
+    'sends a stored %s profile’s chosen %i unchanged, as the Balanced program, with no note',
+    async (goal, chosen) => {
       const { user, generation } = renderGenerate({ goal })
 
       fireEvent.change(slider(), { target: { value: String(chosen) } })
       expect(slider()).toHaveValue(String(chosen))
-      expect(screen.getByText(note)).toBeVisible()
+      expect(screen.queryByText(/works at/)).not.toBeInTheDocument()
 
       await user.click(chipIn('Anchor', 'Upper body'))
       await user.click(cta())
 
-      expect(generation.calls[0]).toMatchObject({ goal, requested_intensity: chosen })
+      expect(generation.calls[0]).toMatchObject({ goal: 'balanced', requested_intensity: chosen })
     },
   )
 
@@ -379,11 +387,12 @@ describe('goal → anchor (v3 delta §2.3)', () => {
 // REQ-001 — the standing Goal, read from the profile
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('REQ-001 — the standing Goal is context, not a question', () => {
-  it('shows the profile’s Goal, no Goal choice and no Settings link (B05-02.3)', () => {
+describe('REQ-001 — the Goal is context, not a question (V4 REQ-005: the Balanced program)', () => {
+  it('shows the Balanced program over a stored Goal, no Goal choice and no Settings link (B05-02.3)', () => {
     renderGenerate({ goal: 'strength' })
 
-    expect(screen.getByText('Strength')).toBeInTheDocument()
+    expect(screen.getByText(PROGRAM)).toBeInTheDocument()
+    expect(screen.queryByText('Strength')).not.toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Goal' })).not.toBeInTheDocument()
     expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument()
     for (const label of ['Hypertrophy', 'Conditioning', 'Balanced', 'Recovery']) {
@@ -393,19 +402,20 @@ describe('REQ-001 — the standing Goal is context, not a question', () => {
     expect(screen.queryByRole('link', { name: 'Change in Settings' })).not.toBeInTheDocument()
   })
 
-  it('sends the Goal a fresh visit finds on the profile, with no Goal interaction', async () => {
+  it('sends the Balanced program whatever Goal the profile stored, with no Goal interaction', async () => {
     const { user, generation } = renderGenerate({ goal: 'hypertrophy' })
 
-    expect(screen.getByText('Hypertrophy')).toBeInTheDocument()
+    expect(screen.getByText(PROGRAM)).toBeInTheDocument()
+    expect(screen.queryByText('Hypertrophy')).not.toBeInTheDocument()
 
     await user.click(chipIn('Anchor', 'Lower body'))
     await user.click(cta())
 
     expect(generation.calls).toHaveLength(1)
     expect(generation.calls[0]).toMatchObject({
-      goal: 'hypertrophy',
+      goal: 'balanced',
       focus: 'lower_body',
-      requested_intensity: INTENSITY_BY_GOAL.hypertrophy.start,
+      requested_intensity: PROGRAM_START,
     })
   })
 })
@@ -456,7 +466,7 @@ describe('REQ-001 — the profile read', () => {
     failing = false
     await user.click(screen.getByRole('button', { name: 'Retry' }))
 
-    expect(await screen.findByText('Strength')).toBeInTheDocument()
+    expect(await screen.findByText(PROGRAM)).toBeInTheDocument()
     expect(userData.profileCalls.length).toBe(reads + 1)
     expect(cta()).toBeInTheDocument()
     expect(generation.calls).toEqual([])
@@ -464,25 +474,27 @@ describe('REQ-001 — the profile read', () => {
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
-// REQ-002 — a missing or legacy standing Goal is corrected in Settings
+// REQ-002, superseded by V4 REQ-005: a missing or legacy stored Goal is no
+// longer a correction state. Settings offers no Goal chooser (V4 TASK-004), so
+// sending the athlete there was a dead end; the program is Balanced instead.
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('REQ-002 — the correction state', () => {
+describe('V4 REQ-005 — a missing or legacy stored Goal stops nothing', () => {
   it.each([
-    ['no goal', null, MISSING_GOAL_MESSAGE],
-    ['the legacy active_recovery goal', 'active_recovery', LEGACY_GOAL_MESSAGE],
-  ] as const)('names Settings and sends nothing for a profile with %s', async (_, goal, message) => {
+    ['no goal', null],
+    ['the legacy active_recovery goal', 'active_recovery'],
+  ] as const)('opens the form on the Balanced program and sends it for a profile with %s', async (_, goal) => {
     const { user, generation } = renderGenerate({ goal })
 
-    expect(screen.getByText(GOAL_CORRECTION_TITLE)).toBeInTheDocument()
-    expect(screen.getByText(message)).toHaveTextContent(/settings/i)
-    expect(screen.queryByRole('button', { name: /generate workout/i })).not.toBeInTheDocument()
-    expect(screen.queryByRole('group', { name: 'Anchor' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/set your goal in settings/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Open Settings' })).not.toBeInTheDocument()
+    expect(screen.getByText(PROGRAM)).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: GOAL_CORRECTION_ACTION }))
+    await user.click(chipIn('Anchor', 'Full body'))
+    await user.click(cta())
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument()
-    expect(generation.calls).toEqual([])
+    expect(generation.calls).toHaveLength(1)
+    expect(generation.calls[0]).toMatchObject({ goal: 'balanced', focus: 'full_body' })
   })
 })
 
@@ -554,15 +566,19 @@ function expectFourUnselected() {
   for (const chip of chips) expect(chip).toHaveAttribute('aria-pressed', 'false')
 }
 
-describe('REQ-004 — the recommended Focus and its intensity', () => {
-  it('opens on the recommended Focus and the history intensity, ready to generate', async () => {
+// V4 TASK-007 (REQ-007): the recommendation is a Focus only. Was "… and its
+// intensity": the slider no longer opens at recent sessions' averaged
+// prescribed intensity, which is no generation input; it opens at the
+// program's start.
+describe('REQ-004 — the recommended Focus, and the program’s starting intensity', () => {
+  it('opens on the recommended Focus and the program’s start intensity, ready to generate', async () => {
     const { user, generation } = renderGenerate({ history: lowerBodyDue(7) })
 
-    expect(screen.getByText('Lower body')).toBeInTheDocument()
+    expect(focusLine()).toHaveTextContent(/^Focus\s*Lower body$/)
     // B05-02.4: the recommendation's explanation is not shown; the Focus is.
     expect(screen.queryByText(LOWER_BODY_REASON)).not.toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Anchor' })).not.toBeInTheDocument()
-    expect(slider()).toHaveValue('7')
+    expect(slider()).toHaveValue(String(PROGRAM_START))
     expect(cta()).toBeEnabled()
 
     // Nothing is asked of the generation client until the athlete presses.
@@ -572,39 +588,37 @@ describe('REQ-004 — the recommended Focus and its intensity', () => {
 
     expect(generation.calls).toHaveLength(1)
     expect(generation.calls[0]).toMatchObject({
-      goal: 'strength',
+      goal: 'balanced',
       focus: 'lower_body',
-      requested_intensity: 7,
+      requested_intensity: PROGRAM_START,
     })
   })
 
-  it.each([
-    [10, INTENSITY_BY_GOAL.hypertrophy.max],
-    [2, INTENSITY_BY_GOAL.hypertrophy.min],
-  ])('requests a history averaging %i unchanged; hypertrophy composes it at %i', async (average, effective) => {
+  // Was "requests a history averaging %i unchanged for a stored hypertrophy
+  // profile, with no note" (the slider opened at, and sent, the average). V4
+  // TASK-007: no average of past prescribed intensity is a generation input.
+  it.each([10, 2])('takes no intensity from a history averaging %i: a stored hypertrophy profile opens on the program’s start, with no note', async (average) => {
     const { user, generation } = renderGenerate({
       goal: 'hypertrophy',
       history: lowerBodyDue(average),
     })
 
-    expect(slider()).toHaveValue(String(average))
-    expect(
-      screen.getByText(`Hypertrophy works at 3 to 9, so ${average} is composed as ${effective}.`),
-    ).toBeVisible()
+    expect(slider()).toHaveValue(String(PROGRAM_START))
+    expect(screen.queryByText(/works at/)).not.toBeInTheDocument()
 
     await user.click(cta())
 
     expect(generation.calls[0]).toMatchObject({
-      goal: 'hypertrophy',
+      goal: 'balanced',
       focus: 'lower_body',
-      requested_intensity: average,
+      requested_intensity: PROGRAM_START,
     })
   })
 
-  it.each(STANDING_GOALS)('starts a %s profile with no recommendation on the goal’s start', (goal) => {
+  it.each(STANDING_GOALS)('starts a stored %s profile with no recommendation on the program’s start', (goal) => {
     renderGenerate({ goal })
 
-    expect(slider()).toHaveValue(String(INTENSITY_BY_GOAL[goal].start))
+    expect(slider()).toHaveValue(String(PROGRAM_START))
   })
 
   it('takes no Focus from the URL: the recommendation is today’s history', () => {
@@ -617,8 +631,9 @@ describe('REQ-004 — the recommended Focus and its intensity', () => {
       }),
     )
 
-    expect(screen.getByText('Lower body')).toBeInTheDocument()
-    expect(slider()).toHaveValue('7')
+    expect(focusLine()).toHaveTextContent(/^Focus\s*Lower body$/)
+    // Nor its intensity: the program's start (V4 TASK-007).
+    expect(slider()).toHaveValue(String(PROGRAM_START))
     expect(screen.queryByText(/prefilled/i)).not.toBeInTheDocument()
   })
 })
@@ -662,7 +677,8 @@ describe('REQ-005 — a manual Focus before the first completed workout, or on s
     expect(screen.queryByText(FIRST_WORKOUT_MESSAGE)).not.toBeInTheDocument()
     expect(focusLine()).toBeInTheDocument()
     expect(screen.getByRole('button', { name: CHANGE_FOCUS_NAME })).toBeInTheDocument()
-    expect(focusControl()).toHaveAttribute('aria-expanded', 'false')
+    expect(focusControl()).toHaveAttribute('aria-haspopup', 'dialog')
+    expect(dialogOpen()).toBe(false)
     expect(screen.queryByText(/^No .+ in the sessions you’ve logged\.$/)).not.toBeInTheDocument()
     expect(cta()).toBeEnabled()
   })
@@ -729,9 +745,9 @@ describe('REQ-006 — a history read that fails or is still in flight', () => {
 
     expect(generation.calls).toHaveLength(1)
     expect(generation.calls[0]).toMatchObject({
-      goal: 'strength',
+      goal: 'balanced',
       focus: 'power',
-      requested_intensity: INTENSITY_BY_GOAL.strength.start,
+      requested_intensity: PROGRAM_START,
     })
   })
 
@@ -752,9 +768,10 @@ describe('REQ-006 — a history read that fails or is still in flight', () => {
     expect(focusLine()).toHaveTextContent(/^Focus\s*Lower body$/)
     expect(screen.queryByText(LOWER_BODY_REASON)).not.toBeInTheDocument()
     expect(calls.count).toBe(reads + 1)
-    expect(screen.getByText('Lower body')).toBeInTheDocument()
+    expect(focusControl().textContent).toBe('Lower body')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(slider()).toHaveValue('7')
+    // V4 TASK-007: the program's start, not the history average.
+    expect(slider()).toHaveValue(String(PROGRAM_START))
     expect(cta()).toBeEnabled()
   })
 
@@ -775,7 +792,7 @@ describe('REQ-006 — a history read that fails or is still in flight', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
     expect(calls.count).toBe(reads + 1)
     // History now recommends Lower body, so the kept choice is an override of it.
-    expect(chipIn(OVERRIDE_GROUP_LABEL, 'Power')).toHaveAttribute('aria-pressed', 'true')
+    expect(focusControl().textContent).toBe('Power')
     expect(focusLine()).toHaveTextContent(new RegExp(`^Focus\\s*Power\\s*${OVERRIDE_SCOPE}$`))
     expect(screen.queryByText(LOWER_BODY_REASON)).not.toBeInTheDocument()
 
@@ -798,9 +815,9 @@ describe('what is sent', () => {
 
     expect(generation.calls).toEqual([
       {
-        goal: 'strength',
+        goal: 'balanced',
         focus: 'upper_body',
-        requested_intensity: INTENSITY_BY_GOAL.strength.start,
+        requested_intensity: PROGRAM_START,
         requested_duration_mins: 30,
         location_id: GYM.id,
         notes: 'Left shoulder is tight.',
@@ -1012,7 +1029,7 @@ await user.click(chipIn('Anchor', 'Upper body'))
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
     expect(screen.getByRole('heading', { level: 1, name: 'Generate' })).toBeInTheDocument()
-    expect(screen.getByText('Strength')).toBeInTheDocument()
+    expect(screen.getByText(PROGRAM)).toBeInTheDocument()
     expect(chipIn('Anchor', 'Upper body')).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByLabelText(/place/i)).toHaveValue(GYM.id)
     expect(screen.getByLabelText(/time available/i)).toHaveValue(30)
@@ -1264,7 +1281,7 @@ await user.click(chipIn('Anchor', 'Upper body'))
 
     // The suggestion is on the screen and the slider is still where the Goal
     // put it: the app has advised, and done nothing.
-    expect(slider()).toHaveValue(String(INTENSITY_BY_GOAL.strength.start))
+    expect(slider()).toHaveValue(String(PROGRAM_START))
 
     await user.click(cta())
 
@@ -1324,7 +1341,7 @@ await user.click(chipIn('Anchor', 'Upper body'))
     // one question — and the slider does not move until it is answered.
     fireEvent.change(slider(), { target: { value: '9' } })
     expect(await screen.findByRole('dialog', { name: CONFIRM_TITLE })).toBeInTheDocument()
-    expect(slider()).toHaveValue(String(INTENSITY_BY_GOAL.strength.start))
+    expect(slider()).toHaveValue(String(PROGRAM_START))
 
     await user.click(screen.getByRole('button', { name: /go hard anyway/i }))
 
@@ -1351,7 +1368,7 @@ await user.click(chipIn('Anchor', 'Upper body'))
     await user.click(await screen.findByRole('button', { name: /keep it easier/i }))
 
     await waitFor(() => expect(confirmDialog()).not.toBeInTheDocument())
-    expect(slider()).toHaveValue(String(INTENSITY_BY_GOAL.strength.start))
+    expect(slider()).toHaveValue(String(PROGRAM_START))
     expect(reason()).toBeInTheDocument()
   })
 })
@@ -1408,16 +1425,44 @@ const changeFocus = () => screen.getByRole('button', { name: CHANGE_FOCUS_NAME }
  * `Focus: <value>`, Round 7 `Change focus`).
  */
 const focusControl = changeFocus
+/** The Recovery chip: the open Focus dialog's, else the Anchor field's. */
 const recovery = () => screen.getByRole('button', { name: RECOVERY_LABEL })
 const focusLine = () => summaryItem('Focus')
 
-/** R10.1: Recovery is reached inside the focus choices; open them when closed. */
+/**
+ * V4 TASK-006 (UI-D03): the Focus value opens the shared focused dialog,
+ * `Focus` in Normal and `Recovery focus` while Recovery is switched on in it.
+ * Its focuses are radios; a choice commits focus and mode, and closes it.
+ */
+const focusDialog = () => screen.getByRole('dialog', { name: new RegExp(`^(${FOCUS_TITLE}|${RECOVERY_FOCUS_TITLE})$`) })
+const dialogOpen = () => screen.queryByRole('dialog') !== null
+const dialogChoices = () => within(focusDialog()).getAllByRole('radio')
+const dialogChoice = (label: string) =>
+  within(focusDialog()).getByRole('radio', { name: new RegExp(`^${label}`) })
+
+/** Opens the Focus dialog when it is closed. */
 async function openFocus(user: ReturnType<typeof userEvent.setup>) {
-  if (focusControl().getAttribute('aria-expanded') !== 'true') await user.click(focusControl())
+  if (!dialogOpen()) await user.click(focusControl())
 }
-async function chooseRecovery(user: ReturnType<typeof userEvent.setup>) {
-  if (screen.queryByRole('button', { name: CHANGE_FOCUS_NAME }) !== null) await openFocus(user)
+/** A choice in the open (or opened) dialog, and the close it commits. */
+async function chooseFocus(user: ReturnType<typeof userEvent.setup>, label: string) {
+  await openFocus(user)
+  await user.click(dialogChoice(label))
+  await waitFor(() => expect(dialogOpen()).toBe(false))
+}
+/**
+ * Recovery on: inside the Focus dialog, committed with the focus shown (or
+ * `focus`), for a returning athlete; the Anchor field's chip on a first one.
+ */
+async function chooseRecovery(user: ReturnType<typeof userEvent.setup>, focus?: string) {
+  if (screen.queryByRole('button', { name: CHANGE_FOCUS_NAME }) === null) {
+    await user.click(recovery())
+    return
+  }
+  const shown = focusControl().textContent!.split(' · ')[0]
+  await openFocus(user)
   await user.click(recovery())
+  await chooseFocus(user, focus ?? shown)
 }
 
 /** The other three this week and Power 16 days back: Power is stalest. */
@@ -1431,17 +1476,18 @@ function powerDue(): WorkoutSessionRow[] {
 }
 
 describe('REQ-007 — a Focus for this workout only', () => {
-  it('reveals the four choices under Change focus, and says whether they are open', async () => {
+  // V4 TASK-006 (UI-D03): the four choices are the Focus dialog's, opened by
+  // the Focus value; it was an inline disclosure with its expanded state.
+  it('opens the four choices in the Focus dialog from the Focus value', async () => {
     const { user } = renderDraft()
 
-    expect(changeFocus()).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByRole('group', { name: OVERRIDE_GROUP_LABEL })).not.toBeInTheDocument()
+    expect(changeFocus()).toHaveAttribute('aria-haspopup', 'dialog')
+    expect(dialogOpen()).toBe(false)
 
     await user.click(changeFocus())
 
-    expect(changeFocus()).toHaveAttribute('aria-expanded', 'true')
-    const choices = within(group(OVERRIDE_GROUP_LABEL)).getAllByRole('button')
-    expect(choices.map((chip) => chip.textContent)).toEqual([
+    expect(focusDialog()).toHaveAccessibleName(FOCUS_TITLE)
+    expect(dialogChoices().map((chip) => chip.textContent)).toEqual([
       'Upper body',
       'Lower body',
       'Full body',
@@ -1452,8 +1498,7 @@ describe('REQ-007 — a Focus for this workout only', () => {
   it('marks the chosen Focus as this workout only, writes it to the URL, and sends it', async () => {
     const { user, generation, url } = renderDraft()
 
-    await user.click(changeFocus())
-    await user.click(chipIn(OVERRIDE_GROUP_LABEL, 'Upper body'))
+    await chooseFocus(user, 'Upper body')
 
     expect(focusLine()).toHaveTextContent('Upper body')
     expect(focusLine()).toHaveTextContent(OVERRIDE_SCOPE)
@@ -1462,18 +1507,23 @@ describe('REQ-007 — a Focus for this workout only', () => {
     await user.click(cta())
 
     expect(generation.calls).toHaveLength(1)
-    expect(generation.calls[0]).toMatchObject({ goal: 'strength', focus: 'upper_body' })
+    expect(generation.calls[0]).toMatchObject({ goal: 'balanced', focus: 'upper_body' })
   })
 
+  // V4 TASK-006: closing the dialog no longer takes an override back (closing
+  // cancels only what was not committed); choosing the recommended Focus again does.
   it.each([
-    ['cancelling', () => screen.getByRole('button', { name: OVERRIDE_CANCEL_LABEL })],
-    ['dismissing the choices with the Focus control', focusControl],
-  ])('restores the recommendation on %s', async (_, control) => {
+    ['cancelling', async (user: ReturnType<typeof userEvent.setup>) => {
+      await openFocus(user)
+      await user.click(within(focusDialog()).getByRole('button', { name: OVERRIDE_CANCEL_LABEL }))
+      await waitFor(() => expect(dialogOpen()).toBe(false))
+    }],
+    ['choosing the recommended Focus again', (user: ReturnType<typeof userEvent.setup>) => chooseFocus(user, 'Lower body')],
+  ])('restores the recommendation on %s', async (_, restore) => {
     const { user, generation, url } = renderDraft()
 
-    await user.click(changeFocus())
-    await user.click(chipIn(OVERRIDE_GROUP_LABEL, 'Upper body'))
-    await user.click(control())
+    await chooseFocus(user, 'Upper body')
+    await restore(user)
 
     expect(focusLine()).toHaveTextContent('Lower body')
     expect(screen.queryByText(new RegExp(OVERRIDE_SCOPE))).not.toBeInTheDocument()
@@ -1484,11 +1534,22 @@ describe('REQ-007 — a Focus for this workout only', () => {
     expect(generation.calls[0]).toMatchObject({ focus: 'lower_body' })
   })
 
+  it('keeps the override when the Focus dialog is closed without a choice', async () => {
+    const { user, url } = renderDraft()
+
+    await chooseFocus(user, 'Upper body')
+    await openFocus(user)
+    await user.click(within(focusDialog()).getByRole('button', { name: FOCUS_CLOSE_LABEL }))
+    await waitFor(() => expect(dialogOpen()).toBe(false))
+
+    expect(focusLine()).toHaveTextContent(OVERRIDE_SCOPE)
+    expect(url()).toBe('/generate?override=upper_body')
+  })
+
   it('restores the override and its marker when the page is reloaded', async () => {
     const first = renderDraft()
 
-    await first.user.click(changeFocus())
-    await first.user.click(chipIn(OVERRIDE_GROUP_LABEL, 'Upper body'))
+    await chooseFocus(first.user, 'Upper body')
     const reloaded = first.url()
     first.unmount()
 
@@ -1496,7 +1557,12 @@ describe('REQ-007 — a Focus for this workout only', () => {
 
     expect(focusLine()).toHaveTextContent('Upper body')
     expect(focusLine()).toHaveTextContent(OVERRIDE_SCOPE)
-    expect(chipIn(OVERRIDE_GROUP_LABEL, 'Upper body')).toHaveAttribute('aria-pressed', 'true')
+    // Collapsed on reload; the dialog opens on the chosen Focus.
+    expect(dialogOpen()).toBe(false)
+    await openFocus(user)
+    expect(dialogChoice('Upper body')).toHaveAttribute('aria-checked', 'true')
+    await user.click(within(focusDialog()).getByRole('button', { name: FOCUS_CLOSE_LABEL }))
+    await waitFor(() => expect(dialogOpen()).toBe(false))
 
     await user.click(cta())
     expect(generation.calls[0]).toMatchObject({ focus: 'upper_body' })
@@ -1507,14 +1573,13 @@ describe('REQ-007 — a Focus for this workout only', () => {
 
     expect(focusLine()).toHaveTextContent('Lower body')
     expect(screen.queryByText(new RegExp(OVERRIDE_SCOPE))).not.toBeInTheDocument()
-    expect(changeFocus()).toHaveAttribute('aria-expanded', 'false')
+    expect(dialogOpen()).toBe(false)
   })
 
   it('writes nothing to the profile when generating with an override', async () => {
     const { user, generation, userData } = renderDraft()
 
-    await user.click(changeFocus())
-    await user.click(chipIn(OVERRIDE_GROUP_LABEL, 'Upper body'))
+    await chooseFocus(user, 'Upper body')
     await user.click(cta())
 
     expect(generation.calls).toHaveLength(1)
@@ -1524,19 +1589,22 @@ describe('REQ-007 — a Focus for this workout only', () => {
 })
 
 describe('REQ-008 — a Recovery session for this workout only', () => {
-  it('sends active_recovery with the requested intensity unchanged and says it is composed at 1–3', async () => {
+  // V4 TASK-006 (REQ-006, AC-V4-006-03): the Intensity no longer says how
+  // Recovery composes it ("Recovery works at 1 to 3, so 7 is composed as 3.").
+  it('sends active_recovery with the requested intensity unchanged, and no intensity explanation', async () => {
     const { user, generation, url } = renderDraft()
 
-    // Recovery is reached inside the choices, which open closed.
-    expect(focusControl()).toHaveAttribute('aria-expanded', 'false')
+    // Recovery is reached inside the Focus dialog, which opens closed.
+    expect(dialogOpen()).toBe(false)
     await chooseRecovery(user)
 
-    expect(recovery()).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByText('Strength')).toBeInTheDocument()
+    expect(focusControl().textContent).toBe('Lower body · Recovery')
+    expect(screen.getByText(PROGRAM)).toBeInTheDocument()
     expect(slider()).toHaveAttribute('min', '1')
     expect(slider()).toHaveAttribute('max', '10')
-    expect(slider()).toHaveValue('7')
-    expect(screen.getByText('Recovery works at 1 to 3, so 7 is composed as 3.')).toBeVisible()
+    // V4 TASK-007: Recovery's own start, not the history average.
+    expect(slider()).toHaveValue(String(INTENSITY_BY_GOAL.active_recovery.start))
+    expect(screen.queryByText(/works at|composed as/)).not.toBeInTheDocument()
     expect(url()).toBe('/generate?recovery=1')
 
     await user.click(cta())
@@ -1544,30 +1612,51 @@ describe('REQ-008 — a Recovery session for this workout only', () => {
     expect(generation.calls[0]).toMatchObject({
       goal: 'active_recovery',
       focus: 'lower_body',
-      requested_intensity: 7,
+      requested_intensity: INTENSITY_BY_GOAL.active_recovery.start,
     })
   })
 
-  it('keeps Power visible and disabled, with the refusal in text', async () => {
+  // V4 TASK-006 (AC-V4-006-01): Recovery offers only the three body focuses;
+  // Power was shown disabled under it.
+  it('offers no Power under Recovery, with the refusal in text once it is on', async () => {
     const { user } = renderDraft()
 
-    expect(focusControl()).toHaveAttribute('aria-expanded', 'false')
-    await chooseRecovery(user)
+    await openFocus(user)
+    await user.click(recovery())
+    expect(focusDialog()).toHaveAccessibleName(RECOVERY_FOCUS_TITLE)
+    expect(dialogChoices().map((chip) => chip.textContent)).toEqual(['Upper body', 'Lower body', 'Full body'])
+    await chooseFocus(user, 'Lower body')
 
-    expect(chipIn(OVERRIDE_GROUP_LABEL, 'Power')).toBeDisabled()
     expect(screen.getByText(new RegExp(POWER_REFUSAL))).toBeVisible()
   })
 
-  it('clears a recommended Power rather than substituting it, and waits for another Focus', async () => {
+  it('never substitutes for a recommended Power: Recovery waits for another Focus', async () => {
     const { user, generation } = renderDraft({ history: powerDue() })
 
     expect(focusLine()).toHaveTextContent('Power')
 
-    expect(focusControl()).toHaveAttribute('aria-expanded', 'false')
-    await chooseRecovery(user)
+    await openFocus(user)
+    await user.click(recovery())
+    // Nothing is chosen for the athlete, and closing keeps the Power session.
+    expect(within(focusDialog()).queryByRole('radio', { checked: true })).toBeNull()
+    expect(within(focusDialog()).queryByRole('radio', { name: /Power/ })).toBeNull()
+    await user.click(dialogChoice('Full body'))
+    await waitFor(() => expect(dialogOpen()).toBe(false))
+    expect(cta()).toBeEnabled()
+
+    await user.click(cta())
+    expect(generation.calls[0]).toMatchObject({ goal: 'active_recovery', focus: 'full_body' })
+  })
+
+  it('asks for another Anchor when a Recovery address meets a recommended Power', async () => {
+    const { user, generation } = renderDraft({ entry: '/generate?recovery=1', history: powerDue() })
 
     expect(cta()).toBeDisabled()
-    expect(chipIn('Anchor', 'Power')).toBeDisabled()
+    expect(within(group('Anchor')).getAllByRole('button').map((chip) => chip.textContent)).toEqual([
+      'Upper body',
+      'Lower body',
+      'Full body',
+    ])
     for (const chip of within(group('Anchor')).getAllByRole('button')) {
       expect(chip).toHaveAttribute('aria-pressed', 'false')
     }
@@ -1583,48 +1672,52 @@ describe('REQ-008 — a Recovery session for this workout only', () => {
   it('keeps Recovery when Loading is cancelled, and restores it from that URL', async () => {
     const first = renderDraft()
 
-    expect(focusControl()).toHaveAttribute('aria-expanded', 'false')
     await chooseRecovery(first.user)
     await first.user.click(cta())
     await first.user.click(screen.getByRole('button', { name: 'Cancel' }))
 
     expect(first.url()).toBe('/generate?recovery=1')
-    expect(recovery()).toHaveAttribute('aria-pressed', 'true')
+    expect(focusControl().textContent).toBe('Lower body · Recovery')
     const reloaded = first.url()
     first.unmount()
 
     const { user, generation } = renderDraft({ entry: reloaded })
 
+    expect(focusControl().textContent).toBe('Lower body · Recovery')
+    expect(screen.queryByText(/works at|composed as/)).not.toBeInTheDocument()
+    await openFocus(user)
     expect(recovery()).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByText(/^Recovery works at 1 to 3/)).toBeVisible()
-    expect(chipIn(OVERRIDE_GROUP_LABEL, 'Power')).toBeDisabled()
+    expect(within(focusDialog()).queryByRole('radio', { name: /Power/ })).toBeNull()
+    await user.click(within(focusDialog()).getByRole('button', { name: FOCUS_CLOSE_LABEL }))
+    await waitFor(() => expect(dialogOpen()).toBe(false))
 
     await user.click(cta())
     expect(generation.calls[0]).toMatchObject({ goal: 'active_recovery' })
   })
 
-  it('returns to the standing Goal when Recovery is switched off', async () => {
+  it('returns to the Balanced program when Recovery is switched off with a choice', async () => {
     const { user, generation, url } = renderDraft()
 
-    expect(focusControl()).toHaveAttribute('aria-expanded', 'false')
     await chooseRecovery(user)
-    // Turning Recovery on keeps the choices open, so the second press is Recovery's alone.
-    expect(focusControl()).toHaveAttribute('aria-expanded', 'true')
-    await chooseRecovery(user)
+    expect(url()).toBe('/generate?recovery=1')
+    await openFocus(user)
+    expect(recovery()).toHaveAttribute('aria-pressed', 'true')
+    await user.click(recovery())
+    await chooseFocus(user, 'Lower body')
 
-    expect(recovery()).toHaveAttribute('aria-pressed', 'false')
+    expect(focusControl().textContent).toBe('Lower body')
     expect(screen.queryByText(new RegExp(POWER_REFUSAL))).not.toBeInTheDocument()
     expect(screen.queryByText(/works at/)).not.toBeInTheDocument()
     expect(url()).toBe('/generate')
 
     await user.click(cta())
-    expect(generation.calls[0]).toMatchObject({ goal: 'strength', requested_intensity: 7 })
+    // V4 TASK-007: the program's start, not the history average.
+    expect(generation.calls[0]).toMatchObject({ goal: 'balanced', requested_intensity: PROGRAM_START })
   })
 
-  it('opens a fresh visit on the standing Goal, and never wrote the profile', async () => {
+  it('opens a fresh visit on the Balanced program, and never wrote the profile', async () => {
     const first = renderDraft()
 
-    expect(focusControl()).toHaveAttribute('aria-expanded', 'false')
     await chooseRecovery(first.user)
     await first.user.click(cta())
     expect(first.generation.calls[0]).toMatchObject({ goal: 'active_recovery' })
@@ -1634,15 +1727,17 @@ describe('REQ-008 — a Recovery session for this workout only', () => {
 
     const { user, generation } = renderDraft()
 
-    expect(screen.getByText('Strength')).toBeInTheDocument()
-    // Closed on a fresh visit; inside the choices, Recovery is off.
-    expect(focusControl()).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByText(PROGRAM)).toBeInTheDocument()
+    // Closed on a fresh visit; inside the dialog, Recovery is off.
+    expect(dialogOpen()).toBe(false)
+    expect(focusControl().textContent).toBe('Lower body')
     await openFocus(user)
     expect(recovery()).toHaveAttribute('aria-pressed', 'false')
-    await user.click(focusControl())
+    await user.click(within(focusDialog()).getByRole('button', { name: FOCUS_CLOSE_LABEL }))
+    await waitFor(() => expect(dialogOpen()).toBe(false))
 
     await user.click(cta())
-    expect(generation.calls[0]).toMatchObject({ goal: 'strength' })
+    expect(generation.calls[0]).toMatchObject({ goal: 'balanced' })
   })
 })
 
@@ -1657,10 +1752,9 @@ describe('REQ-009 — the same Goal and Focus however the draft is reached', () 
 
   /** A Recovery session on an overridden Focus, at an intensity of the athlete's own. */
   async function composeRecoveryOverride(user: ReturnType<typeof userEvent.setup>) {
-    // Every caller starts on a fresh draft: the choices open closed.
-    expect(focusControl()).toHaveAttribute('aria-expanded', 'false')
-    await chooseRecovery(user)
-    await user.click(chipIn(OVERRIDE_GROUP_LABEL, 'Upper body'))
+    // Every caller starts on a fresh draft: the Focus dialog is closed.
+    expect(dialogOpen()).toBe(false)
+    await chooseRecovery(user, 'Upper body')
     fireEvent.change(slider(), { target: { value: '2' } })
   }
 
@@ -1684,9 +1778,10 @@ describe('REQ-009 — the same Goal and Focus however the draft is reached', () 
     expect(direct.generation.calls).toHaveLength(1)
     expect(handedOff.generation.calls).toEqual(direct.generation.calls)
     expect(handedOff.generation.calls[0]).toMatchObject({
-      goal: 'strength',
+      goal: 'balanced',
       focus: 'lower_body',
-      requested_intensity: 7,
+      // V4 TASK-007: neither the handoff's intensity nor history's average.
+      requested_intensity: PROGRAM_START,
     })
   })
 
@@ -1704,7 +1799,7 @@ describe('REQ-009 — the same Goal and Focus however the draft is reached', () 
       override: 'upper_body',
       recovery: true,
     })
-    expect(recovery()).toHaveAttribute('aria-pressed', 'true')
+    expect(focusControl().textContent).toBe('Upper body · Recovery')
     expect(focusLine()).toHaveTextContent('Upper body')
     expect(focusLine()).toHaveTextContent(OVERRIDE_SCOPE)
     expect(slider()).toHaveValue('2')
@@ -1730,9 +1825,10 @@ describe('REQ-009 — the same Goal and Focus however the draft is reached', () 
     await user.click(cta())
     expect(generation.calls).toEqual([
       expect.objectContaining({
-        goal: 'strength',
+        goal: 'balanced',
         focus: 'lower_body',
-        requested_intensity: 7,
+        // V4 TASK-007: the program's start, never a history average.
+        requested_intensity: PROGRAM_START,
         requested_duration_mins: 35,
         location_id: GYM.id,
       }),
@@ -1777,7 +1873,7 @@ describe('REQ-009 — the same Goal and Focus however the draft is reached', () 
     first.unmount()
 
     const reloaded = renderDraft({ entry: address })
-    expect(recovery()).toHaveAttribute('aria-pressed', 'true')
+    expect(focusControl().textContent).toBe('Upper body · Recovery')
     expect(focusLine()).toHaveTextContent('Upper body')
     await reloaded.user.click(cta())
 
@@ -1831,10 +1927,10 @@ describe('REQ-009 — the same Goal and Focus however the draft is reached', () 
 describe('U26 — the goal, plainly, and first-workout guidance only when needed', () => {
   const goalLine = () => summaryItem('Goal')
 
-  it.each(STANDING_GOALS)('states a standing %s goal as its label alone', (goal) => {
+  it.each(STANDING_GOALS)('states the Balanced program as its label alone over a stored %s goal', (goal) => {
     renderGenerate({ goal })
 
-    const option = GENERATION_GOALS.find((candidate) => candidate.value === goal)!
+    const option = GENERATION_GOALS.find((candidate) => candidate.value === 'balanced')!
     expect(goalLine()).toHaveTextContent(new RegExp(`^Goal\\s*${option.label}$`))
     expect(screen.getByRole('main')).not.toHaveTextContent(option.description!)
   })
@@ -1851,10 +1947,10 @@ describe('U26 — the goal, plainly, and first-workout guidance only when needed
     expect(screen.getByText(FIRST_WORKOUT_MESSAGE)).toBeInTheDocument()
   })
 
-  it('guides a first request under another goal the same way', () => {
+  it('guides a first request under another stored goal the same way', () => {
     renderGenerate({ goal: 'conditioning', history: [] })
 
-    expect(goalLine()).toHaveTextContent(/^Goal\s*Conditioning$/)
+    expect(goalLine()).toHaveTextContent(/^Goal\s*Balanced$/)
     expect(screen.getByText(FIRST_WORKOUT_MESSAGE)).toBeInTheDocument()
   })
 
@@ -1865,7 +1961,11 @@ describe('U26 — the goal, plainly, and first-workout guidance only when needed
     expect(screen.queryByText(FIRST_WORKOUT_MESSAGE)).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: RECOVERY_LABEL }))
-    expect(chipIn('Anchor', 'Power')).toHaveAttribute('aria-pressed', 'false')
+    // V4 TASK-006: Recovery offers no Power, so the cleared choice is not drawn.
+    expect(within(group('Anchor')).queryByRole('button', { name: /Power/ })).not.toBeInTheDocument()
+    for (const chip of within(group('Anchor')).getAllByRole('button')) {
+      expect(chip).toHaveAttribute('aria-pressed', 'false')
+    }
     expect(screen.getByText(FIRST_WORKOUT_MESSAGE)).toBeInTheDocument()
   })
 
@@ -2059,17 +2159,18 @@ describe('U28 — minutes spelled out; R23 — Place and Notes without helper li
 })
 
 describe('U29 — a recovery workout says briefly that it is lighter, and stays recovery', () => {
+  // V4 TASK-006 (AC-V4-006-03): the Intensity's "Recovery works at 1 to 3,
+  // so 7 is composed as 3." is removed; the Recovery note stays (U29).
   it('says it is lighter, and sends the recovery goal, requested intensity and focus unchanged', async () => {
     const { user, generation } = renderDraft()
 
-    expect(focusControl()).toHaveAttribute('aria-expanded', 'false')
+    expect(dialogOpen()).toBe(false)
     await chooseRecovery(user)
 
     expect(screen.getByText(new RegExp(RECOVERY_NOTE))).toBeVisible()
     expect(RECOVERY_NOTE).toMatch(/lighter/i)
-    expect(summaryItem('Goal')).toHaveTextContent(/^Goal\s*Strength$/)
-    expect(screen.getByText('Recovery works at 1 to 3, so 7 is composed as 3.')).toBeVisible()
-    expect(chipIn(OVERRIDE_GROUP_LABEL, 'Power')).toBeDisabled()
+    expect(summaryItem('Goal')).toHaveTextContent(/^Goal\s*Balanced$/)
+    expect(screen.queryByText(/works at|composed as/)).not.toBeInTheDocument()
     expect(screen.getByText(new RegExp(POWER_REFUSAL))).toBeVisible()
 
     await user.click(cta())
@@ -2077,14 +2178,15 @@ describe('U29 — a recovery workout says briefly that it is lighter, and stays 
     expect(generation.calls[0]).toMatchObject({
       goal: 'active_recovery',
       focus: 'lower_body',
-      requested_intensity: 7,
+      // V4 TASK-007: Recovery's own start, not the history average.
+      requested_intensity: INTENSITY_BY_GOAL.active_recovery.start,
     })
   })
 
   it('says the same on a suggested Recovery opened from its address', async () => {
     const { user, generation } = renderDraft({ entry: '/generate?recovery=1' })
 
-    expect(recovery()).toHaveAttribute('aria-pressed', 'true')
+    expect(focusControl().textContent).toBe('Lower body · Recovery')
     expect(screen.getByText(new RegExp(RECOVERY_NOTE))).toBeVisible()
 
     await user.click(cta())
@@ -2094,10 +2196,11 @@ describe('U29 — a recovery workout says briefly that it is lighter, and stays 
   it('drops the note when Recovery is switched off', async () => {
     const { user } = renderDraft()
 
-    expect(focusControl()).toHaveAttribute('aria-expanded', 'false')
     await chooseRecovery(user)
-    expect(focusControl()).toHaveAttribute('aria-expanded', 'true')
-    await chooseRecovery(user)
+    expect(screen.getByText(new RegExp(RECOVERY_NOTE))).toBeVisible()
+    await openFocus(user)
+    await user.click(recovery())
+    await chooseFocus(user, 'Lower body')
 
     expect(screen.queryByText(new RegExp(RECOVERY_NOTE))).not.toBeInTheDocument()
   })
@@ -2111,6 +2214,12 @@ describe('U29 — a recovery workout says briefly that it is lighter, and stays 
 // value is the Change focus disclosure, the Recovery chip apart from the four
 // focuses inside the choices it opens, and the public Input/IconButton.
 // Accepted gallery reference bec4454, ?state=screens.
+//
+// V4 TASK-006 (REQ-006; gallery clear-workout-v4 @ dbaacf3, UI-D03): the
+// choices the Focus value opens are the shared Focus dialog (LoggingOverlay,
+// `Close focus`), and Recovery offers no Power. The cases below that read the
+// inline disclosure (its expanded state and controlled region) now read the
+// dialog; what they prove about the interaction is otherwise unchanged.
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('TASK-024 — Generate hierarchy, focus interaction and exact copy', () => {
@@ -2120,10 +2229,10 @@ describe('TASK-024 — Generate hierarchy, focus interaction and exact copy', ()
   const header = () => screen.getByRole('main').querySelector<HTMLElement>('header')!
   const home = () => within(header()).getByRole('button', { name: HOME_BACK_LABEL })
   const summary = () => summaryItem('Goal').closest<HTMLElement>('.clr-v4-program-summary')!
-  /** The region the Focus control names: Round 7's group of the four focuses. */
-  const choicesRegion = () => document.getElementById(focusControl().getAttribute('aria-controls')!)!
-  /** What the Focus control opens: the four focuses and, apart from them, Recovery. */
-  const choices = () => choicesRegion().parentElement!
+  /** The Focus dialog's group of focuses (its fieldset, named by the legend). */
+  const focusGroup = () => within(focusDialog()).getByRole('group')
+  /** What the Focus control opens: the focuses and, apart from them, Recovery. */
+  const choices = () => focusDialog()
 
   it('AC-C51-01 keeps Goal and Focus first with an interactive Focus value, Recovery inside its choices, the minutes unit, the Generate title and the icon-only Home back, and no Place or Notes helper', async () => {
     const { user } = renderDraft()
@@ -2142,6 +2251,8 @@ describe('TASK-024 — Generate hierarchy, focus interaction and exact copy', ()
     expect(screen.queryByRole('button', { name: RECOVERY_LABEL })).not.toBeInTheDocument()
     await user.click(focusControl())
     expect(choices()).toContainElement(recovery())
+    await user.click(within(focusDialog()).getByRole('button', { name: FOCUS_CLOSE_LABEL }))
+    await waitFor(() => expect(dialogOpen()).toBe(false))
     // MINUTES in the Time available unit slot; no Place or Notes helper line.
     expect(screen.getByText(DURATION_UNIT)).toHaveClass('clr-field__unit')
     expect(screen.queryByText('Uses this place’s equipment.')).not.toBeInTheDocument()
@@ -2157,32 +2268,35 @@ describe('TASK-024 — Generate hierarchy, focus interaction and exact copy', ()
     expect(formCard().querySelector('.clr-action-group')).toBeNull()
 
     await user.click(focusControl())
-    const focuses = within(group(OVERRIDE_GROUP_LABEL)).getAllByRole('button')
+    const focuses = within(focusGroup()).getAllByRole('radio')
     expect(focuses.map((chip) => chip.textContent)).toEqual(ANCHOR_LABELS)
-    // Inside the same disclosure, but apart from the four focuses.
+    // Inside the same dialog, but apart from the four focuses.
     expect(choices()).toContainElement(recovery())
-    expect(group(OVERRIDE_GROUP_LABEL)).not.toContainElement(recovery())
+    expect(focusGroup()).not.toContainElement(recovery())
 
     await user.click(recovery())
 
-    // Recovery on, and the movement focus is still the recommended one: two
-    // separate answers, neither replacing the other.
+    // Recovery switched on, and the movement focus is still the recommended
+    // one: two separate answers, neither replacing the other. V4 TASK-006: the
+    // switch is committed with the focus chosen (here the same one).
     expect(recovery()).toHaveAttribute('aria-pressed', 'true')
-    expect(chipIn(OVERRIDE_GROUP_LABEL, 'Lower body')).toHaveAttribute('aria-pressed', 'true')
-    expect(focusLine()).toHaveTextContent(/^Focus\s*Lower body$/)
-    expect(focusControl().textContent).toBe('Lower body')
+    expect(dialogChoice('Lower body')).toHaveAttribute('aria-checked', 'true')
+    await chooseFocus(user, 'Lower body')
+    expect(focusLine()).toHaveTextContent(/^Focus\s*Lower body · Recovery$/)
+    expect(focusControl().textContent).toBe('Lower body · Recovery')
     expect(intentFrom(url().slice(GENERATE_PATH.length))).toEqual({ override: null, recovery: true })
 
-    // Closing the choices keeps Recovery, and says so.
-    await user.click(focusControl())
-    expect(focusControl()).toHaveAttribute('aria-expanded', 'false')
+    // The closed summary keeps Recovery, and says so.
+    expect(dialogOpen()).toBe(false)
     expect(screen.getByText(new RegExp(RECOVERY_NOTE))).toBeVisible()
 
     await user.click(cta())
     expect(generation.calls[0]).toMatchObject({ goal: 'active_recovery', focus: 'lower_body' })
   })
 
-  it('AC-R024-02 Goal and Focus share the summary’s larger type, and the Focus value is a keyboard disclosure with its name and expanded state', async () => {
+  // V4 TASK-006: the Focus value now opens a dialog (aria-haspopup) rather
+  // than an inline disclosure (aria-expanded / aria-controls).
+  it('AC-R024-02 Goal and Focus share the summary’s larger type, and the Focus value is a keyboard control that opens the Focus dialog, with its name', async () => {
     const { user, url } = renderDraft()
 
     const goalValue = summaryItem('Goal').querySelector('strong')!
@@ -2200,25 +2314,30 @@ describe('TASK-024 — Generate hierarchy, focus interaction and exact copy', ()
     expect(control).toHaveClass('clr-text-action')
     expect(read('src/design-system/css/foundation.css')).toMatch(/\.clr-text-action::after \{ content: '›';/)
 
-    // Keyboard: Tab reaches it, Enter opens, Space closes.
+    // Keyboard: Tab reaches it, Enter opens the dialog on its Close focus X,
+    // a focus is chosen from the keyboard, and Space reopens it.
     control.focus()
     expect(control).toHaveFocus()
-    expect(control).toHaveAttribute('aria-expanded', 'false')
+    expect(control).toHaveAttribute('aria-haspopup', 'dialog')
     expect(control).not.toHaveAttribute('aria-controls')
     await user.keyboard('{Enter}')
-    expect(focusControl()).toHaveAttribute('aria-expanded', 'true')
-    expect(choicesRegion()).toBe(group(OVERRIDE_GROUP_LABEL))
-    expect(choices()).toContainElement(group(OVERRIDE_GROUP_LABEL))
+    expect(focusDialog()).toContainElement(focusGroup())
+    expect(within(focusDialog()).getByRole('button', { name: FOCUS_CLOSE_LABEL })).toHaveFocus()
     await user.tab()
-    expect(chipIn(OVERRIDE_GROUP_LABEL, 'Upper body')).toHaveFocus()
+    // The radio group is one Tab stop, on its checked focus.
+    expect(dialogChoice('Lower body')).toHaveFocus()
+    dialogChoice('Upper body').focus()
     await user.keyboard('{Enter}')
+    await waitFor(() => expect(dialogOpen()).toBe(false))
     expect(focusControl()).toHaveAccessibleName('Upper body, change focus')
     expect(focusControl().textContent).toBe('Upper body')
+    expect(focusControl()).toHaveFocus()
     expect(focusLine()).toHaveTextContent(OVERRIDE_SCOPE)
     expect(url()).toBe('/generate?override=upper_body')
-    focusControl().focus()
     await user.keyboard(' ')
-    expect(focusControl()).toHaveAttribute('aria-expanded', 'false')
+    expect(focusDialog()).toBeInTheDocument()
+    await user.click(within(focusDialog()).getByRole('button', { name: OVERRIDE_CANCEL_LABEL }))
+    await waitFor(() => expect(dialogOpen()).toBe(false))
     expect(focusControl()).toHaveAccessibleName('Lower body, change focus')
     expect(focusControl().textContent).toBe('Lower body')
     expect(url()).toBe('/generate')
@@ -2241,9 +2360,10 @@ describe('TASK-024 — Generate hierarchy, focus interaction and exact copy', ()
   it('AC-R024-04 the page title is Generate, and the generation action keeps its name', () => {
     renderGenerate()
 
-    // Every Screen the route draws carries the one title.
+    // Every Screen the route draws carries the one title. Four since V4 REQ-005
+    // removed the Goal correction state: loading, error, no places and the form.
     expect([...read('src/app/Generate.tsx').matchAll(/<Screen\s+title="([^"]*)"/g)].map((match) => match[1])).toEqual(
-      Array(5).fill(GENERATE_TITLE),
+      Array(4).fill(GENERATE_TITLE),
     )
     expect(screen.getByRole('heading', { level: 1 })).toHaveAccessibleName('Generate')
     expect(screen.queryByRole('heading', { name: /Generate Workout/i })).not.toBeInTheDocument()
@@ -2277,7 +2397,7 @@ describe('TASK-024 — Generate hierarchy, focus interaction and exact copy', ()
     expect(screen.getByRole('main')).not.toHaveTextContent(/recommended|suggested/i)
     await first.user.click(chipIn('Anchor', 'Full body'))
     await first.user.click(cta())
-    expect(first.generation.calls[0]).toMatchObject({ goal: 'strength', focus: 'full_body' })
+    expect(first.generation.calls[0]).toMatchObject({ goal: 'balanced', focus: 'full_body' })
     first.unmount()
 
     // Nothing bans it: the athlete may still choose a Recovery first workout.
@@ -2302,19 +2422,19 @@ describe('TASK-024 — Generate hierarchy, focus interaction and exact copy', ()
     first.unmount()
 
     const returning = renderDraft()
-    // Collapsed: the Focus and its control, no choices until asked.
-    expect(focusControl()).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByRole('group', { name: OVERRIDE_GROUP_LABEL })).not.toBeInTheDocument()
+    // Collapsed: the Focus and its control, no choices until asked (V4: in the Focus dialog).
+    expect(dialogOpen()).toBe(false)
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Anchor' })).not.toBeInTheDocument()
     expect(screen.queryByText(LOWER_BODY_REASON)).not.toBeInTheDocument()
-    expect(summaryItem('Goal')).toHaveTextContent(/^Goal\s*Strength$/)
-    await returning.user.click(focusControl())
-    await returning.user.click(chipIn(OVERRIDE_GROUP_LABEL, 'Full body'))
+    expect(summaryItem('Goal')).toHaveTextContent(/^Goal\s*Balanced$/)
+    await chooseFocus(returning.user, 'Full body')
     expect(focusLine()).toHaveTextContent(new RegExp(`^Focus\\s*Full body\\s*${OVERRIDE_SCOPE}$`))
     expect(focusControl().textContent).toBe('Full body')
     expect(slider()).toHaveAttribute('max', '10')
     await returning.user.click(cta())
-    expect(returning.generation.calls[0]).toMatchObject({ goal: 'strength', focus: 'full_body', requested_intensity: 7 })
+    // V4 TASK-007: the program's start, not the history average.
+    expect(returning.generation.calls[0]).toMatchObject({ goal: 'balanced', focus: 'full_body', requested_intensity: PROGRAM_START })
     expect(returning.userData.preferenceWrites).toEqual([])
   })
 
@@ -2367,67 +2487,64 @@ describe('TASK-024 — Generate hierarchy, focus interaction and exact copy', ()
 // A3 TASK-119 — owner decision 4 of 2026-11-18 ("P1. Recommendations fine.",
 // answering Q-005): with a recommended Focus, closing Change focus keeps the
 // Recovery chip, with its note, in view while Recovery is on.
+//
+// V4 TASK-006 (UI-D03): Recovery is chosen in the Focus dialog, so the closed
+// card carries no Recovery chip; a committed Recovery stays in view in the
+// Focus value itself (`Lower body · Recovery`, as the accepted gallery draws
+// it) and in its note, and is turned off in the dialog.
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('TASK-119 — the Recovery chip stays in view (owner decision 4, 2026-11-18)', () => {
+describe('TASK-119 — a committed Recovery stays in view (owner decision 4, 2026-11-18; V4 UI-D03)', () => {
   const note = () => screen.getByText(`${RECOVERY_NOTE} ${POWER_REFUSAL}`)
   const follows = (first: Node, second: Node) =>
     (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
 
-  it('TASK-AC-8C58C464BAD0 with a recommended Focus, Recovery on and Change focus collapsed, the Recovery chip and its note stay visible', async () => {
+  it('TASK-AC-8C58C464BAD0 with a recommended Focus, Recovery committed and the Focus dialog closed, Recovery and its note stay visible', async () => {
     const { user, generation, url } = renderDraft()
 
-    // A recommended Focus, closed: Recovery is off and waits inside the choices.
+    // A recommended Focus, closed: Recovery is off and waits inside the dialog.
     expect(focusLine()).toHaveTextContent(/^Focus\s*Lower body$/)
-    expect(changeFocus()).toHaveAttribute('aria-expanded', 'false')
+    expect(dialogOpen()).toBe(false)
     expect(screen.queryByRole('button', { name: RECOVERY_LABEL })).not.toBeInTheDocument()
 
-    await user.click(changeFocus())
-    await user.click(recovery())
-    expect(recovery()).toHaveAttribute('aria-pressed', 'true')
+    await chooseRecovery(user)
 
-    // Collapse Change focus: the four focuses go, the pressed chip and its note stay.
-    await user.click(changeFocus())
-    expect(changeFocus()).toHaveAttribute('aria-expanded', 'false')
-    expect(changeFocus()).not.toHaveAttribute('aria-controls')
-    expect(screen.queryByRole('group', { name: OVERRIDE_GROUP_LABEL })).not.toBeInTheDocument()
-    expect(recovery()).toBeVisible()
-    expect(recovery()).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getAllByRole('button', { name: RECOVERY_LABEL })).toHaveLength(1)
-    expect(formCard()).toContainElement(recovery())
+    // Closed again: Recovery is said in the Focus value, its note beneath.
+    expect(dialogOpen()).toBe(false)
+    expect(screen.queryByRole('button', { name: RECOVERY_LABEL })).not.toBeInTheDocument()
+    expect(focusControl().textContent).toBe('Lower body · Recovery')
+    expect(focusControl()).toHaveAccessibleName('Lower body · Recovery, change focus')
+    expect(formCard()).toContainElement(note())
     expect(note()).toBeVisible()
     expect(follows(summaryItem('Focus'), note())).toBe(true)
-    expect(follows(note(), recovery())).toBe(true)
     // Still the recommended Focus, for this workout a Recovery session.
-    expect(focusLine()).toHaveTextContent(/^Focus\s*Lower body$/)
     expect(screen.queryByText(OVERRIDE_SCOPE)).not.toBeInTheDocument()
     expect(url()).toBe('/generate?recovery=1')
 
     await user.click(cta())
     expect(generation.calls).toHaveLength(1)
-    expect(generation.calls[0]).toMatchObject({ goal: 'active_recovery', focus: 'lower_body', requested_intensity: 7 })
+    // V4 TASK-007: Recovery's own start, not the history average.
+    expect(generation.calls[0]).toMatchObject({ goal: 'active_recovery', focus: 'lower_body', requested_intensity: INTENSITY_BY_GOAL.active_recovery.start })
   })
 
-  it('TASK-AC-8C58C464BAD0 a Recovery restored from its address stays in view once Change focus is collapsed, and turning it off there leaves the plain summary', async () => {
+  it('TASK-AC-8C58C464BAD0 a Recovery restored from its address stays in view, and turning it off in the dialog leaves the plain summary', async () => {
     const { user, generation, url } = renderDraft({ entry: '/generate?recovery=1' })
 
-    // Opened from its address: the choices are open, Recovery on.
-    expect(changeFocus()).toHaveAttribute('aria-expanded', 'true')
-    expect(recovery()).toHaveAttribute('aria-pressed', 'true')
-    await user.click(changeFocus())
-    expect(changeFocus()).toHaveAttribute('aria-expanded', 'false')
-    expect(recovery()).toBeVisible()
-    expect(recovery()).toHaveAttribute('aria-pressed', 'true')
+    // Opened from its address: collapsed, Recovery said in the summary.
+    expect(dialogOpen()).toBe(false)
+    expect(focusControl().textContent).toBe('Lower body · Recovery')
     expect(note()).toBeVisible()
 
-    // Off from the closed summary: the chip and its note go together, as Round 7's closed summary draws it.
+    // Off from the dialog: the mark and its note go together.
+    await openFocus(user)
+    expect(recovery()).toHaveAttribute('aria-pressed', 'true')
     await user.click(recovery())
-    expect(screen.queryByRole('button', { name: RECOVERY_LABEL })).not.toBeInTheDocument()
+    await chooseFocus(user, 'Lower body')
+    expect(focusControl().textContent).toBe('Lower body')
     expect(screen.queryByText(new RegExp(RECOVERY_NOTE))).not.toBeInTheDocument()
-    expect(changeFocus()).toHaveAttribute('aria-expanded', 'false')
     expect(url()).toBe('/generate')
 
     await user.click(cta())
-    expect(generation.calls[0]).toMatchObject({ goal: 'strength', focus: 'lower_body' })
+    expect(generation.calls[0]).toMatchObject({ goal: 'balanced', focus: 'lower_body' })
   })
 })

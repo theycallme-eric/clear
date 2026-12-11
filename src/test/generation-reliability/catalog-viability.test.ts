@@ -16,7 +16,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { screen, within } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -310,7 +310,9 @@ describe('a non-selectable section is not offered', () => {
     expect(onboarding.SECTIONS.map((section) => section.value)).toEqual(offered)
   })
 
-  it('is not offered by onboarding', async () => {
+  // V4 (TASK-003): onboarding offers no section at all — it asks for the
+  // place and its equipment, and commits the setup defaults.
+  it('is not offered by onboarding, which offers no section at all', async () => {
     const user = userEvent.setup()
     renderApp(
       ['/onboarding'],
@@ -322,27 +324,18 @@ describe('a non-selectable section is not offered', () => {
         queryClient: new QueryClient(),
       }),
     )
-    const next = () => screen.getByRole('button', { name: /^(Next|Skip)$/ })
 
     await screen.findByRole('heading', { level: 2, name: onboarding.STEP_TITLES.location })
     await user.click(screen.getByRole('radio', { name: 'Home gym' }))
-    await user.click(next())
-    await screen.findByRole('heading', { level: 2, name: onboarding.STEP_TITLES.experience })
-    await user.click(screen.getByRole('radio', { name: 'Some experience' }))
-    await user.click(next())
-    await screen.findByRole('heading', { level: 2, name: onboarding.STEP_TITLES.goals })
-    // The broadest goal; onboarding shows its sections as a read-only preview.
-    await user.click(screen.getByRole('radio', { name: 'Balanced' }))
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    await screen.findByRole('heading', { level: 2, name: onboarding.STEP_TITLES.confirm })
 
-    const preview = screen.getByRole('list', { name: 'Sections this goal enables' })
-    const previewed = within(preview)
-      .getAllByRole('listitem')
-      .map((item) => item.firstElementChild?.textContent ?? '')
-    const offeredLabels = onboarding.SECTIONS.map((section) => section.label)
-    expect(previewed.length).toBeGreaterThan(0)
-    for (const label of previewed) expect(offeredLabels).toContain(label)
-    expect(previewed).not.toContain(hiddenLabel)
-    expect(screen.queryByRole('checkbox', { name: hiddenLabel })).toBeNull()
+    for (const section of onboarding.SECTIONS) {
+      expect(screen.queryByText(section.label, { exact: true })).toBeNull()
+      expect(screen.queryByRole('checkbox', { name: section.label })).toBeNull()
+    }
+    expect(screen.queryByText(hiddenLabel)).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Sections this goal enables' })).toBeNull()
   })
 
   it('is not offered by Settings', async () => {
@@ -361,8 +354,11 @@ describe('a non-selectable section is not offered', () => {
     )
 
     expect(await screen.findByRole('heading', { name: 'Settings' })).toBeVisible()
+    expect(await screen.findByRole('heading', { level: 2, name: 'Limitations' })).toBeVisible()
+    // V4 REQ-004 (TASK-004): Settings offers no section toggle at all now, so
+    // the non-selectable section is not offered either.
     for (const section of onboarding.SECTIONS) {
-      expect(screen.getByRole('checkbox', { name: section.label })).toBeVisible()
+      expect(screen.queryByRole('checkbox', { name: section.label })).toBeNull()
     }
     expect(screen.queryByRole('checkbox', { name: hiddenLabel })).toBeNull()
   })

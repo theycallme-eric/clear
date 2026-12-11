@@ -28,7 +28,9 @@ import type {
   LoadAnchorRow,
   SessionAcceptance,
   SessionSnapshot,
+  TrainingContextRow,
 } from '../state/schemas'
+import { ADVISORY_POLICY_VERSION } from '../state/v4-prepared-versions'
 import { makePrescription, makeWorkoutBlock } from './factories'
 import { peerGroupingSnapshot } from './peer-grouping-fixture'
 
@@ -266,4 +268,35 @@ export function circuitAnchorEvidence(): AnchorEvidenceRow[] {
       rpe: 7.5,
     }))
   return [...sets('back-squat', 'barbell', 95, 5), ...sets('kb-swing', 'kettlebell', 24, 15)]
+}
+
+/**
+ * V4 TASK-014: the stored prepared records Review reads in place of those
+ * anchors — a ready hold for the standard block's back squat (95 kg, fixed 5)
+ * and, as if one had been written, for the circuit's kettlebell swing. Only
+ * the first is a supported target: the engine decides no conditioning format,
+ * so the circuit has no Review weight change (AC-R003-04).
+ */
+export function circuitContexts(): TrainingContextRow[] {
+  const record = (exerciseId: string, equipment: string, format: string, band: string, value: number): TrainingContextRow => {
+    const contextKey = ['movement', exerciseId, equipment, 'accessory', format, 'kg', band].join('|')
+    const load = { value, unit: 'kg' as const, per_hand: false }
+    const decision = {
+      rule_version: ADVISORY_POLICY_VERSION, kind: 'hold' as const, suggested: load,
+      evidence: { context_key: contextKey, source_revision: 1, digest: null },
+    }
+    return {
+      id: `c0000001-0000-4000-8000-00000000000${format === 'standard' ? 1 : 2}`,
+      user_id: USER_ID, kind: 'movement', context_key: contextKey, exercise_id: exerciseId, equipment_used: equipment,
+      policy_version: ADVISORY_POLICY_VERSION, status: 'ready', source_revision: 1, evidence_digest: null,
+      payload: {
+        version: 1, role: 'accessory', structure_type: format,
+        evidence: { first_date: '2026-10-12', last_date: '2026-11-02', session_count: 4, complete_attempt_count: 4, observation_count: 12 },
+        reference: { load, reps: null, date: '2026-11-02' }, decision, conditioning_range: null, increase_valid_through: null,
+      },
+      error_code: null, requested_at: '2026-11-02T18:00:00.000Z', processed_at: '2026-11-02T18:00:01.000Z',
+      created_at: '2026-10-12T18:00:00.000Z', updated_at: '2026-11-02T18:00:01.000Z',
+    }
+  }
+  return [record('back-squat', 'barbell', 'standard', 'fixed:5', 95), record('kb-swing', 'kettlebell', 'circuit', 'fixed:15', 24)]
 }

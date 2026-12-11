@@ -20,6 +20,17 @@ What the shell guarantees, which is what makes it worth being a module:
   prior terminal `generation.exhausted` representation with no added field; their
   outdated wording is not an accurate attempt count. Retry counts,
   provider details and every other `AppError.details` value stay server-side.
+- A composed workout carrying a V4 shape (a saved guide, a load range, recommendation provenance
+  or a request meaning — contract `4.3.0`) is sent only to a client that names the exact
+  `GENERATION_V4_ACCEPT` (or `GENERATION_V4_SINGLE_ATTEMPT_ACCEPT`) capability. Every other
+  client is a `4.2.0` reader: the handler is told so (`readerContract`) and composes the
+  `4.2.0` shape, and the shell refuses rather than sends anything that slips through
+  (workout v4 TASK-002, `docs/specs/V4_ADDITIVE_CONTRACTS.md` §6). `generate-workout` passes
+  `readerContract` to `performGeneration`; for a `4.3.0` reader the composed Warm-up and Cooldown
+  travel as saved guides (`_shared/preparation-guides.ts`, workout v4 TASK-009), and the acceptance
+  carries what the request meant (`_shared/request-meaning.ts`, workout v4 TASK-007) — the one
+  purpose a profile's stored Goal and setup stamp are read for, as provenance only. The client
+  names `GENERATION_V4_ACCEPT` since TASK-007, so the functions are deployed before it.
 - Every response — success, refusal, or a handler that threw — echoes the client's
   `X-Request-ID`, in the body and in the response header.
 - One log line per request, with four fields picked by name. No header map, no request object and
@@ -110,3 +121,25 @@ payload because `generationOutputSchema` requires the field and `persist_session
 The envelope is a plain `(Request) => Promise<Response>` and touches no runtime global, so it is
 tested with Vitest from `src/test/generation-envelope.test.ts` like any other module. Only the
 entry point calls `Deno.serve`, and it is asserted as a file rather than imported.
+
+## The prepared-context lookup (workout v4 TASK-013)
+
+`_shared/prepared-context.ts` is the one read of the stored prepared training context both functions
+make (`GenerationDatabase.trainingContext`, `SwapDatabase.trainingContext`): a single `GET
+training_contexts` with the caller's token for the summary and the movement records of the
+composition's candidates, bounded in rows, time and request bytes (`PREPARED_CONTEXT_BOUND` in
+`src/state/v4-generation-context.ts`). `performGeneration` runs it as soon as the candidates resolve,
+beside the other reads, and logs `preparedContextCost` (lookup ms, added request bytes) apart from
+`elapsedMs`. Any failure is logged and composition proceeds on the ordinary baseline.
+
+## Sections regenerated on Review (workout v4 TASK-016)
+
+`generate-section` mounts `generateSectionRequestSchema`: the saved-session swaps (`single`,
+`unit`) as before, and `section` — one section of the composition Review holds, before anything is
+saved (`performSectionRegeneration` in `_shared/swap.ts`). It reuses the swap's reads (constraints,
+the program's candidates for that section, the prepared context), `SYSTEM_PROMPT` and the request
+assembly, appends a section directive, and validates the reply's shape, GEN-02c and the whole
+session's GEN-06 duration with the replacement spliced in, through the composer's one corrected
+retry. Warm-up, Cooldown and the anchor's section are refused before any model call
+(`src/state/section-regeneration.ts`). It writes nothing and answers the revised composition.
+

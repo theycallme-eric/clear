@@ -4,8 +4,8 @@ import { resolve } from 'node:path'
 
 import { namespaceId } from '../scripts/e2e/namespace.mjs'
 import { createGenerationDatabase } from '../supabase/functions/_shared/generate.ts'
-import { GENERATION_SINGLE_ATTEMPT_ACCEPT, generationRequestSchema, generationSuccessSchema, type GenerationOutput } from '../src/state/schemas'
-import { EQUIPMENT, GOALS, SECTIONS_BY_GOAL, TIERS, sectionTypeLabel } from '../src/state/onboarding'
+import { GENERATION_SINGLE_ATTEMPT_ACCEPT, V4_SETUP_DEFAULTS, generationRequestSchema, generationSuccessSchema, type GenerationOutput } from '../src/state/schemas'
+import { EQUIPMENT, GOALS, TIERS, sectionTypeLabel } from '../src/state/onboarding'
 import {
   assertReleaseGate,
   buildReleaseEvidence,
@@ -74,8 +74,11 @@ const MIRROR = JSON.parse(readFileSync(resolve(process.cwd(),
   'src/test/generation-reliability/owner-mirror.json'), 'utf8')) as {
   goal: string; tier: string; equipment: string[]; enabledSections: string[]
 }
-/** Onboarding commits the goal's own sections; this is the pool generation draws from. */
-const ENABLED_POOL: readonly string[] = SECTIONS_BY_GOAL[MIRROR.goal as keyof typeof SECTIONS_BY_GOAL]
+/**
+ * V4 TASK-003: Setup commits the setup defaults' sections; this is the pool
+ * generation draws from. The mirrored owner's goal is the defaults' Balanced.
+ */
+const ENABLED_POOL: readonly string[] = V4_SETUP_DEFAULTS.enabled_sections
 function labelOf(options: readonly { value: string; label: string }[], value: string) {
   const option = options.find((candidate) => candidate.value === value)
   if (!option) throw new Error('The acceptance fixture contains an unknown configuration value.')
@@ -303,7 +306,9 @@ test.describe('core loop: a new user, sign-up to Home (REQ-010)', () => {
 
     // ── Onboarding ─────────────────────────────────────────────────────────
     await expectScreen('Onboarding', routeOf('Onboarding'), 'Set up CLEAR')
-    const next = page.getByRole('button', { name: 'Next', exact: true })
+    // V4 TASK-003 (REQ-003): Equipment, then Review your setup. No Goal,
+    // Experience or Limitations step; the setup defaults supply the program.
+    expect(MIRROR.goal, 'the mirrored goal is the setup defaults’ goal').toBe(V4_SETUP_DEFAULTS.goal_preset)
 
     await page.getByRole('radio', { name: new RegExp(`^${labelOf(TIERS, MIRROR.tier)}`) }).click()
     const equipment = page.getByRole('group', { name: 'Equipment', exact: true })
@@ -311,20 +316,11 @@ test.describe('core loop: a new user, sign-up to Home (REQ-010)', () => {
       await equipment.getByRole('checkbox', { name: option.label, exact: true })
         .setChecked(MIRROR.equipment.includes(option.value))
     }
-    await next.click()
-    await page.getByRole('radio', { name: /^Some experience/ }).click()
-    await next.click()
-    await page.getByRole('radio', { name: new RegExp(`^${labelOf(GOALS, MIRROR.goal)}`) }).click()
-    // REQ-004: the goal's sections are a read-only preview, committed unchanged.
-    const preview = page.getByRole('list', { name: 'Sections this goal enables', exact: true })
-    await expect(preview.getByRole('listitem')).toHaveCount(ENABLED_POOL.length)
-    await expect(preview.getByRole('checkbox')).toHaveCount(0)
-    await next.click()
-    await page.getByRole('button', { name: 'Skip', exact: true }).click()
-    await expect(page.getByRole('heading', { name: 'Here’s your setup' })).toBeVisible()
+    await page.getByRole('button', { name: 'Continue', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Review your setup' })).toBeVisible()
     await routeEntrySettled(page)
     await checkA11y()
-    await page.getByRole('button', { name: 'Finish setup', exact: true }).click()
+    await page.getByRole('button', { name: 'Save setup', exact: true }).click()
 
     // ── Home ───────────────────────────────────────────────────────────────
     // Navigation follows the awaited onboarding commit. A click or auth-user
@@ -332,7 +328,14 @@ test.describe('core loop: a new user, sign-up to Home (REQ-010)', () => {
     await expectScreen('Home', routeOf('Home'), 'Today')
     const contextUser = await client.findUserByEmail(email)
     if (!contextUser) throw new Error('The disposable context-reader athlete is absent.')
-    expect(await contextReader.experience?.(contextUser.id)).toEqual({ ok: true, value: 'some' })
+    // REQ-005 (TASK-005): the generation reader has no way to read Experience at all.
+    expect('experience' in contextReader).toBe(false)
+    // REQ-003 (TASK-003): Setup stored no Experience either; read back as the service.
+    const setupProfile = await client.selectAsService('profiles', {
+      select: 'experience_level', id: `eq.${contextUser.id}`,
+    })
+    expect(setupProfile.ok, 'reading the saved profile').toBe(true)
+    expect(setupProfile.body).toEqual([{ experience_level: null }])
     expect(await contextReader.recentHistory(contextUser.id)).toEqual({
       ok: true, value: { focuses: [], patterns: [], exerciseIds: [] },
     })

@@ -45,14 +45,17 @@ import {
   type ExerciseSetLogRow,
 } from '../state/schemas'
 import { createAnchorsClient, type AnchorsClient } from './anchors'
+import { createTrainingContextsClient, type TrainingContextsClient } from './training-contexts'
 import type { AuthClient } from './auth'
 import { createCandidatesClient, type CandidatesClient } from './candidates'
 import { createConditioningClient, type ConditioningClient } from './conditioning'
 import { createExercisesClient, type ExercisesClient } from './exercises'
 import { createFavoritesClient, type FavoritesClient } from './favorites'
 import { createHistoryClient, type HistoryClient } from './history'
-import { createSessionsClient, type SessionsClient } from './sessions'
+import type { Json } from './database.types'
+import { createSessionsClient, isMissingFunction, type SessionsClient } from './sessions'
 import { createSupabaseClient, type SupabaseConfig } from './supabase'
+import type { PreparedContextClient } from './v4-prepared-context'
 
 export interface BlockResultsClient {
   /**
@@ -101,8 +104,17 @@ export interface SetLogsClient {
    * is sent.
    */
   log(entry: SetLogEntry): Promise<Result<ExerciseSetLogRow>>
-  /** Executes one exact durable request; only its validated receipt settles it. */
-  mutate(mutation: SetObservationMutation): Promise<Result<SetObservationAck>>
+  /**
+   * Executes one exact durable request; only its validated receipt settles it.
+   *
+   * V4 TASK-012: `late` names a queued request's own session when it is not
+   * the workout on screen — a set that may reach a session already completed
+   * (a supported late actual). When that session is completed, the prepared
+   * training context it changes is computed first and confirmed in the same
+   * call (`mutate_set_observation_with_context`). Every other request is sent
+   * exactly as before.
+   */
+  mutate(mutation: SetObservationMutation, late?: { readonly sessionId: string }): Promise<Result<SetObservationAck>>
 }
 
 export interface WorkoutClients {
@@ -147,6 +159,13 @@ export interface WorkoutClients {
    */
   readonly anchors: AnchorsClient
   /**
+   * V4 TASK-014: the athlete's prepared movement records (TASK-012), read by
+   * Review for the target each prescription shows and accepts — the same
+   * stored decisions generation's bounded lookup reads. Here for the reason
+   * `history` is: the token as it is at the moment of the call.
+   */
+  readonly trainingContexts: TrainingContextsClient
+  /**
    * FAV-01's favorites. Here for the reason `history` is — the token as it is
    * at the moment of the call — and because completion has to reach it: a
    * restarted favorite's counter is bumped by `sessions.complete` below, and a
@@ -160,11 +179,18 @@ export interface WorkoutClientsConfig {
   readonly auth: Pick<AuthClient, 'getSession'>
   /** The project, minus the token this module supplies per call. */
   readonly supabase: Omit<SupabaseConfig, 'accessToken'>
+  /**
+   * V4 TASK-012: computes the prepared training context a completion or a
+   * late actual carries into its own saving call. Without it (older tests,
+   * tools) the saves are sent exactly as before and refresh nothing.
+   */
+  readonly preparedContext?: Pick<PreparedContextClient, 'forCompletion' | 'forObservation'>
 }
 
 export function createWorkoutClients({
   auth,
   supabase,
+  preparedContext,
 }: WorkoutClientsConfig): WorkoutClients {
   /** The current access token, or the typed refusal every policy would give. */
   const token = async (): Promise<Result<string>> => {
@@ -197,6 +223,9 @@ export function createWorkoutClients({
 
   /** OVR-03's conditioning read, built the same way and carrying the same token. */
   const conditioning = createConditioningClient({ auth, supabase })
+
+  /** V4 TASK-014's prepared-record read, built the same way and carrying the same token. */
+  const trainingContexts = createTrainingContextsClient({ auth, supabase })
 
   /** FAV-01's favorites, assembled per call around the live token. */
   const favoritesFor = async (): Promise<Result<FavoritesClient>> => {
@@ -241,11 +270,19 @@ export function createWorkoutClients({
       const client = await sessionsFor()
       return isErr(client) ? client : client.value.start(sessionId)
     },
-    async complete(sessionId, actualDurationMins) {
+    async complete(sessionId, actualDurationMins, trainingContext) {
       const client = await sessionsFor()
       if (isErr(client)) return client
 
-      const completed = await client.value.complete(sessionId, actualDurationMins)
+      // V4 TASK-012 (REQ-011): the prepared training context is computed here,
+      // before the completion, and travels inside it — the one database call
+      // that completes the session also stores the refresh, so nothing waits on
+      // this tab staying open. Computing it never fails the completion: a
+      // failure is a document the database records against the affected
+      // records while the session completes as before.
+      const refresh =
+        trainingContext ?? (preparedContext === undefined ? undefined : await preparedContext.forCompletion(sessionId))
+      const completed = await client.value.complete(sessionId, actualDurationMins, refresh)
       if (isErr(completed)) return completed
 
       // OVR-01a: completion is the only event that can change what the anchor
@@ -504,10 +541,33 @@ export function createWorkoutClients({
         code: ErrorCode.PERSISTENCE_READ_FAILED,
       })
     },
-    async mutate(mutation) {
+    async mutate(mutation, late) {
       const accessToken = await token()
       if (isErr(accessToken)) return accessToken
       const db = createSupabaseClient({ ...supabase, accessToken: accessToken.value })
+
+      // V4 TASK-012: a supported late actual — a queued set reaching a session
+      // already completed — confirms the set and stores the prepared context it
+      // changes in one call. Null means that session is not completed.
+      const refresh =
+        late === undefined || preparedContext === undefined
+          ? null
+          : await preparedContext.forObservation(late.sessionId, mutation)
+      if (refresh !== null) {
+        const answer = await db.rpc('mutate_set_observation_with_context', {
+          p_observation_id: mutation.observation_id,
+          p_mutation_id: mutation.mutation_id,
+          p_revision: mutation.revision,
+          p_expected_revision: mutation.expected_revision,
+          p_operation: mutation.operation,
+          p_exercise_id: mutation.exercise_id,
+          p_set_number: mutation.set_number,
+          p_values: mutation.values,
+          p_training_context: refresh as unknown as Json,
+        })
+        if (!isMissingFunction(answer)) return isErr(answer) ? answer : parseSetObservationAck(answer.value, mutation)
+      }
+
       const result = await db.rpc('mutate_set_observation', {
         p_observation_id: mutation.observation_id,
         p_mutation_id: mutation.mutation_id,
@@ -565,6 +625,7 @@ export function createWorkoutClients({
     favorites,
     candidates,
     anchors,
+    trainingContexts,
   }
 }
 
@@ -622,6 +683,7 @@ export function unconfiguredWorkoutClients(): WorkoutClients {
     conditioning: { history: refusal },
     candidates: { retrieve: refusal },
     anchors: { evidence: refusal, list: refusal, recompute: refusal },
+    trainingContexts: { movements: refusal },
     favorites: {
       list: refusal,
       save: refusal,

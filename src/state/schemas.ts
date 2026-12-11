@@ -158,6 +158,266 @@ export const CONTRACT_VERSION = '4.2.0'
 /** The contract before `ladder_timing`; its sessions and favorites stay readable. */
 export const LEGACY_CONTRACT_VERSION = '4.1.0'
 
+// ─────────────────────────────────────────────────────────────────────────────
+// V4 additive contracts — TASK-002 (REQ-002), docs/specs/V4_ADDITIVE_CONTRACTS.md
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// Four optional keys, each a versioned object of its own, so that nothing that
+// already exists changes meaning: `load_type` / `load_value` stay one scalar
+// load, `target_min` / `target_max` stay reps or time, a structured section
+// stays a structured section and `goal_preset` / `requested_intensity` keep
+// what they meant when they were written. A payload with none of the keys is
+// exactly a 4.2.0 payload.
+//
+//   * `preparation_guide` on a Warm-up or Cooldown section — the saved guide.
+//   * `load_range` on a prescription — the optional conditioning load range.
+//   * `load_recommendation` on a prescription — accepted-recommendation
+//     provenance.
+//   * `request_meaning` on the acceptance — program, input and policy meaning.
+//
+// Each mirrors a CHECK in 20261203000031_v4_additive_contracts.sql. Persisted
+// rows carry them as opaque JSON (see the row schemas) and the readers in
+// `src/state/v4-contracts.ts` parse them by version, so a shape a build cannot
+// read never makes the row around it unreadable.
+//
+// Contract-only vocabularies, beside the three named above: the advisory
+// decision kinds, the accepted-target sources and the program/intensity
+// meanings live in the jsonb documents rather than in a column, so they are
+// enumerated here and mirrored by the migration's CHECKs.
+
+/**
+ * The contract version that adds the four V4 keys. A payload carrying any of
+ * them needs a 4.3.0 reader; one carrying none is still a 4.2.0 payload, and is
+ * stamped as one (`contractVersionFor`), so a client rolled back to 4.2.0 keeps
+ * reading every workout that has no V4 shape in it.
+ */
+export const V4_CONTRACT_VERSION = '4.3.0'
+
+/** The keys a 4.2.0 reader does not know; non-null under any of them needs 4.3.0. */
+export const V4_SHAPES = [
+  'preparation_guide',
+  'load_range',
+  'load_recommendation',
+  'request_meaning',
+] as const
+export type V4Shape = (typeof V4_SHAPES)[number]
+
+/** A SHA-256 digest, lowercase hex: the evidence identity's fingerprint. */
+const sha256Hex = z.string().regex(/^[0-9a-f]{64}$/, 'must be a lowercase SHA-256 hex digest')
+
+/** A whole number a JavaScript reader can hold exactly — a bigint revision. */
+const safeRevision = z.int().min(0).max(Number.MAX_SAFE_INTEGER)
+
+/**
+ * One load, in one unit: the suggested or accepted target of a decision.
+ * `per_hand` is true for a load per hand/implement, false for a total, and
+ * null where no input states it (TASK-036's LOAD-PER-HAND is still open).
+ */
+export const loadAmountSchema = z.strictObject({
+  value: z.number().positive(),
+  unit: weightUnitSchema,
+  per_hand: z.boolean().nullable(),
+})
+
+/**
+ * The optional suggested conditioning load range (REQ-015): guidance for one
+ * chosen load, never a performed weight and never a second number inside
+ * `load_value`. Finite (`z.number()` refuses ±Infinity and NaN), ordered with
+ * `lower <= upper`, in one unit, with its per-hand meaning stated and the
+ * source/policy version it was derived under.
+ */
+export const LOAD_RANGE_VERSION = 1
+export const loadRangeSchema = z
+  .strictObject({
+    version: z.literal(LOAD_RANGE_VERSION),
+    lower: z.number().positive(),
+    upper: z.number().positive(),
+    unit: weightUnitSchema,
+    per_hand: z.boolean(),
+    source_version: nonBlank,
+  })
+  .refine((range) => range.lower <= range.upper, {
+    path: ['upper'],
+    message: 'upper must not be below lower',
+  })
+
+/** What an advisory decision says to do with the next load (REQ-012). */
+export const ADVISORY_DECISION_KINDS = [
+  'increase',
+  'hold',
+  'decrease',
+  'recognized_higher_actual',
+  'none',
+] as const
+export const advisoryDecisionKindSchema = z.enum(ADVISORY_DECISION_KINDS)
+
+/**
+ * Which evidence a decision was derived from: the prepared context it belongs
+ * to (`training_contexts.context_key`) and that record's `source_revision`, a
+ * digest over the contributing observations' identities and
+ * `mutation_revision`s (migration 28's semantics), or both. Reproducible: the
+ * same confirmed observations and policy give the same identity.
+ */
+export const evidenceIdentitySchema = z
+  .strictObject({
+    context_key: nonBlank,
+    source_revision: safeRevision.nullable(),
+    digest: sha256Hex.nullable(),
+  })
+  .refine((evidence) => evidence.source_revision !== null || evidence.digest !== null, {
+    path: ['source_revision'],
+    message: 'evidence needs a source revision, a digest or both',
+  })
+
+/**
+ * One versioned advisory decision (TASK-011's output): its rule version, its
+ * kind, the load it suggests and the evidence it rests on. `none` suggests
+ * nothing; every other kind names its load (a hold names the load it holds).
+ */
+export const advisoryDecisionSchema = z
+  .strictObject({
+    rule_version: nonBlank,
+    kind: advisoryDecisionKindSchema,
+    suggested: loadAmountSchema.nullable(),
+    evidence: evidenceIdentitySchema,
+  })
+  .refine((decision) => (decision.kind === 'none') === (decision.suggested === null), {
+    path: ['suggested'],
+    message: "a decision suggests a load unless its kind is 'none'",
+  })
+
+/** Where an accepted target came from: the suggestion, or the athlete's override. */
+export const ACCEPTED_TARGET_SOURCES = ['suggestion', 'override'] as const
+export const acceptedTargetSourceSchema = z.enum(ACCEPTED_TARGET_SOURCES)
+
+/**
+ * Accepted-recommendation provenance (REQ-014): the decision that was shown and
+ * what was accepted. The accepted target itself is the prescription's own
+ * scalar — `load_type` 'absolute' and `load_value` — which every existing
+ * reader already reads; `accepted` records it with its unit and source. Null
+ * `accepted` is a decision that put no number in the row. Accepting the
+ * suggestion accepts exactly the suggested load.
+ */
+export const LOAD_RECOMMENDATION_VERSION = 1
+export const loadRecommendationSchema = z
+  .strictObject({
+    version: z.literal(LOAD_RECOMMENDATION_VERSION),
+    decision: advisoryDecisionSchema,
+    accepted: z
+      .strictObject({
+        source: acceptedTargetSourceSchema,
+        load: loadAmountSchema,
+      })
+      .nullable(),
+  })
+  .refine(
+    (recommendation) =>
+      recommendation.accepted?.source !== 'suggestion' ||
+      (recommendation.decision.suggested !== null &&
+        recommendation.decision.suggested.value === recommendation.accepted.load.value &&
+        recommendation.decision.suggested.unit === recommendation.accepted.load.unit &&
+        recommendation.decision.suggested.per_hand === recommendation.accepted.load.per_hand),
+    {
+      path: ['accepted', 'load'],
+      message: 'accepting the suggestion accepts exactly the suggested load',
+    },
+  )
+
+/**
+ * The saved preparation guide (REQ-016): the section's stable title, an
+ * approximate total duration in whole minutes, the ordered catalog movement
+ * references and, optionally, the rehearsal of the workout's actual anchor,
+ * linked by that anchor's identity. No per-movement sets, target, load or rest:
+ * a guide is not a block, and a section that carries one carries no blocks.
+ */
+export const PREPARATION_GUIDE_VERSION = 1
+
+/** The guide's title is its section's label (`sectionTypeLabel`), never generated. */
+export const PREPARATION_GUIDE_TITLES = {
+  warmup: 'Warm-up',
+  cooldown: 'Cooldown',
+} as const
+
+/** A catalog reference: the movement and the equipment it is performed with. */
+export const catalogMovementRefSchema = z.strictObject({
+  exercise_id: nonBlank,
+  equipment: nonBlank,
+})
+
+export const preparationGuideSchema = z.strictObject({
+  version: z.literal(PREPARATION_GUIDE_VERSION),
+  title: z.enum([PREPARATION_GUIDE_TITLES.warmup, PREPARATION_GUIDE_TITLES.cooldown]),
+  approx_duration_mins: positiveInt,
+  movements: z.array(catalogMovementRefSchema).min(1),
+  anchor_rehearsal: catalogMovementRefSchema.nullable(),
+})
+
+/**
+ * What a request meant (REQ-005/REQ-007), recorded with the session it was
+ * composed into: the resolved Balanced program and where its values came from
+ * (the setup defaults, or a stored profile), explicit Recovery as its own
+ * fact, Intensity as conditioning work/time demand only, and the composition
+ * policy version. A session without it is a legacy session whose
+ * `goal_preset` and `requested_intensity` keep their original meaning — nothing
+ * is converted. No Experience field exists to carry.
+ */
+export const REQUEST_MEANING_VERSION = 1
+export const PROGRAM_SOURCES = ['default', 'profile'] as const
+export const requestMeaningSchema = z.strictObject({
+  version: z.literal(REQUEST_MEANING_VERSION),
+  program: z.literal('balanced'),
+  program_source: z.enum(PROGRAM_SOURCES),
+  recovery: z.boolean(),
+  intensity_meaning: z.literal('conditioning_demand'),
+  policy_version: nonBlank,
+})
+
+/**
+ * The V4 shapes present, non-null, anywhere in a composed payload. A key with
+ * `null` (or absent) is the legacy shape and needs nothing new.
+ */
+export function v4ShapesIn(payload: unknown): V4Shape[] {
+  const found = new Set<V4Shape>()
+  const visit = (value: unknown) => {
+    if (Array.isArray(value)) {
+      for (const item of value) visit(item)
+      return
+    }
+    if (value === null || typeof value !== 'object') return
+    for (const [key, child] of Object.entries(value)) {
+      if ((V4_SHAPES as readonly string[]).includes(key) && child !== null && child !== undefined) {
+        found.add(key as V4Shape)
+      }
+      visit(child)
+    }
+  }
+  visit(payload)
+  return V4_SHAPES.filter((shape) => found.has(shape))
+}
+
+/**
+ * The smallest contract version that reads a composed payload: 4.3.0 when it
+ * carries a V4 shape, otherwise 4.2.0. A favorite is stamped with this, never
+ * with the newest version, so a rollback reads every snapshot it can.
+ */
+export function contractVersionFor(payload: unknown): string {
+  return v4ShapesIn(payload).length > 0 ? V4_CONTRACT_VERSION : CONTRACT_VERSION
+}
+
+/** Whether a reader of `readerVersion` can read the V4 shapes. */
+export function readsV4Shapes(readerVersion: string): boolean {
+  return readerVersion === V4_CONTRACT_VERSION
+}
+
+/**
+ * The V4 shapes in `payload` that a reader of `readerVersion` cannot read: empty
+ * when it can read all of it. The server's gate (AC-V4-002-04): a composed
+ * payload with an entry here is never sent to that reader.
+ */
+export function shapesUnreadableBy(payload: unknown, readerVersion: string): V4Shape[] {
+  return readsV4Shapes(readerVersion) ? [] : v4ShapesIn(payload)
+}
+
 /**
  * Every field of a prescription except the target, which is discriminated
  * below. Optionality mirrors the contract literally: a key the contract always
@@ -190,6 +450,11 @@ const prescriptionCommon = {
   load_type: loadGuidanceSchema,
   load_value: z.number().nullable(),
   is_interval_exercise: z.boolean(),
+
+  // V4 (4.3.0), additive: absent on every payload written before it, and a
+  // payload that omits both is byte-for-byte the 4.2.0 one.
+  load_range: loadRangeSchema.nullable().optional(),
+  load_recommendation: loadRecommendationSchema.nullable().optional(),
 }
 
 /**
@@ -325,6 +590,35 @@ export const prescriptionSchema = z
       message: 'load_value is required unless load_type is bodyweight, prior_session or none',
     },
   )
+  // V4 / `workout_exercises_load_range_states_no_scalar`. A range states no
+  // scalar: two weights are never hidden in `load_value`, and a reader that
+  // cannot read the range shows no number rather than a midpoint.
+  .refine(
+    (value) =>
+      value.load_range === null ||
+      value.load_range === undefined ||
+      (value.load_type === 'none' && value.load_value === null),
+    {
+      path: ['load_range'],
+      message: "a load range requires load_type 'none' and a null load_value",
+    },
+  )
+  // V4 / `workout_exercises_load_recommendation_matches_target`. The accepted
+  // target is the prescription's own absolute scalar, exactly.
+  .refine(
+    (value) => {
+      const accepted = value.load_recommendation?.accepted
+      return (
+        accepted === null ||
+        accepted === undefined ||
+        (value.load_type === 'absolute' && value.load_value === accepted.load.value)
+      )
+    },
+    {
+      path: ['load_recommendation', 'accepted'],
+      message: "an accepted target is the prescription's absolute load_value",
+    },
+  )
 
 /**
  * Check 6, both halves of it, and the reason the block level exists at all:
@@ -424,15 +718,58 @@ export const workoutBlockSchema = z
     }
   })
 
-export const workoutSectionSchema = z.strictObject({
-  section_type: sectionTypeSchema,
-  // `workout_sections.section_title`, `btrim(...) <> ''`.
-  section_title: nonBlank,
-  section_notes: z.string().nullable(),
-  // A section with no blocks is a heading. Nothing renders it and nothing can
-  // be performed in it.
-  blocks: z.array(workoutBlockSchema).min(1),
-})
+export const workoutSectionSchema = z
+  .strictObject({
+    section_type: sectionTypeSchema,
+    // `workout_sections.section_title`, `btrim(...) <> ''`.
+    section_title: nonBlank,
+    section_notes: z.string().nullable(),
+    // A structured section needs at least one block: one with none is a
+    // heading, and nothing renders it or can be performed in it. A guide
+    // section (V4) carries its guide instead and no blocks — never an empty
+    // exercise block standing in for the guide.
+    blocks: z.array(workoutBlockSchema),
+    // V4 (4.3.0), additive: the saved Warm-up or Cooldown guide.
+    preparation_guide: preparationGuideSchema.nullable().optional(),
+  })
+  .superRefine((section, ctx) => {
+    const guide = section.preparation_guide
+    if (guide === null || guide === undefined) {
+      if (section.blocks.length === 0) {
+        ctx.addIssue({
+          code: 'too_small',
+          origin: 'array',
+          minimum: 1,
+          inclusive: true,
+          path: ['blocks'],
+          message: 'Too small: expected array to have >=1 items',
+        })
+      }
+      return
+    }
+
+    const type = section.section_type
+    if (type !== 'warmup' && type !== 'cooldown') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['preparation_guide'],
+        message: `a preparation guide belongs to a warmup or cooldown section, not '${type}'`,
+      })
+    } else if (guide.title !== PREPARATION_GUIDE_TITLES[type]) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['preparation_guide', 'title'],
+        message: `a ${type} guide is titled '${PREPARATION_GUIDE_TITLES[type]}'`,
+      })
+    }
+    if (section.blocks.length > 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['blocks'],
+        message: 'a guide section carries its guide and no blocks',
+      })
+    }
+  })
 
 export const generationOutputSchema = z.strictObject({
   // `workout_sessions.title`, `btrim(...) <> ''`.
@@ -536,6 +873,32 @@ export const swapRequestSchema = z.discriminatedUnion('mode', [
 ])
 
 /**
+ * V4 TASK-016 (REQ-008, AC-V4-008-06): one section of the workout Review holds,
+ * regenerated before the session exists.
+ *
+ * Nothing has been written while Review is open, so the composition travels as
+ * the context it is: the section to replace (by position) and the work that is
+ * staying around it. It is never what is eligible — the function reads the
+ * athlete's constraints and the program's candidates for that section itself,
+ * as generation and the swap do — and the function writes nothing: Review's
+ * Start persists whatever the athlete settles on, as it always has.
+ */
+export const sectionRegenerationRequestSchema = z.strictObject({
+  request_id: requestIdSchema,
+  mode: z.literal('section'),
+  /** The section's position in `acceptance.workout.sections`. */
+  section_index: nonNegativeInt,
+  acceptance: z.lazy(() => sessionAcceptanceSchema),
+})
+
+/** What `generate-section` takes: a swap in a saved session, or a section on Review. */
+export const generateSectionRequestSchema = z.discriminatedUnion('mode', [
+  singleSwapRequestSchema,
+  unitSwapRequestSchema,
+  sectionRegenerationRequestSchema,
+])
+
+/**
  * One failure the boundary found, flattened to the two things a caller can act
  * on. It is a wire shape as well as a local one: GEN-01's envelope answers a
  * malformed body with this list, which is the difference between "validation
@@ -569,6 +932,47 @@ export const GENERATION_ERROR_ACCEPT = 'application/json; generation-errors=2'
 
 /** Lower-only budget for a controlled acceptance run on the ordinary authenticated route. */
 export const GENERATION_SINGLE_ATTEMPT_ACCEPT = `${GENERATION_ERROR_ACCEPT}; generation-attempts=1`
+
+/**
+ * V4 (AC-V4-002-04): a client that reads the 4.3.0 shapes says so in the same
+ * Accept header, as one more exact capability. An older server ignores an
+ * Accept it does not recognise, and an older client never sends it, so the
+ * server treats every other Accept as a 4.2.0 reader and never emits a guide,
+ * range, recommendation or request meaning to it.
+ */
+export const WORKOUT_CONTRACT_PARAMETER = 'workout-contract'
+export const GENERATION_V4_ACCEPT = `${GENERATION_ERROR_ACCEPT}; ${WORKOUT_CONTRACT_PARAMETER}=${V4_CONTRACT_VERSION}`
+export const GENERATION_V4_SINGLE_ATTEMPT_ACCEPT = `${GENERATION_SINGLE_ATTEMPT_ACCEPT}; ${WORKOUT_CONTRACT_PARAMETER}=${V4_CONTRACT_VERSION}`
+
+/** What an Accept header asks of a generation function. */
+export interface GenerationAccept {
+  /** The closed `failure` subtype and `retryable` restriction may be sent. */
+  readonly errorsV2: boolean
+  /** The lower-only single-attempt budget (generate-workout only). */
+  readonly singleAttempt: boolean
+  /** The newest composed contract the client reads. */
+  readonly readerContract: string
+}
+
+/**
+ * The capabilities an Accept header names. Exact values only, as before: a
+ * near-miss (`generation-attempts=3`, a capability without its prerequisite)
+ * names none of them and is answered as the oldest client.
+ */
+export function generationAccept(accept: string | null): GenerationAccept {
+  switch (accept) {
+    case GENERATION_ERROR_ACCEPT:
+      return { errorsV2: true, singleAttempt: false, readerContract: CONTRACT_VERSION }
+    case GENERATION_SINGLE_ATTEMPT_ACCEPT:
+      return { errorsV2: true, singleAttempt: true, readerContract: CONTRACT_VERSION }
+    case GENERATION_V4_ACCEPT:
+      return { errorsV2: true, singleAttempt: false, readerContract: V4_CONTRACT_VERSION }
+    case GENERATION_V4_SINGLE_ATTEMPT_ACCEPT:
+      return { errorsV2: true, singleAttempt: true, readerContract: V4_CONTRACT_VERSION }
+    default:
+      return { errorsV2: false, singleAttempt: false, readerContract: CONTRACT_VERSION }
+  }
+}
 
 export const errorResponseSchema = z.strictObject({
   code: z.enum(Object.values(ErrorCode) as [ErrorCode, ...ErrorCode[]]),
@@ -611,6 +1015,18 @@ export const generationSuccessSchema = z.strictObject({
  */
 export const generationResponseSchema = z.union([generationSuccessSchema, errorResponseSchema])
 
+/**
+ * V4 TASK-016: a regenerated section's answer — the whole composition with that
+ * one section replaced and its duration rechecked, re-parsed by the same
+ * acceptance schema generation answers with.
+ */
+export const sectionRegenerationSuccessSchema = z.strictObject({
+  requestId: requestIdSchema,
+  mode: z.literal('section'),
+  section_index: nonNegativeInt,
+  acceptance: z.lazy(() => sessionAcceptanceSchema),
+})
+
 /** Narrows a parsed response without re-reading its fields by hand. */
 export function isErrorResponse(
   response: GenerationResponse,
@@ -628,6 +1044,16 @@ export function isErrorResponse(
 // the row it already understands. Unknown keys are dropped, known ones are
 // checked.
 
+/**
+ * A V4 jsonb column as a row carries it (TASK-002): opaque here and parsed by
+ * version in `src/state/v4-contracts.ts`, so a document this build cannot read
+ * never makes the row around it unreadable. Optional and not defaulted: a row
+ * from a project the V4 migration has not reached has no key at all, and it
+ * parses to exactly the object it parsed to before — absent, like `null`, is
+ * the legacy shape to every reader.
+ */
+const storedV4Document = z.unknown().optional()
+
 /** `profiles` (DATA-01b §3). NULL is "not answered", never a sentinel. */
 export const profileSchema = z.object({
   id: z.uuid(),
@@ -642,6 +1068,10 @@ export const profileSchema = z.object({
   // NULL means onboarding is incomplete. A *failed* profile read is an error
   // state and never this null — that distinction is defect D1.
   onboarded_at: timestamp.nullable(),
+  // V4 (TASK-002): the setup defaults version that supplied goal_preset and
+  // enabled_sections. NULL is a profile answered in the legacy interview, or a
+  // row read from a project the V4 migration has not reached.
+  program_defaults_version: nonBlank.nullable().default(null),
 })
 
 /**
@@ -769,6 +1199,41 @@ export const onboardingCommitSchema = z.object({
 })
 
 /**
+ * V4 (TASK-002, REQ-003): the program values the equipment-centred setup
+ * commits for a first setup, and the version that names them. They are
+ * internal defaults rather than answers, and `complete_setup` stamps the
+ * version on the profile so no reader takes them for self-reported values. No
+ * Experience level is among them: none is asked, and none is invented.
+ */
+export const V4_SETUP_DEFAULTS = {
+  defaults_version: 'v4-setup-defaults.1',
+  goal_preset: 'balanced',
+  enabled_sections: ['warmup', 'primary_lift', 'accessory', 'core', 'conditioning', 'cooldown'],
+} as const satisfies {
+  defaults_version: string
+  goal_preset: z.infer<typeof goalPresetSchema>
+  enabled_sections: readonly z.infer<typeof sectionTypeSchema>[]
+}
+
+/**
+ * What `complete_setup` is called with (V4): the place, its equipment and the
+ * named program defaults. Strict, and deliberately without an
+ * `experience_level` key — a payload carrying one is refused rather than
+ * stored — and without a limitations step: existing constraints are left as
+ * they are. Answered with the same `{ profile, location }` as
+ * `onboardingCommitSchema`.
+ */
+export const setupCommitSchema = z.strictObject({
+  location_name: nonBlank,
+  location_tier: equipmentTierSchema,
+  /** Equipment ids, as the catalog spells them. Unordered, and may be empty. */
+  equipment: z.array(nonBlank),
+  goal_preset: goalPresetSchema,
+  enabled_sections: z.array(sectionTypeSchema).min(1),
+  defaults_version: nonBlank,
+})
+
+/**
  * `user_constraints` (DATA-05 §2), discriminated on `scope`, which is how the
  * table's two target CHECKs — exactly one target, and it is the one the scope
  * names — become a shape rather than a runtime assertion. There is no
@@ -869,6 +1334,11 @@ export const sessionAcceptanceSchema = z.strictObject({
    */
   is_deload: z.boolean().default(false),
   workout: generationOutputSchema,
+  /**
+   * V4 (4.3.0), additive: what the request meant. Absent on every acceptance
+   * written before it, which reads as a legacy request (`requestMeaningOf`).
+   */
+  request_meaning: requestMeaningSchema.nullable().optional(),
 })
 
 /** `workout_sessions` (DATA-01c §3, plus SES-01a's `abandoned_at`). */
@@ -904,10 +1374,23 @@ export const workoutSessionRowSchema = z.object({
   mood: z.int().min(1).max(5).nullable(),
   session_notes: z.string().nullable(),
   counts_for_streak: z.boolean(),
+  // V4 (TASK-002): `requestMeaningOf` reads it; null is a legacy request.
+  request_meaning: storedV4Document,
+})
+
+/**
+ * A history row: the session, plus — V4 TASK-007 — the section types its
+ * composition holds, embedded by the history read (`workout_sections`). Optional:
+ * a row read any other way has none, and the session's own fields are
+ * unchanged. Only what a list needs to tell whether Intensity had an applied
+ * conditioning effect; a label is never claimed without it.
+ */
+export const historySessionRowSchema = workoutSessionRowSchema.extend({
+  workout_sections: z.array(z.object({ section_type: sectionTypeSchema })).optional(),
 })
 
 /** A page of sessions, as HIST-01's history read returns them. */
-export const workoutSessionListSchema = z.array(workoutSessionRowSchema)
+export const workoutSessionListSchema = z.array(historySessionRowSchema)
 
 /** `workout_sections` (DATA-01c §4). */
 export const workoutSectionRowSchema = z.object({
@@ -919,6 +1402,8 @@ export const workoutSectionRowSchema = z.object({
   order_index: nonNegativeInt,
   section_title: nonBlank,
   section_notes: z.string().nullable(),
+  // V4 (TASK-002): `sectionPreparation` reads it; null is a structured section.
+  preparation_guide: storedV4Document,
 })
 
 /** `workout_blocks` (DATA-01c §5). The clock, once, for the whole block. */
@@ -974,6 +1459,10 @@ export const workoutExerciseRowSchema = z.object({
   revision_status: revisionStatusSchema,
   execution_status: executionStatusSchema,
   exercise_notes: z.string().nullable(),
+  // V4 (TASK-002): `prescribedLoadTarget` / `readLoadRecommendation` read
+  // them; null is the legacy single load_type/load_value prescription.
+  load_range: storedV4Document,
+  load_recommendation: storedV4Document,
 })
 
 /**
@@ -1232,6 +1721,19 @@ export const sessionReconstructionSchema = z.object({
 })
 
 /**
+ * Workout v4 TASK-008 (REQ-010): `session_as_performed` as the confirmed
+ * observation reader reads it — the same envelope, with the session's
+ * `is_deload` tag kept. `workoutSessionRowSchema` does not name the tag (no
+ * screen reads it, so it is stripped), but capacity evidence must: anchor
+ * evidence has excluded a deload since OVR-01a, and the reader keeps that
+ * meaning. Required, not defaulted: the column is NOT NULL, and a read that
+ * lacks it is malformed rather than "not a deload".
+ */
+export const performedEvidenceSchema = sessionReconstructionSchema.extend({
+  session: workoutSessionRowSchema.extend({ is_deload: z.boolean() }),
+})
+
+/**
  * A page of `streak_sessions(...)` (SES-01c): one completed session each, in
  * the three columns a streak is derived from. `completed_at` is not nullable
  * here where the row schema has it nullable, because the function's own
@@ -1338,6 +1840,10 @@ export const SNAPSHOT_SCHEMAS: Readonly<Record<string, typeof workoutSnapshotSch
   // both: a 4.1.0 snapshot has no `ladder_timing` and is a legacy block.
   [LEGACY_CONTRACT_VERSION]: workoutSnapshotSchema,
   [CONTRACT_VERSION]: workoutSnapshotSchema,
+  // 4.3.0 (V4, TASK-002) only adds optional keys too. A favorite is stamped
+  // 4.3.0 only when it carries one of them (`contractVersionFor`), so a client
+  // rolled back to 4.2.0 still restores every favorite that does not.
+  [V4_CONTRACT_VERSION]: workoutSnapshotSchema,
 }
 
 /** The schema for a stated version, or `null` when this build cannot read it. */
@@ -1657,6 +2163,229 @@ export const conditioningHistoryRowSchema = z.object({
 export const conditioningHistorySchema = z.array(conditioningHistoryRowSchema)
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Prepared training context — TASK-002 storage for REQ-011 / REQ-013
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// `training_contexts` holds a reproducible derivative of confirmed
+// observations and accepted prescriptions: one record per comparable movement
+// context and one compact dated multi-session summary per user. The row is
+// parsed here; its `payload` is parsed separately by `kind` and `version`, the
+// way a favorite's snapshot is, so a payload this build cannot read never
+// makes the record unreadable. Only a `ready` record carries a usable result.
+
+export const trainingContextKindSchema = z.enum(Constants.public.Enums.training_context_kind)
+export const trainingContextStatusSchema = z.enum(Constants.public.Enums.training_context_status)
+
+/** A `training_contexts` row, mirroring the table's CHECKs. */
+export const trainingContextRowSchema = z
+  .object({
+    id: z.uuid(),
+    user_id: z.uuid(),
+    kind: trainingContextKindSchema,
+    context_key: nonBlank,
+    exercise_id: nonBlank.nullable(),
+    equipment_used: nonBlank.nullable(),
+    policy_version: nonBlank,
+    status: trainingContextStatusSchema,
+    source_revision: safeRevision,
+    evidence_digest: sha256Hex.nullable(),
+    payload: storedV4Document,
+    error_code: z.string().nullable(),
+    requested_at: timestamp,
+    processed_at: timestamp.nullable(),
+    created_at: timestamp,
+    updated_at: timestamp,
+  })
+  .refine(
+    (row) =>
+      row.kind === 'movement'
+        ? row.exercise_id !== null && row.equipment_used !== null
+        : row.exercise_id === null && row.equipment_used === null,
+    { path: ['exercise_id'], message: 'a movement context names its movement; the summary names none' },
+  )
+
+export const trainingContextListSchema = z.array(trainingContextRowSchema)
+
+/**
+ * One comparable movement context, version 1: its programming role and
+ * format, how much confirmed evidence it rests on and when, the demonstrated
+ * working load/rep reference, the advisory decision and any supported
+ * conditioning range. Resistance and conditioning evidence stay separate
+ * fields; nothing here is a single capacity number.
+ */
+export const TRAINING_CONTEXT_PAYLOAD_VERSION = 1
+export const movementContextPayloadSchema = z.strictObject({
+  version: z.literal(TRAINING_CONTEXT_PAYLOAD_VERSION),
+  role: sessionFunctionSchema,
+  structure_type: structureTypeSchema,
+  evidence: z.strictObject({
+    first_date: z.iso.date().nullable(),
+    last_date: z.iso.date().nullable(),
+    session_count: nonNegativeInt,
+    complete_attempt_count: nonNegativeInt,
+    observation_count: nonNegativeInt,
+  }),
+  /** The demonstrated working load and reps, on the date shown — never a suggestion. */
+  reference: z
+    .strictObject({
+      load: loadAmountSchema,
+      reps: positiveInt.nullable(),
+      date: z.iso.date(),
+    })
+    .nullable(),
+  decision: advisoryDecisionSchema.nullable(),
+  conditioning_range: loadRangeSchema.nullable(),
+  /**
+   * V4 TASK-013: the last day an `increase` decision holds without newer
+   * evidence — TASK-011's own `increaseValidThrough`, carried so a reader
+   * never honours an increase the engine has let lapse. Null for every other
+   * kind. Absent on a record written before it was carried: such an increase
+   * is not honoured (`preparedMovementGuidance` holds the reference).
+   */
+  increase_valid_through: z.iso.date().nullable().optional(),
+})
+
+/**
+ * The compact dated multi-session summary, version 1: attempt/session counts
+ * and spacing over dated periods (so attendance frequencies stay
+ * distinguishable) and the recent sessions' focus, patterns, conditioning share
+ * of allotted time and purposeful core. Unknown stays null; no quota, window or
+ * weighting is implied.
+ */
+export const sessionSummaryPayloadSchema = z.strictObject({
+  version: z.literal(TRAINING_CONTEXT_PAYLOAD_VERSION),
+  as_of: z.iso.date(),
+  periods: z.array(
+    z.strictObject({
+      start: z.iso.date(),
+      end: z.iso.date(),
+      session_count: nonNegativeInt,
+      completed_count: nonNegativeInt,
+    }),
+  ),
+  sessions: z.array(
+    z.strictObject({
+      date: z.iso.date(),
+      session_focus: sessionFocusSchema,
+      completed: z.boolean(),
+      patterns: z.array(movementPatternSchema),
+      /** Share of the session's allotted time spent on conditioning, 0–1; null unknown. */
+      conditioning_share: z.number().min(0).max(1).nullable(),
+      purposeful_core: z.boolean().nullable(),
+    }),
+  ),
+})
+
+/**
+ * The compact structured context generation receives (REQ-013), version 1:
+ * the summary and the relevant movement guidance, each carrying the status of
+ * the record it came from so a consumer can refuse a stale increase. Absent
+ * (`null` at the call site) keeps the ordinary baseline. Its size bound is
+ * declared with the lookup that fills it (TASK-013:
+ * `PREPARED_CONTEXT_BOUND` in `src/state/v4-generation-context.ts`).
+ */
+export const COMPACT_TRAINING_CONTEXT_VERSION = 1
+export const compactTrainingContextSchema = z.strictObject({
+  version: z.literal(COMPACT_TRAINING_CONTEXT_VERSION),
+  summary: sessionSummaryPayloadSchema.nullable(),
+  movements: z.array(
+    z.strictObject({
+      exercise_id: nonBlank,
+      equipment: nonBlank,
+      status: trainingContextStatusSchema,
+      role: sessionFunctionSchema,
+      reference: movementContextPayloadSchema.shape.reference,
+      decision: advisoryDecisionSchema.nullable(),
+      conditioning_range: loadRangeSchema.nullable(),
+      /**
+       * V4 TASK-013: the record's `training_contexts.context_key` (TASK-011's
+       * `advisoryContextKey`: section, format, unit and rep band). The lookup
+       * always sets it; the request states guidance only for an entry whose key
+       * names the section and rep band it applies to.
+       */
+      context_key: nonBlank.optional(),
+    }),
+  ),
+})
+
+/**
+ * V4 TASK-012 (REQ-011): the prepared-context refresh a saving call carries —
+ * `complete_session_with_context` and `mutate_set_observation_with_context`
+ * (migration 32) store it in the save's own transaction. Computed by the app
+ * with TASK-011's engine (`src/state/v4-prepared-context.ts`); the database
+ * checks `observations` against the saving session's confirmed set logs and
+ * stores the records, or records the failure, without ever failing the save.
+ */
+export const TRAINING_CONTEXT_REFRESH_VERSION = 1
+
+/** The summary's one record per user (`training_contexts.context_key`). */
+export const SESSION_SUMMARY_CONTEXT_KEY = 'session_summary'
+
+/** The most records one refresh may carry (the evidence window bounds it far lower). */
+export const REFRESH_RECORDS_MAX = 1000
+
+/** One confirmed observation of the saving session: the row and its migration 28 revision. */
+export const observationIdentitySchema = z.strictObject({ id: z.uuid(), revision: safeRevision })
+
+/** One computed record, in `training_contexts`' own columns. */
+export const preparedContextRecordSchema = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('movement'),
+    context_key: nonBlank,
+    exercise_id: nonBlank,
+    equipment_used: nonBlank,
+    policy_version: nonBlank,
+    evidence_digest: sha256Hex,
+    /** The stored record's `source_revision` this refresh was computed against (0: none stored). */
+    base_revision: safeRevision,
+    payload: movementContextPayloadSchema,
+  }),
+  z.strictObject({
+    kind: z.literal('session_summary'),
+    context_key: z.literal(SESSION_SUMMARY_CONTEXT_KEY),
+    exercise_id: z.null(),
+    equipment_used: z.null(),
+    policy_version: nonBlank,
+    evidence_digest: sha256Hex,
+    base_revision: safeRevision,
+    payload: sessionSummaryPayloadSchema,
+  }),
+])
+
+/**
+ * What the completion or the observation write carries: the computed records
+ * and the observations they were computed from, or a failure the database
+ * records against the affected records while the save itself still succeeds.
+ */
+export const trainingContextRefreshSchema = z.discriminatedUnion('status', [
+  z.strictObject({
+    version: z.literal(TRAINING_CONTEXT_REFRESH_VERSION),
+    status: z.literal('computed'),
+    session_id: z.uuid(),
+    /** The evaluation date: the newest confirmed session's training day. */
+    as_of: z.iso.date(),
+    observations: z.array(observationIdentitySchema),
+    records: z.array(preparedContextRecordSchema).max(REFRESH_RECORDS_MAX),
+  }),
+  z.strictObject({
+    version: z.literal(TRAINING_CONTEXT_REFRESH_VERSION),
+    status: z.literal('failed'),
+    session_id: z.uuid(),
+    error_code: z.string().regex(/^[a-z0-9_]{1,64}$/),
+  }),
+])
+
+/** What the saving call answers about the refresh, beside its own outcome. */
+export const trainingContextOutcomeSchema = z.object({
+  status: z.enum(['refreshed', 'stale', 'failed', 'skipped']),
+  written: z.int().min(0).optional(),
+  unchanged: z.int().min(0).optional(),
+  marked: z.int().min(0).optional(),
+  reason: z.string().optional(),
+  error_code: z.string().optional(),
+})
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Parsing at the boundary
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -1732,6 +2461,9 @@ export type SchemaIssue = z.infer<typeof schemaIssueSchema>
 export type GenerationResponse = z.infer<typeof generationResponseSchema>
 export type SwapMode = z.infer<typeof swapModeSchema>
 export type SwapRequest = z.infer<typeof swapRequestSchema>
+export type SectionRegenerationRequest = z.infer<typeof sectionRegenerationRequestSchema>
+export type GenerateSectionRequest = z.infer<typeof generateSectionRequestSchema>
+export type SectionRegenerationSuccess = z.infer<typeof sectionRegenerationSuccessSchema>
 export type SwapRevision = z.infer<typeof swapRevisionSchema>
 export type SwapSuccess = z.infer<typeof swapSuccessSchema>
 export type SwapResponse = z.infer<typeof swapResponseSchema>
@@ -1745,6 +2477,7 @@ export type OnboardingCommit = z.infer<typeof onboardingCommitSchema>
 export type UserConstraintRow = z.infer<typeof userConstraintRowSchema>
 export type SessionAcceptance = z.infer<typeof sessionAcceptanceSchema>
 export type WorkoutSessionRow = z.infer<typeof workoutSessionRowSchema>
+export type HistorySessionRow = z.infer<typeof historySessionRowSchema>
 export type WorkoutSectionRow = z.infer<typeof workoutSectionRowSchema>
 export type WorkoutBlockRow = z.infer<typeof workoutBlockRowSchema>
 export type WorkoutExerciseRow = z.infer<typeof workoutExerciseRowSchema>
@@ -1774,9 +2507,31 @@ export type FavoriteResult = z.infer<typeof favoriteResultSchema>
 export type ReviewHandoff = z.infer<typeof reviewHandoffSchema>
 export type ReconstructionKind = z.infer<typeof reconstructionKindSchema>
 export type SessionReconstruction = z.infer<typeof sessionReconstructionSchema>
+export type PerformedEvidence = z.infer<typeof performedEvidenceSchema>
 export type SessionOutcome = z.infer<typeof sessionOutcomeSchema>
 export type SessionTransition = z.infer<typeof sessionTransitionSchema>
 export type BlockSwapOutcome = z.infer<typeof blockSwapOutcomeSchema>
 export type BlockSwapResult = z.infer<typeof blockSwapResultSchema>
 export type SessionFunction = z.infer<typeof sessionFunctionSchema>
 export type AnchorRelationship = z.infer<typeof anchorRelationshipSchema>
+export type LoadAmount = z.infer<typeof loadAmountSchema>
+export type LoadRange = z.infer<typeof loadRangeSchema>
+export type AdvisoryDecisionKind = z.infer<typeof advisoryDecisionKindSchema>
+export type EvidenceIdentity = z.infer<typeof evidenceIdentitySchema>
+export type AdvisoryDecision = z.infer<typeof advisoryDecisionSchema>
+export type AcceptedTargetSource = z.infer<typeof acceptedTargetSourceSchema>
+export type LoadRecommendation = z.infer<typeof loadRecommendationSchema>
+export type CatalogMovementRef = z.infer<typeof catalogMovementRefSchema>
+export type SavedPreparationGuide = z.infer<typeof preparationGuideSchema>
+export type RequestMeaning = z.infer<typeof requestMeaningSchema>
+export type SetupCommit = z.infer<typeof setupCommitSchema>
+export type TrainingContextKind = z.infer<typeof trainingContextKindSchema>
+export type TrainingContextStatus = z.infer<typeof trainingContextStatusSchema>
+export type TrainingContextRow = z.infer<typeof trainingContextRowSchema>
+export type MovementContextPayload = z.infer<typeof movementContextPayloadSchema>
+export type SessionSummaryPayload = z.infer<typeof sessionSummaryPayloadSchema>
+export type CompactTrainingContext = z.infer<typeof compactTrainingContextSchema>
+export type ObservationIdentity = z.infer<typeof observationIdentitySchema>
+export type PreparedContextRecord = z.infer<typeof preparedContextRecordSchema>
+export type TrainingContextRefresh = z.infer<typeof trainingContextRefreshSchema>
+export type TrainingContextOutcome = z.infer<typeof trainingContextOutcomeSchema>

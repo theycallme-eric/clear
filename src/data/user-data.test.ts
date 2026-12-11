@@ -26,6 +26,9 @@ const PROFILE_ROW = {
   enabled_sections: ['warmup', 'primary_lift'],
   weight_unit: 'kg',
   onboarded_at: TIMESTAMP,
+  // V4 (TASK-002): the column the migrated table returns; null is a profile
+  // answered in the legacy interview.
+  program_defaults_version: null,
 }
 
 const LOCATION_ROW = {

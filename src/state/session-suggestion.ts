@@ -3,8 +3,11 @@
  *
  * This is the client half of what the previous app called `suggest_anchor()`
  * and what DATA_MODEL §3's cascade renames `suggest_session_focus()`: the
- * least-recently-trained focus, plus an intensity read off recent history. It
- * is written here rather than as an RPC for the reason SES-01c's streak and
+ * least-recently-trained focus. V4 TASK-007 (REQ-007) removed the intensity it
+ * used to average off recent sessions' prescribed `effective_intensity`: the
+ * slider is a daily conditioning-demand choice, never a preference averaged
+ * from old prescriptions, and nothing here feeds generation one. It is written
+ * here rather than as an RPC for the reason SES-01c's streak and
  * HOME-01's week strip are written here — the input is the page of sessions
  * Home has already fetched, so a second round trip would be a second answer to
  * a question the rows in hand settle, and a formula nobody can execute on a
@@ -42,24 +45,17 @@
  *     older than that, there is no suggestion — and `suggestionEligibility`
  *     tells the two apart (`no-completed-history`, `stale-history`) so that no
  *     caller has to infer the reason from a `null`. An unstarted or abandoned
- *     session is not completed evidence, and an intensity averaged from a
- *     training block three months old is a claim about a person who has since
- *     stopped.
+ *     session is not completed evidence, and a focus read off a training block
+ *     three months old is a claim about a person who has since stopped.
  *
- * Nothing here navigates or remembers. The prefilled destination is
- * `generatePath` in `state/generation-form.ts`, because what a prefilled draft
- * *is* belongs to the form; the dismissal below is a `localStorage`
+ * Nothing here navigates or remembers. The dismissal below is a `localStorage`
  * convenience on the same terms as `workout-persistence.ts` — unreadable or
  * malformed is simply ignored.
  *
  * Spec: `docs/specs/DATA_MODEL.md` §3.
  */
 import { Constants, type Enums } from '../data/database.types'
-import {
-  generatePath,
-  nextWorkoutPath,
-  type GenerationPrefill,
-} from './generation-form'
+import { nextWorkoutPath } from './generation-form'
 import { FOCUS_PATTERNS } from './focus-patterns'
 import { formatFocus, historyEntries, type HistoryEntry, type HistorySessionEntry } from './history'
 import type { WorkoutSessionRow } from './schemas'
@@ -96,13 +92,6 @@ export const SUGGESTION_RECENCY_DAYS = 21
  * history rather than a week, so the ceiling is a fortnight.
  */
 export const NEVER_TRAINED_STALENESS_DAYS = 14
-
-/** Completed sessions the intensity suggestion averages over, newest first. */
-export const INTENSITY_HISTORY_COUNT = 3
-
-/** The intensity bound `workout_sessions` itself holds. */
-const INTENSITY_MIN = 1
-const INTENSITY_MAX = 10
 
 export interface SuggestionOptions {
   /** The instant "today" is read at. Injected, so the derivation stays pure. */
@@ -206,22 +195,22 @@ export function patternStaleness(
 // The suggestion
 // ─────────────────────────────────────────────────────────────────────────────
 
+/**
+ * What to train next: a focus and why. No intensity (V4 TASK-007, REQ-007):
+ * averaging old prescribed intensity is neither a conditioning preference nor
+ * a generation input, so the suggestion carries none and Generate starts the
+ * slider where the program does.
+ */
 export interface SessionSuggestion {
   readonly focus: SessionFocus
   /** `Lower body` — the focus as a person reads it. */
   readonly focusLabel: string
-  readonly intensity: number
   /** The focus's own staleness, for the copy that says how long it has been. */
   readonly focusStaleness: FocusStaleness
   /** The stalest pattern this focus would train. The requirement's precision. */
   readonly patternStaleness: PatternStaleness
   /** `No hinge in 11 days.` — pattern-level, never only "no lower body". */
   readonly reason: string
-  /** Why this intensity and not another. A number with no account is a guess. */
-  readonly intensityReason: string
-  readonly prefill: GenerationPrefill
-  /** `/generate?focus=lower_body&intensity=7` — where tapping it goes. */
-  readonly path: string
 }
 
 /**
@@ -274,20 +263,12 @@ function recommend(
     admitted.includes(candidate.value),
   )[0]
 
-  const recent = completed.slice(0, INTENSITY_HISTORY_COUNT)
-  const intensity = meanIntensity(recent)
-  const prefill: GenerationPrefill = { focus, intensity }
-
   return {
     focus,
     focusLabel: formatFocus(focus),
-    intensity,
     focusStaleness: focusStale,
     patternStaleness: patternStale,
     reason: stalenessSentence(patternStale),
-    intensityReason: `Your last ${countWord(recent.length, 'session')} averaged intensity ${intensity}.`,
-    prefill,
-    path: generatePath(prefill),
   }
 }
 
@@ -301,27 +282,6 @@ export function suggestSessionFocus(
 ): SessionFocus | null {
   if (!hasEnoughHistory(rows, options)) return null
   return focusStaleness(rows, options)[0]?.value ?? null
-}
-
-/**
- * The intensity recent history supports: the mean of the last
- * `INTENSITY_HISTORY_COUNT` completed sessions' `effective_intensity`, rounded.
- *
- * `effective_intensity` rather than `requested_intensity` — what the user
- * actually trained at, including any deload adjustment (OVR-04) — because this
- * answers "what have you been sustaining", not "what did you ask for". It is
- * continuity rather than a target: a number that drifts up on its own would be
- * the app prescribing progression it has no evidence for, and the goal chosen
- * on the Generate screen clamps whatever lands here to its own range anyway.
- */
-export function suggestedIntensity(
-  rows: readonly WorkoutSessionRow[],
-  options: SuggestionOptions = {},
-): number | null {
-  const recent = completedSessions(rows, options).slice(0, INTENSITY_HISTORY_COUNT)
-  if (recent.length === 0) return null
-
-  return meanIntensity(recent)
 }
 
 /**
@@ -592,7 +552,7 @@ function trainingSessions(
     .filter((entry) => entry.status !== 'unstarted')
 }
 
-/** Sessions that finished, newest first. The intensity evidence, and the gate's. */
+/** Sessions that finished, newest first. The gate's evidence. */
 function completedSessions(
   rows: readonly WorkoutSessionRow[],
   options: SuggestionOptions,
@@ -600,14 +560,6 @@ function completedSessions(
   return historyEntries(rows, options)
     .filter(isSessionEntry)
     .filter((entry) => entry.status === 'completed')
-}
-
-/** The rounded mean of a non-empty run of sessions, inside the column's bound. */
-function meanIntensity(sessions: readonly HistorySessionEntry[]): number {
-  const total = sessions.reduce((sum, entry) => sum + entry.intensity, 0)
-  const mean = Math.round(total / sessions.length)
-
-  return Math.min(INTENSITY_MAX, Math.max(INTENSITY_MIN, mean))
 }
 
 function isSessionEntry(entry: HistoryEntry): entry is HistorySessionEntry {

@@ -1,19 +1,22 @@
 import { describe, expect, it } from 'vitest'
 
 import { sessionRead } from '../state/progression'
-import { applyLoadOverrides, prescriptionSiteKey, reviewLoadSuggestions } from '../state/load-suggestions'
+import { prescriptionSiteKey } from '../state/load-suggestions'
+import { acceptTargets, preparedTargets } from '../state/v4-accepted-target'
+import { ADVISORY_POLICY_VERSION } from '../state/v4-prepared-versions'
 import { createSessionsClient } from '../data/sessions'
-import { anchorRow, evidenceRows, suggestionAcceptance } from './load-suggestion-fixtures'
+import { suggestionAcceptance } from './load-suggestion-fixtures'
+import { rowPayload, targetContextRow } from './v4-target-fixtures'
 import { createSessionDouble } from './session-double'
 import type { GenerationOutput, Prescription } from '../state/schemas'
 import {
   DELOAD_ANCHOR_FACTOR,
+  LIFTING_TARGET_RIR,
   fillFields,
   fillSuggestedLoads,
   resolveTargetRir,
   suggestedLoadFields,
   targetRepsOf,
-  targetRirFor,
   type AnchorFact,
 } from '../../supabase/functions/_shared/weight-fill.ts'
 import { promptInput, TODAY } from './generation-prompt-fixtures'
@@ -111,35 +114,41 @@ describe('which rep target a load is inverted at', () => {
 })
 
 describe('the target RIR', () => {
-  it('follows the system prompt’s own intensity bands', () => {
-    expect(targetRirFor(1)).toBe(5)
-    expect(targetRirFor(5)).toBe(3)
-    expect(targetRirFor(8)).toBe(2)
-    expect(targetRirFor(10)).toBe(1)
+  // Was "follows the system prompt’s own intensity bands" (intensity 1 → RIR 5 …
+  // 10 → RIR 1). V4 TASK-007 (REQ-007): Intensity is conditioning demand only,
+  // so the lifting RIR no longer reads it; the ordinary value is the lighter end
+  // of LOAD GUIDANCE's RIR 2–3.
+  it('inverts at the ordinary lifting RIR whatever the intensity, which is not an argument', () => {
+    expect(LIFTING_TARGET_RIR).toBe(3)
+    expect(resolveTargetRir.length).toBe(2)
+    expect(resolveTargetRir(prescription({ load_type: 'prior_session', load_value: null }), 'normal')).toEqual(
+      { rir: LIFTING_TARGET_RIR, rpeCap: null },
+    )
   })
 
   it('honours an RIR the model stated, which is a prescription and not a weight', () => {
-    expect(resolveTargetRir(prescription({ load_type: 'rir', load_value: 4 }), 8, 'normal')).toEqual(
+    expect(resolveTargetRir(prescription({ load_type: 'rir', load_value: 4 }), 'normal')).toEqual(
       { rir: 4, rpeCap: null },
     )
   })
 
-  it('falls back to the intensity when the model gave a percentage instead', () => {
+  // Was "falls back to the intensity when the model gave a percentage instead".
+  it('falls back to the ordinary lifting RIR when the model gave a percentage instead', () => {
     expect(
-      resolveTargetRir(prescription({ load_type: 'percent_1rm', load_value: 75 }), 8, 'normal'),
-    ).toEqual({ rir: 2, rpeCap: null })
+      resolveTargetRir(prescription({ load_type: 'percent_1rm', load_value: 75 }), 'normal'),
+    ).toEqual({ rir: LIFTING_TARGET_RIR, rpeCap: null })
   })
 
   it('raises the floor under a directive’s cap and never lowers it', () => {
-    expect(resolveTargetRir(prescription({ load_value: 2 }), 8, 'deload')).toEqual({
+    expect(resolveTargetRir(prescription({ load_value: 2 }), 'deload')).toEqual({
       rir: 3,
       rpeCap: 7,
     })
-    expect(resolveTargetRir(prescription({ load_value: 2 }), 8, 're_entry')).toEqual({
+    expect(resolveTargetRir(prescription({ load_value: 2 }), 're_entry')).toEqual({
       rir: 2,
       rpeCap: 8,
     })
-    expect(resolveTargetRir(prescription({ load_value: 5 }), 8, 'deload').rir).toBe(5)
+    expect(resolveTargetRir(prescription({ load_value: 5 }), 'deload').rir).toBe(5)
   })
 })
 
@@ -275,22 +284,26 @@ describe('absent effort in the last session (REQ-016)', () => {
 })
 
 
-// TASK037: the live Review reader must carry an existing rule through the real
-// acceptance client, not only describe it in reason text. This uses the existing
-// local persistence double; it makes no backend or generation request.
-describe('existing rep progression reaches the next prescription', () => {
+// TASK037 carried the anchor rule's +1/+2 rep advance from Review into the
+// accepted prescription. V4 TASK-014 (REQ-014, AC-V4-014-05) retired that
+// anchor-only Review path: Review's target is the prepared decision, and V4
+// preserves the intended rep band ("do not expand 8–12 into 10–14 just to
+// display progress"). What is asserted now through the same acceptance client
+// and local persistence double: a supported target is accepted with its load
+// and provenance and the composed rep target is saved and reloaded unchanged —
+// for every target shape — and nothing is logged.
+describe('the rep target an accepted suggestion leaves as composed (V4 TASK-014)', () => {
   const key = prescriptionSiteKey(0, 0, 0)
   const shapes = [
-    { name: 'fixed', target: { target_kind: 'fixed', target_value: 8, target_min: null, target_max: null, target_sequence: null } },
-    { name: 'range', target: { target_kind: 'range', target_value: null, target_min: 6, target_max: 8, target_sequence: null } },
-    { name: 'ladder', target: { target_kind: 'sequence', target_value: null, target_min: null, target_max: null, target_sequence: [2, 4, 6] } },
+    { name: 'fixed', band: 'fixed:8', target: { target_kind: 'fixed', target_value: 8, target_min: null, target_max: null, target_sequence: null } },
+    { name: 'range', band: 'range:6-8', target: { target_kind: 'range', target_value: null, target_min: 6, target_max: 8, target_sequence: null } },
+    { name: 'ladder', band: null, target: { target_kind: 'sequence', target_value: null, target_min: null, target_max: null, target_sequence: [2, 4, 6] } },
   ] as const
   function source(target = shapes[0].target as Partial<Prescription>) {
     const acceptance = suggestionAcceptance()
-    acceptance.goal_preset = 'hypertrophy'
+    acceptance.goal_preset = 'balanced'
     const block = acceptance.workout.sections[0].blocks[0]
-    block.exercises[0] = { ...block.exercises[0], ...target } as Prescription
-    // The companion has no eligible anchor. Timed/round fields are preserved.
+    block.exercises[0] = { ...block.exercises[0], ...target, session_function: 'accessory' } as Prescription
     block.structure_type = 'superset'
     block.rep_scheme = target.target_kind === 'sequence' ? 'ladder_fixed_interval' : 'fixed'
     block.rounds = 3
@@ -298,76 +311,63 @@ describe('existing rep progression reaches the next prescription', () => {
     block.timer_seconds = 60
     return acceptance
   }
-  for (const shape of shapes) {
-    for (const [rpe, delta] of [[7.5, 1], [6, 2]] as const) {
-      it(`${shape.name} carries the existing +${delta} through accept and reload once`, async () => {
-        const acceptance = source(shape.target as Partial<Prescription>)
-        const evidence = evidenceRows().map(row => ({ ...row, rpe }))
-        const original = structuredClone(acceptance)
-        const suggestions = reviewLoadSuggestions({ acceptance, anchors: [anchorRow()], evidence })
-        expect(suggestions.get(key)?.repDelta).toBe(delta)
-        const editedWeight = new Map([[key, { weight: 72.5, unit: 'kg' as const }]])
-        const next = applyLoadOverrides(acceptance, editedWeight, suggestions)
-        const proposed = next.workout.sections[0].blocks[0].exercises[0]
-        if (shape.name === 'fixed') expect(proposed.target_value).toBe(8 + delta)
-        if (shape.name === 'range') expect([proposed.target_min, proposed.target_max]).toEqual([6 + delta, 8 + delta])
-        if (shape.name === 'ladder') expect(proposed.target_sequence).toEqual([2 + delta, 4 + delta, 6 + delta])
-        expect(proposed.target_kind).toBe(shape.target.target_kind)
-        expect(proposed.load_value).toBe(72.5)
-        expect(next.workout.sections[0].blocks[0].exercises[1]).toEqual(original.workout.sections[0].blocks[0].exercises[1])
-        expect({ ...next.workout.sections[0].blocks[0], exercises: [] }).toEqual({ ...original.workout.sections[0].blocks[0], exercises: [] })
-        expect(applyLoadOverrides(next, editedWeight, suggestions)).toEqual(next)
-        expect(acceptance).toEqual(original)
-
-        const user = 'a0000001-0000-4000-8000-000000000000'
-        const double = createSessionDouble({ url: 'https://project.supabase.co', anonKey: 'anon', users: { token: user } })
-        const client = createSessionsClient({ url: 'https://project.supabase.co', anonKey: 'anon', accessToken: 'token', fetch: double.fetch })
-        const saved = await client.accept(user, next)
-        expect(saved.ok).toBe(true)
-        if (!saved.ok) throw new Error('acceptance failed')
-        const loaded = await client.asGenerated(saved.value.session.id)
-        expect(loaded.ok).toBe(true)
-        if (!loaded.ok) throw new Error('reload failed')
-        const stored = loaded.value.sections[0].blocks[0].exercises[0].exercise
-        expect(stored.target_kind).toBe(proposed.target_kind)
-        expect(stored.target_value).toBe(proposed.target_value)
-        expect(stored.target_min).toBe(proposed.target_min)
-        expect(stored.target_max).toBe(proposed.target_max)
-        expect(stored.target_sequence).toEqual(proposed.target_sequence)
-        expect(stored.load_value).toBe(72.5)
-        expect(double.store().setLogs).toEqual([])
-        expect(double.store().blockResults).toEqual([])
-      })
-    }
+  /** The squat's stored prepared record in this superset context: hold 72.5 kg. */
+  function record(band: string) {
+    const contextKey = `movement|back-squat|barbell|primary_lift|superset|kg|${band}`
+    return targetContextRow('a0000001-0000-4000-8000-000000000000', {
+      context_key: contextKey,
+      exercise_id: 'back-squat',
+      equipment_used: 'barbell',
+      payload: rowPayload({
+        role: 'accessory',
+        structure_type: 'superset',
+        reference: { load: { value: 72.5, unit: 'kg', per_hand: false }, reps: 8, date: '2026-09-15' },
+        decision: {
+          rule_version: ADVISORY_POLICY_VERSION,
+          kind: 'hold',
+          suggested: { value: 72.5, unit: 'kg', per_hand: false },
+          evidence: { context_key: contextKey, source_revision: 2, digest: null },
+        },
+      }),
+    })
   }
+  for (const shape of shapes) {
+    it(`${shape.name}: the composed rep target is accepted, saved and reloaded unchanged`, async () => {
+      const acceptance = source(shape.target as Partial<Prescription>)
+      const original = structuredClone(acceptance)
+      const targets = preparedTargets({ acceptance, contexts: shape.band === null ? [] : [record(shape.band)], weightUnit: 'kg' })
+      // A ladder has no rep band: outside the engine's scope, so no target.
+      expect(targets.has(key)).toBe(shape.band !== null)
+      const next = acceptTargets(acceptance, targets, new Map())
+      const proposed = next.workout.sections[0].blocks[0].exercises[0]
+      expect(proposed.target_kind).toBe(shape.target.target_kind)
+      expect([proposed.target_value, proposed.target_min, proposed.target_max, proposed.target_sequence])
+        .toEqual([shape.target.target_value, shape.target.target_min, shape.target.target_max, shape.target.target_sequence])
+      expect(proposed.load_value).toBe(shape.band === null ? 2 : 72.5)
+      expect(next.workout.sections[0].blocks[0].exercises[1]).toEqual(original.workout.sections[0].blocks[0].exercises[1])
+      expect({ ...next.workout.sections[0].blocks[0], exercises: [] }).toEqual({ ...original.workout.sections[0].blocks[0], exercises: [] })
+      expect(acceptTargets(next, targets, new Map())).toEqual(next)
+      expect(acceptance).toEqual(original)
 
-  it('keeps null, insufficient and discarded history from inventing a rep increase', () => {
-    const acceptance = source()
-    for (const [anchor, evidence] of [
-      [anchorRow(), []],
-      [anchorRow(), evidenceRows().map(row => ({ ...row, rpe: null }))],
-      [anchorRow({ session_count: 1 }), evidenceRows()],
-      [anchorRow({ last_session_date: '2026-01-01' }), evidenceRows()],
-    ] as const) {
-      const suggestions = reviewLoadSuggestions({ acceptance, anchors: [anchor], evidence })
-      expect(applyLoadOverrides(acceptance, new Map(), suggestions)).toEqual(acceptance)
-    }
-  })
-
-  it('respects a changed rep target and unrelated edits instead of reapplying an old recommendation', () => {
-    const acceptance = source()
-    const suggestions = reviewLoadSuggestions({ acceptance, anchors: [anchorRow()], evidence: evidenceRows() })
-    const edited = structuredClone(acceptance)
-    edited.workout.sections[0].blocks[0].exercises[0] = prescription({ target_value: 12, sets: 2, rest_seconds: 40 })
-    const next = applyLoadOverrides(edited, new Map(), suggestions)
-    expect(next).toEqual(edited)
-  })
-
-  it('holds the rep targets already prescribed for deload and active recovery', () => {
-    for (const acceptance of [{ ...source(), is_deload: true }, { ...source(), goal_preset: 'active_recovery' as const }]) {
-      const suggestions = reviewLoadSuggestions({ acceptance, anchors: [anchorRow()], evidence: evidenceRows() })
-      expect(suggestions.get(key)?.repDelta).toBe(0)
-      expect(applyLoadOverrides(acceptance, new Map(), suggestions)).toEqual(acceptance)
-    }
-  })
+      const user = 'a0000001-0000-4000-8000-000000000000'
+      const double = createSessionDouble({ url: 'https://project.supabase.co', anonKey: 'anon', users: { token: user } })
+      const client = createSessionsClient({ url: 'https://project.supabase.co', anonKey: 'anon', accessToken: 'token', fetch: double.fetch })
+      const saved = await client.accept(user, next)
+      expect(saved.ok).toBe(true)
+      if (!saved.ok) throw new Error('acceptance failed')
+      const loaded = await client.asGenerated(saved.value.session.id)
+      expect(loaded.ok).toBe(true)
+      if (!loaded.ok) throw new Error('reload failed')
+      const stored = loaded.value.sections[0].blocks[0].exercises[0].exercise
+      expect(stored.target_kind).toBe(proposed.target_kind)
+      expect(stored.target_value).toBe(proposed.target_value)
+      expect(stored.target_min).toBe(proposed.target_min)
+      expect(stored.target_max).toBe(proposed.target_max)
+      expect(stored.target_sequence).toEqual(proposed.target_sequence)
+      expect(stored.load_value).toBe(proposed.load_value)
+      expect(stored.load_recommendation ?? null).toEqual(proposed.load_recommendation ?? null)
+      expect(double.store().setLogs).toEqual([])
+      expect(double.store().blockResults).toEqual([])
+    })
+  }
 })

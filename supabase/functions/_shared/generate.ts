@@ -4,23 +4,26 @@
  * Earlier tasks delivered retrieval, prompting, model transport, validation,
  * hydration and acceptance as independently tested modules. This module owns
  * the seam between them: every read happens as the authenticated caller, the
- * goal chosen for this request scopes the candidate set, and success is the
- * exact acceptance payload Review may persist when the user presses Start.
+ * resolved Balanced program (`src/state/program.ts`, REQ-005) scopes the
+ * candidate set, and success is the exact acceptance payload Review may persist
+ * when the user presses Start. No stored Goal, section toggle or Experience
+ * level is read to compose. V4 TASK-007: a 4.3.0 reader also receives what the
+ * request meant (`request_meaning`), the one purpose a profile is read for —
+ * its stored Goal and setup-defaults stamp, as provenance only.
  */
 
 import {
   CANDIDATE_FLOOR,
   REFUSAL_DIAGNOSTICS_RPC,
-  emptySections,
   failuresOf,
   noCandidatesError,
-  sectionFromRow,
+  retrieveProgramCandidates,
   supportFromRows,
   type SectionCandidates,
 } from '../../../src/data/candidates.ts'
 import { deprioritized } from '../../../src/data/constraint-selectors.ts'
 import { fromRow as constraintFromRow, type UserConstraint } from '../../../src/data/constraints.ts'
-import { Constants, type Enums, type FunctionReturns } from '../../../src/data/database.types.ts'
+import { Constants, type Enums } from '../../../src/data/database.types.ts'
 import {
   ErrorCode,
   createError,
@@ -32,13 +35,33 @@ import {
 import type { Logger } from '../../../src/state/logger.ts'
 import { conditioningDirectiveOf } from '../../../src/state/conditioning.ts'
 import {
+  COMPOSITION_POLICY_VERSION,
+  compositionContextOf,
+  readPreparedContext,
+  resolvePools,
+  supportsConditioningOmission,
+} from '../../../src/state/composition-policy.ts'
+import { acceptanceIntensityEffect } from '../../../src/state/conditioning-intensity.ts'
+import {
+  programGoalOf,
+  resolveProgramContext,
+  type ProgramContext,
+  type ProgramProvenance,
+} from '../../../src/state/program.ts'
+import {
+  PREPARED_CONTEXT_BOUND,
+  type PreparedContextScope,
+} from '../../../src/state/v4-generation-context.ts'
+import {
+  CONTRACT_VERSION,
   conditioningHistorySchema,
   exerciseSetLogRowSchema,
   executionStatusSchema,
-  experienceLevelSchema,
   loadAnchorListSchema,
   movementPatternSchema,
   parseBoundary,
+  profileSchema,
+  readsV4Shapes,
   sessionFocusSchema,
   userConstraintRowSchema,
   workoutExerciseRowSchema,
@@ -54,7 +77,13 @@ import {
 } from './claude.ts'
 import { hydrate, type CatalogReader } from './hydrate.ts'
 import { acceptanceFor } from './persist.ts'
+import { preparationFor } from './preparation-guides.ts'
+import { createPreparedContextLookup } from './prepared-context.ts'
+import { requestMeaningForReader, withRequestMeaning } from './request-meaning.ts'
 import {
+  PREPARED_CONTEXT_NONE,
+  byteLength,
+  preparedContextBlock,
   resolveEffectiveRequest,
   type PromptInput,
   type RecentHistory,
@@ -64,8 +93,6 @@ import {
   type AnchorHistory,
 } from './training-history.ts'
 import { validateComposition, type Validated } from './validate.ts'
-
-type CandidateSetRow = FunctionReturns<'generation_candidate_sets_for_goal'>[number]
 
 // A bounded observed snapshot, not an exhaustive weekly training ledger. Sets
 // never multiply the pattern count: each observed session contributes at most
@@ -97,21 +124,47 @@ export interface GenerationDatabaseConfig {
   readonly accessToken: string
   readonly fetch?: typeof globalThis.fetch
   readonly logger?: Logger
+  /** Injected in tests; `PREPARED_CONTEXT_BOUND.lookupTimeoutMs` otherwise. */
+  readonly contextTimeoutMs?: number
 }
 
 export interface GenerationDatabase {
+  /**
+   * The resolved program's pools, exactly (`retrieveProgramCandidates`). Never
+   * the profile's stored Goal or section toggles, and no Experience read: the
+   * reader has no way to ask for one (REQ-005).
+   */
   candidates(
-    request: GenerationRequest,
+    program: ProgramContext,
     userId: string,
   ): Promise<Result<readonly SectionCandidates[], AppError>>
   constraints(userId: string): Promise<Result<readonly UserConstraint[], AppError>>
   recentHistory(userId: string): Promise<Result<RecentHistory, AppError>>
-  /** Optional for older injected doubles; the live reader always supplies it. */
-  experience?(userId: string): Promise<Result<Enums<'experience_level'> | null, AppError>>
   anchors(userId: string): Promise<Result<readonly AnchorHistory[], AppError>>
   /** OVR-03: the scored conditioning blocks the density directive is read over. */
   conditioning(userId: string): Promise<Result<readonly ConditioningHistoryRow[], AppError>>
+  /**
+   * V4 TASK-009 / TASK-013: TASK-002's compact context for this composition —
+   * the recent summary and the guidance of the scope's candidates — from one
+   * bounded read of the stored prepared context (`prepared-context.ts`).
+   * Optional: without it, or when it fails or answers something unreadable,
+   * composition keeps the ordinary Balanced baseline and the workout is never
+   * refused for it.
+   */
+  trainingContext?(userId: string, scope: PreparedContextScope): Promise<Result<unknown, AppError>>
+  /**
+   * V4 TASK-007: the profile's stored Goal and setup-defaults stamp, read only
+   * for a 4.3.0 reader and only to record where Balanced came from
+   * (`request_meaning.program_source`). Nothing composed reads it. Null is a
+   * profile with no row to read.
+   */
+  programProvenance?(userId: string): Promise<Result<ProgramProvenance | null, AppError>>
 }
+
+/** The two provenance columns, and nothing else a profile holds. */
+const provenanceRowsSchema = profileSchema
+  .pick({ goal_preset: true, program_defaults_version: true })
+  .array()
 
 /** PostgREST reads through the caller's JWT, so RLS remains the authority. */
 export function createGenerationDatabase(config: GenerationDatabaseConfig): GenerationDatabase {
@@ -152,59 +205,57 @@ export function createGenerationDatabase(config: GenerationDatabaseConfig): Gene
   }
 
   return {
-    async candidates(request, userId) {
-      const source = 'generation_candidate_sets_for_goal'
-      const payload = await requestJson(
-        `/rpc/${source}`,
+    async candidates(program, userId) {
+      // A full request always names a focus (`generationRequestSchema`).
+      if (program.focus === null) {
+        return err(createError(ErrorCode.GENERATION_INVALID_PARAMS, { details: { field: 'focus' } }))
+      }
+      const retrieved = await retrieveProgramCandidates(
+        (name, args) =>
+          requestJson(`/rpc/${name}`, { method: 'POST', body: JSON.stringify(args) }, name),
         {
-          method: 'POST',
-          body: JSON.stringify({
-            p_user_id: userId,
-            p_goal: request.goal,
-            p_focus: request.focus,
-            p_location_id: request.location_id,
-            p_session_id: null,
-            p_floor: CANDIDATE_FLOOR,
-          }),
+          userId,
+          goal: programGoalOf(program),
+          focus: program.focus,
+          sections: program.sections,
+          locationId: program.locationId,
+          sessionId: null,
+          floor: CANDIDATE_FLOOR,
         },
-        source,
       )
-      if (!payload.ok) return payload
-      if (!Array.isArray(payload.value)) {
-        return err(createError(ErrorCode.PERSISTENCE_READ_FAILED, { details: { source } }))
-      }
-
-      const sections: SectionCandidates[] = []
-      for (const row of payload.value as CandidateSetRow[]) {
-        const section = sectionFromRow(row)
-        if (!section.ok) return section
-        sections.push(section.value)
-      }
+      if (!retrieved.ok) return retrieved
+      const sections = retrieved.value
 
       if (sections.length === 0) return err(noCandidatesError(sections, null))
 
-      const empty = emptySections(sections)
-      if (empty.length > 0) {
+      // V4 TASK-009: the composition policy decides which empty pool refuses.
+      // Preparation, the anchor, the first accessory grouping and the cooldown
+      // are protected; an empty conditioning or standalone-core pool is left
+      // out of the composition rather than refusing the whole workout.
+      const pools = resolvePools(program, sections)
+      if (pools.refused.length > 0) {
         // GR-04: the refusal says whose it is to fix. One more read, made only
-        // for the sections that came back empty; if it cannot be made the
-        // refusal stands, typed, with the class left `undetermined`.
+        // for the protected sections that came back empty; if it cannot be made
+        // the refusal stands, typed, with the class left `undetermined`.
         const support = await requestJson(
           `/rpc/${REFUSAL_DIAGNOSTICS_RPC}`,
           {
             method: 'POST',
             body: JSON.stringify({
               p_user_id: userId,
-              p_sections: empty,
-              p_location_id: request.location_id,
+              p_sections: pools.refused,
+              p_location_id: program.locationId,
             }),
           },
           REFUSAL_DIAGNOSTICS_RPC,
         )
 
-        return err(noCandidatesError(sections, support.ok ? supportFromRows(support.value) : null))
+        return err(
+          noCandidatesError(pools.judged, support.ok ? supportFromRows(support.value) : null),
+        )
       }
 
-      return ok(sections)
+      return ok(pools.composable)
     },
 
     async constraints(userId) {
@@ -374,26 +425,6 @@ export function createGenerationDatabase(config: GenerationDatabaseConfig): Gene
       })
     },
 
-    async experience(userId) {
-      const source = 'profiles'
-      const query = new URLSearchParams({
-        id: `eq.${userId}`,
-        select: 'experience_level',
-        limit: '1',
-      })
-      const payload = await requestJson(`/${source}?${query}`, { method: 'GET' }, source)
-      if (!payload.ok) return payload
-      if (!Array.isArray(payload.value) || payload.value.length > 1 ||
-        (payload.value.length === 1 && !record(payload.value[0]))) {
-        return err(createError(ErrorCode.PERSISTENCE_READ_FAILED, { details: { source } }))
-      }
-      if (payload.value.length === 0) return ok(null)
-      const experience = experienceLevelSchema.nullable().safeParse(payload.value[0].experience_level)
-      return experience.success
-        ? ok(experience.data)
-        : err(createError(ErrorCode.PERSISTENCE_READ_FAILED, { details: { source } }))
-    },
-
     async anchors(userId) {
       const source = 'load_anchors'
       const query = new URLSearchParams({
@@ -431,7 +462,53 @@ export function createGenerationDatabase(config: GenerationDatabaseConfig): Gene
         code: ErrorCode.PERSISTENCE_READ_FAILED,
       })
     },
+
+    async programProvenance(userId) {
+      const source = 'profiles'
+      const query = new URLSearchParams({
+        id: `eq.${userId}`,
+        select: 'goal_preset,program_defaults_version',
+        limit: '1',
+      })
+      const payload = await requestJson(`/${source}?${query}`, { method: 'GET' }, source)
+      if (!payload.ok) return payload
+
+      const rows = parseBoundary(provenanceRowsSchema, payload.value, {
+        code: ErrorCode.PERSISTENCE_READ_FAILED,
+      })
+      if (!rows.ok) return rows
+      return ok(rows.value[0] ?? null)
+    },
+
+    // V4 TASK-013: the one bounded, authenticated, user-scoped lookup.
+    trainingContext: createPreparedContextLookup({
+      url: config.url,
+      anonKey: config.anonKey,
+      accessToken: config.accessToken,
+      fetch: config.fetch,
+      timeoutMs: config.contextTimeoutMs,
+    }),
   }
+}
+
+/**
+ * V4 TASK-007: the provenance a 4.3.0 reader's meaning records. Never refuses a
+ * workout: a failed or absent read is recorded as the default program source
+ * (`programSourceOf(null)`), with a warning, because nothing composed depends
+ * on it.
+ */
+async function readProvenance(
+  read: (() => Promise<Result<ProgramProvenance | null, AppError>>) | undefined,
+  { logger, requestId }: { readonly logger?: Logger; readonly requestId: string },
+): Promise<ProgramProvenance | null> {
+  if (read === undefined) return null
+  const result = await read()
+  if (result.ok) return result.value
+  logger?.warn('program provenance unavailable; recorded as the default source', {
+    requestId,
+    code: result.error.code,
+  })
+  return null
 }
 
 export type GenerationComposerFactory = (options: {
@@ -456,6 +533,12 @@ export interface GenerationContext {
   readonly logger?: Logger
   /** Injected in tests; `Date.now` otherwise. Only the elapsed time is logged. */
   readonly now?: () => number
+  /**
+   * TASK-002's reader the caller named (`EnvelopeContext.readerContract`).
+   * Warm-up and Cooldown are emitted as saved guides only to the 4.3.0 reader;
+   * omitted is the 4.2.0 reader every existing caller is.
+   */
+  readonly readerContract?: string
 }
 
 /** Candidates → context → prompt → model → validation → hydration → Review. */
@@ -467,16 +550,46 @@ export async function performGeneration(
   const { requestId, logger, userId } = context
   const now = context.now ?? (() => Date.now())
   const startedAt = now()
+  const readerContract = context.readerContract ?? CONTRACT_VERSION
 
-  const [candidateResult, constraintResult, historyResult, anchorResult, conditioningResult, experienceResult] =
-    await Promise.all([
-      deps.db.candidates(request, userId),
-      deps.db.constraints(userId),
-      deps.db.recentHistory(userId),
-      deps.db.anchors(userId),
-      deps.db.conditioning(userId),
-      deps.db.experience?.(userId) ?? Promise.resolve(ok(null)),
-    ])
+  // REQ-005: one effective Balanced program, resolved from the request alone —
+  // its Recovery, place, time and focus. The profile is not read for it.
+  const program = resolveProgramContext(request)
+
+  // V4 TASK-013: the prepared context is read once, for this request's
+  // candidates, as soon as they are known — beside the other reads, timed on
+  // its own. It reads stored records only and never refuses the workout.
+  const lookup = deps.db.trainingContext
+  const candidatesAndContext = async () => {
+    const candidates = await deps.db.candidates(program, userId)
+    if (!candidates.ok || lookup === undefined) return { candidates, trainingContext: null, lookupMs: null }
+    const scope: PreparedContextScope = { date: request.date, recovery: program.recovery, sections: candidates.value }
+    const lookupStartedAt = now()
+    const trainingContext = await readPreparedContext(() => lookup.call(deps.db, userId, scope), {
+      logger,
+      requestId,
+    })
+    return { candidates, trainingContext, lookupMs: now() - lookupStartedAt }
+  }
+
+  const [
+    { candidates: candidateResult, trainingContext, lookupMs: contextLookupMs },
+    constraintResult,
+    historyResult,
+    anchorResult,
+    conditioningResult,
+    provenance,
+  ] = await Promise.all([
+    candidatesAndContext(),
+    deps.db.constraints(userId),
+    deps.db.recentHistory(userId),
+    deps.db.anchors(userId),
+    deps.db.conditioning(userId),
+    // V4 TASK-007: provenance only, and only for the reader that receives it.
+    readsV4Shapes(readerContract)
+      ? readProvenance(deps.db.programProvenance?.bind(deps.db, userId), { logger, requestId })
+      : Promise.resolve(null),
+  ])
 
   // Eligibility is settled before anything is composed (GR-04 / REQ-008): a
   // refusal returns here, above the prompt and above the composer.
@@ -495,14 +608,6 @@ export async function performGeneration(
   if (!constraintResult.ok) return err({ ...constraintResult.error, requestId })
   if (!historyResult.ok) return err({ ...historyResult.error, requestId })
   if (!anchorResult.ok) return err({ ...anchorResult.error, requestId })
-  if (!experienceResult.ok) {
-    if (!transientContextRead(experienceResult.error)) {
-      return err({ ...experienceResult.error, requestId })
-    }
-    logger?.warn('generation saved experience unavailable; omitting unknown context', {
-      source: 'profiles', code: experienceResult.error.code,
-    })
-  }
 
   // OVR-03's density directive, decided here in code and never by the model. A
   // failed read resolves to no directive rather than failing the workout: the
@@ -519,12 +624,12 @@ export async function performGeneration(
 
   const effective = resolveEffectiveRequest({
     requestId,
-    goal: request.goal,
-    focus: request.focus,
-    requestedIntensity: request.requested_intensity,
-    durationTargetMins: request.requested_duration_mins,
-    // The goal-scoped RPC is the database's answer to enabled/effective
-    // sections. Using those rows keeps the prompt and candidate boundary exact.
+    goal: programGoalOf(program),
+    focus: program.focus,
+    requestedIntensity: program.requestedIntensity,
+    durationTargetMins: program.durationTargetMins,
+    // The program's pools as the database answered them. Using those rows
+    // keeps the prompt and candidate boundary exact.
     enabledSections: candidateResult.value.map((section) => section.section),
   })
 
@@ -532,7 +637,6 @@ export async function performGeneration(
     request: effective,
     sections: candidateResult.value,
     history: historyResult.value,
-    ...(experienceResult.ok ? { experience: experienceResult.value } : {}),
     preferences: {
       constraints: deprioritized(constraintResult.value),
       notes: request.notes,
@@ -543,14 +647,26 @@ export async function performGeneration(
       deload: request.deload,
       conditioningTrend: conditioning?.conditioning_trend ?? null,
     }),
+    context: trainingContext,
+  }
+
+  // V4 TASK-013: what the prepared context cost, measured apart from each
+  // other and from the end-to-end time: the lookup's own latency, and the
+  // bytes its block adds to the request over the baseline's `none`.
+  const preparedContextCost = {
+    bound: PREPARED_CONTEXT_BOUND.version,
+    lookupMs: contextLookupMs,
+    addedBytes: byteLength(preparedContextBlock(input)) - byteLength(PREPARED_CONTEXT_NONE),
+    movements: trainingContext?.movements.length ?? 0,
   }
 
   logger?.info('generation context resolved', {
     requestId,
-    // The request's own values, beside the counts they scoped: a retrieval that
-    // answered for another goal or focus is diagnosable from this one line. The
-    // notes are deliberately absent — they are the athlete's prose (CORE-02).
-    goal: request.goal,
+    // The resolved program, beside the counts it scoped: a retrieval that
+    // answered for another program or focus is diagnosable from this one line.
+    // The notes are deliberately absent — they are the athlete's prose (CORE-02).
+    program: program.program,
+    recovery: program.recovery,
     focus: request.focus,
     sections: input.sections.length,
     candidates: input.sections.reduce((total, section) => total + section.candidates.length, 0),
@@ -558,6 +674,18 @@ export async function performGeneration(
     anchors: input.training.anchors.length,
     conditioningTrend: conditioning?.conditioning_trend ?? null,
     conditioningReason: conditioning?.reason ?? null,
+    // V4 TASK-009: the policy composed under, the optional pools left out for
+    // want of candidates, and whether the prepared context supports considering
+    // an occasional conditioning omission. Counts and flags only.
+    compositionPolicy: COMPOSITION_POLICY_VERSION,
+    omittedPools: program.sections.filter(
+      (section) => !input.sections.some((pool) => pool.section === section),
+    ),
+    preparedContext: trainingContext !== null,
+    conditioningOmissionSupported: supportsConditioningOmission(
+      compositionContextOf(trainingContext),
+    ),
+    preparedContextCost,
     elapsedMs: now() - startedAt,
   })
 
@@ -587,12 +715,33 @@ export async function performGeneration(
   })
   if (!acceptance.ok) return err({ ...acceptance.error, requestId })
 
+  // V4 TASK-009: preparation in TASK-002's guide contract, for the reader that
+  // reads it; every other caller receives the 4.2.0 acceptance unchanged.
+  const prepared = preparationFor(acceptance.value, context.readerContract ?? CONTRACT_VERSION)
+  if (!prepared.ok) return err({ ...prepared.error, requestId })
+
+  // V4 TASK-007: what the request meant — Balanced, its source, explicit
+  // Recovery, Intensity as conditioning demand only and the policy version —
+  // for the same reader. Saved with the session, it is what says whether the
+  // Intensity had any applied conditioning effect.
+  const delivered = withRequestMeaning(
+    prepared.value,
+    requestMeaningForReader(readerContract, program, provenance, COMPOSITION_POLICY_VERSION),
+  )
+  if (!delivered.ok) return err({ ...delivered.error, requestId })
+
   logger?.info('generation complete', {
     requestId,
     goal: acceptance.value.goal_preset,
     focus: acceptance.value.session_focus,
+    // V4 TASK-007: whether the Intensity set any conditioning demand, as a
+    // kind only (`conditioning`, `none`, or `legacy` for a 4.2.0 reader).
+    intensityEffect: acceptanceIntensityEffect(delivered.value).kind,
     attempts: composed.value.attempts,
     promptBytes: composed.value.measurement.totalBytes,
+    // V4 TASK-013: lookup latency and added bytes, beside (never folded into)
+    // the end-to-end `elapsedMs` below.
+    preparedContextCost,
     // Not `inputTokens`/`outputTokens`: CORE-02's denylist masks any key
     // containing `token`, and a masked count diagnoses nothing.
     usage: {
@@ -602,5 +751,5 @@ export async function performGeneration(
     elapsedMs: now() - startedAt,
   })
 
-  return ok({ acceptance: acceptance.value })
+  return ok({ acceptance: delivered.value })
 }

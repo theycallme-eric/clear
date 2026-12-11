@@ -44,7 +44,7 @@ import {
 } from '../state/appearance'
 import type { ConditioningScore, ScoreComparison } from '../state/conditioning'
 import type { DeloadSuggestion } from '../state/deload'
-import type { LoadSuggestionView } from '../state/load-suggestions'
+import type { PreparedTarget } from '../state/v4-accepted-target'
 import { createError, ErrorCode, type AppError } from '../state/errors'
 import {
   BESTS_LABEL_COMPETITIVE,
@@ -865,6 +865,7 @@ const SAMPLE_DETAIL_BLOCK: BlockDetailView = {
           reps: '8 reps',
           weight: '60 kg',
           rpe: 'RPE 8',
+          effort: null,
           duration: null,
           distance: null,
         },
@@ -1073,91 +1074,43 @@ function DeloadBannerApplied() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// OVR-01c — the load suggestion
+// V4 TASK-014 — the suggested target's action (formerly OVR-01c's suggestion)
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Four sessions of history; last time was three sets of 8 at 85 kg, RPE 7.5. */
-const SAMPLE_LOAD_SUGGESTION: LoadSuggestionView = {
-  key: 'section-0-block-0-exercise-0',
-  exerciseId: 'back-squat',
-  name: 'back squat',
-  equipment: 'barbell',
-  weight: 87.5,
-  unit: 'kg',
-  confidence: 'high',
-  sessionCount: 4,
-  rule: 'on-target',
-  repDelta: 0,
-  repTarget: null,
-  reason: 'RPE 7.5–8.5, all reps completed → +1 increment',
-  clamped: false,
-  delta: 2.5,
-  // The build's load suggestions say whether Review offers "Your weight" (TASK-003); a
-  // standard lift does, so the sample keeps the control it always showed.
-  adjustable: true,
-  lastSession: {
-    date: '2026-09-15',
-    sets: [1, 2, 3].map((setNumber) => ({
-      setNumber,
-      reps: 8,
-      prescribedReps: 8,
-      weight: 85,
-      rpe: 7.5,
-    })),
-    medianRpe: 7.5,
-    topWeight: 85,
+/**
+ * A supported prepared target: hold the demonstrated 25 lb per hand for a
+ * three point row, 3 × 8–12 (gallery clear-workout-v4 UI-D04's example). The
+ * number itself is the movement's target row; this is the action under it.
+ */
+const SAMPLE_TARGET: PreparedTarget = {
+  key: 'section-2-block-0-exercise-0',
+  exerciseId: 'three-point-row',
+  equipment: 'dumbbells',
+  name: 'three point row',
+  contextKey: 'movement|three-point-row|dumbbells|accessory|standard|lb|range:8-12',
+  suggested: { value: 25, unit: 'lb', per_hand: true },
+  decision: {
+    rule_version: 'v4-advisory-load.1',
+    kind: 'hold',
+    suggested: { value: 25, unit: 'lb', per_hand: true },
+    evidence: {
+      context_key: 'movement|three-point-row|dumbbells|accessory|standard|lb|range:8-12',
+      source_revision: 3,
+      digest: null,
+    },
   },
+  basis: 'decision',
 }
 
-const SAMPLE_LOAD_SUGGESTION_LOW: LoadSuggestionView = {
-  ...SAMPLE_LOAD_SUGGESTION,
-  weight: 85,
-  confidence: 'low',
-  sessionCount: 1,
-  rule: null,
-  reason: 'one session of history → last working weight, no progression',
-  delta: null,
-}
-
-const SAMPLE_LOAD_SUGGESTION_STALE: LoadSuggestionView = {
-  ...SAMPLE_LOAD_SUGGESTION,
-  weight: null,
-  rule: null,
-  reason: 'last logged over 12 weeks ago → anchor discarded',
-  delta: null,
-}
-
-function LoadSuggestionButtonHigh() {
-  return (
-    <LoadSuggestionButton suggestion={SAMPLE_LOAD_SUGGESTION} override={null} onOpen={() => {}} />
-  )
-}
-
-function LoadSuggestionButtonLow() {
-  return (
-    <LoadSuggestionButton
-      suggestion={SAMPLE_LOAD_SUGGESTION_LOW}
-      override={null}
-      onOpen={() => {}}
-    />
-  )
-}
-
-function LoadSuggestionButtonNoNumber() {
-  return (
-    <LoadSuggestionButton
-      suggestion={SAMPLE_LOAD_SUGGESTION_STALE}
-      override={null}
-      onOpen={() => {}}
-    />
-  )
+function LoadSuggestionButtonSuggested() {
+  return <LoadSuggestionButton target={SAMPLE_TARGET} override={null} onOpen={() => {}} />
 }
 
 function LoadSuggestionButtonOverridden() {
   return (
     <LoadSuggestionButton
-      suggestion={SAMPLE_LOAD_SUGGESTION}
-      override={{ weight: 90, unit: 'kg' }}
+      target={SAMPLE_TARGET}
+      override={{ weight: 30, unit: 'lb' }}
       onOpen={() => {}}
     />
   )
@@ -1165,12 +1118,10 @@ function LoadSuggestionButtonOverridden() {
 
 function LoadSuggestionDialogSpecimen({
   label,
-  suggestion,
   override,
 }: {
   label: string
-  suggestion: LoadSuggestionView
-  override: { weight: number; unit: 'kg' } | null
+  override: { weight: number; unit: 'lb' } | null
 }) {
   return (
     <DialogTrigger label={label}>
@@ -1178,7 +1129,7 @@ function LoadSuggestionDialogSpecimen({
         open && (
           <LoadSuggestionDialog
             open
-            suggestion={suggestion}
+            target={SAMPLE_TARGET}
             override={override}
             onClose={close}
             onOverride={() => {}}
@@ -1190,34 +1141,12 @@ function LoadSuggestionDialogSpecimen({
   )
 }
 
-function LoadSuggestionDialogExplained() {
-  return (
-    <LoadSuggestionDialogSpecimen
-      label="Why this number"
-      suggestion={SAMPLE_LOAD_SUGGESTION}
-      override={null}
-    />
-  )
+function LoadSuggestionDialogSuggested() {
+  return <LoadSuggestionDialogSpecimen label="Your weight" override={null} />
 }
 
 function LoadSuggestionDialogOverridden() {
-  return (
-    <LoadSuggestionDialogSpecimen
-      label="Why this number, overridden"
-      suggestion={SAMPLE_LOAD_SUGGESTION}
-      override={{ weight: 90, unit: 'kg' }}
-    />
-  )
-}
-
-function LoadSuggestionDialogNoSets() {
-  return (
-    <LoadSuggestionDialogSpecimen
-      label="Why this number, no sets on record"
-      suggestion={{ ...SAMPLE_LOAD_SUGGESTION_LOW, lastSession: null }}
-      override={null}
-    />
-  )
+  return <LoadSuggestionDialogSpecimen label="Your weight, overridden" override={{ weight: 30, unit: 'lb' }} />
 }
 
 function LoadSuggestionsStatusLoading() {
@@ -2393,18 +2322,12 @@ export const GALLERY_ENTRIES: readonly GalleryEntry[] = [
   },
   {
     component: 'LoadSuggestionButton',
-    requirement: 'OVR-01c',
+    requirement: 'V4 REQ-014',
     module: 'src/ui/load-suggestion.tsx',
     summary:
-      'One prescription’s suggested weight on Review, with its session count beside it. Low confidence leads with the words and a glyph in a dashed frame; a suggestion with no honest number says so rather than showing zero.',
+      'The quiet action under a movement whose target row holds a supported suggested load: it says whose number the row holds — Suggested, or Your weight once overridden — and opens the override. No number, count or date of its own.',
     specimens: [
-      { state: 'high confidence', Render: LoadSuggestionButtonHigh },
-      { state: 'low confidence', Render: LoadSuggestionButtonLow },
-      {
-        state: 'anchored, no number',
-        note: 'A discarded anchor is still a state with a reason, not a zero.',
-        Render: LoadSuggestionButtonNoNumber,
-      },
+      { state: 'suggested', Render: LoadSuggestionButtonSuggested },
       {
         state: 'overridden for this session',
         Render: LoadSuggestionButtonOverridden,
@@ -2413,26 +2336,25 @@ export const GALLERY_ENTRIES: readonly GalleryEntry[] = [
   },
   {
     component: 'LoadSuggestionDialog',
-    requirement: 'OVR-01c',
+    requirement: 'V4 REQ-014',
     module: 'src/ui/load-suggestion.tsx',
     summary:
-      'Why this number: last session’s sets, the RPE recorded, the rule that fired, and an override that changes this session only.',
+      'The athlete’s own weight for this session in place of the suggestion, in its unit and per-hand meaning. Optional: closing changes nothing.',
     specimens: [
-      { state: 'explained', Render: LoadSuggestionDialogExplained },
+      { state: 'suggested', Render: LoadSuggestionDialogSuggested },
       {
         state: 'overridden',
         note: 'Offers the way back to the suggestion.',
         Render: LoadSuggestionDialogOverridden,
       },
-      { state: 'no previous sets', Render: LoadSuggestionDialogNoSets },
     ],
   },
   {
     component: 'LoadSuggestionsStatus',
-    requirement: 'OVR-01c',
+    requirement: 'V4 REQ-014',
     module: 'src/ui/load-suggestion.tsx',
     summary:
-      'The anchor reads’ loading and error states, inline in the briefing so neither blocks nor discards it.',
+      'The prepared-record read’s loading and error states, inline in the briefing so neither blocks nor discards it.',
     specimens: [
       { state: 'loading', Render: LoadSuggestionsStatusLoading },
       { state: 'error', Render: LoadSuggestionsStatusError },

@@ -218,7 +218,8 @@ function SessionItem({
         {entry.durationMins !== null && (
           <span className="clr-nowrap">{`${ACTUAL_DURATION_LABEL} ${entry.durationMins} min`}</span>
         )}
-        <span className="clr-nowrap">{`Intensity ${entry.intensity}/10`}</span>
+        {/* V4 TASK-007: no Intensity where it had no applied conditioning effect. */}
+        {entry.intensity !== null && <span className="clr-nowrap">{`Intensity ${entry.intensity}/10`}</span>}
       </p>
     </ListRow>
   )
@@ -354,7 +355,8 @@ function RecentSessionItem({
         {entry.durationMins !== null && (
           <span className="clr-nowrap">{`${ACTUAL_DURATION_LABEL} ${entry.durationMins} min`}</span>
         )}
-        <span className="clr-nowrap">{`Intensity ${entry.intensity}/10`}</span>
+        {/* V4 TASK-007: no Intensity where it had no applied conditioning effect. */}
+        {entry.intensity !== null && <span className="clr-nowrap">{`Intensity ${entry.intensity}/10`}</span>}
       </p>
     </ListRow>
   )

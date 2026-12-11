@@ -38,6 +38,8 @@
  *   supabase/migrations/20261027000028_set_observation_mutations.sql
  *   supabase/migrations/20261110000029_block_result_effort.sql
  *   supabase/migrations/20261110000030_block_movement_results.sql
+ *   supabase/migrations/20261203000031_v4_additive_contracts.sql
+ *   supabase/migrations/20261207000032_prepared_context_refresh.sql
  */
 
 export type Json =
@@ -398,6 +400,7 @@ export type Database = {
           enabled_sections: Database['public']['Enums']['section_type'][]
           weight_unit: Database['public']['Enums']['weight_unit']
           onboarded_at: string | null
+          program_defaults_version: string | null
         }
         Insert: {
           id: string
@@ -408,6 +411,7 @@ export type Database = {
           enabled_sections?: Database['public']['Enums']['section_type'][]
           weight_unit?: Database['public']['Enums']['weight_unit']
           onboarded_at?: string | null
+          program_defaults_version?: string | null
         }
         Update: {
           id?: string
@@ -418,6 +422,7 @@ export type Database = {
           enabled_sections?: Database['public']['Enums']['section_type'][]
           weight_unit?: Database['public']['Enums']['weight_unit']
           onboarded_at?: string | null
+          program_defaults_version?: string | null
         }
       }
       rest_days: {
@@ -557,6 +562,62 @@ export type Database = {
           created_at?: string
         }
       }
+      training_contexts: {
+        Row: {
+          id: string
+          user_id: string
+          kind: Database['public']['Enums']['training_context_kind']
+          context_key: string
+          exercise_id: string | null
+          equipment_used: string | null
+          policy_version: string
+          status: Database['public']['Enums']['training_context_status']
+          source_revision: number
+          evidence_digest: string | null
+          payload: Json | null
+          error_code: string | null
+          requested_at: string
+          processed_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          kind: Database['public']['Enums']['training_context_kind']
+          context_key: string
+          exercise_id?: string | null
+          equipment_used?: string | null
+          policy_version: string
+          status?: Database['public']['Enums']['training_context_status']
+          source_revision?: number
+          evidence_digest?: string | null
+          payload?: Json | null
+          error_code?: string | null
+          requested_at?: string
+          processed_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          kind?: Database['public']['Enums']['training_context_kind']
+          context_key?: string
+          exercise_id?: string | null
+          equipment_used?: string | null
+          policy_version?: string
+          status?: Database['public']['Enums']['training_context_status']
+          source_revision?: number
+          evidence_digest?: string | null
+          payload?: Json | null
+          error_code?: string | null
+          requested_at?: string
+          processed_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+      }
       user_constraints: {
         Row: {
           id: string
@@ -671,6 +732,8 @@ export type Database = {
           revision_status: Database['public']['Enums']['revision_status']
           execution_status: Database['public']['Enums']['execution_status']
           exercise_notes: string | null
+          load_range: Json | null
+          load_recommendation: Json | null
         }
         Insert: {
           id?: string
@@ -700,6 +763,8 @@ export type Database = {
           revision_status?: Database['public']['Enums']['revision_status']
           execution_status?: Database['public']['Enums']['execution_status']
           exercise_notes?: string | null
+          load_range?: Json | null
+          load_recommendation?: Json | null
         }
         Update: {
           id?: string
@@ -729,6 +794,8 @@ export type Database = {
           revision_status?: Database['public']['Enums']['revision_status']
           execution_status?: Database['public']['Enums']['execution_status']
           exercise_notes?: string | null
+          load_range?: Json | null
+          load_recommendation?: Json | null
         }
       }
       workout_sections: {
@@ -741,6 +808,7 @@ export type Database = {
           order_index: number
           section_title: string
           section_notes: string | null
+          preparation_guide: Json | null
         }
         Insert: {
           id?: string
@@ -751,6 +819,7 @@ export type Database = {
           order_index: number
           section_title: string
           section_notes?: string | null
+          preparation_guide?: Json | null
         }
         Update: {
           id?: string
@@ -761,6 +830,7 @@ export type Database = {
           order_index?: number
           section_title?: string
           section_notes?: string | null
+          preparation_guide?: Json | null
         }
       }
       workout_sessions: {
@@ -792,6 +862,7 @@ export type Database = {
           counts_for_streak: boolean
           abandoned_at: string | null
           is_deload: boolean
+          request_meaning: Json | null
         }
         Insert: {
           id?: string
@@ -821,6 +892,7 @@ export type Database = {
           counts_for_streak?: boolean
           abandoned_at?: string | null
           is_deload?: boolean
+          request_meaning?: Json | null
         }
         Update: {
           id?: string
@@ -850,6 +922,7 @@ export type Database = {
           counts_for_streak?: boolean
           abandoned_at?: string | null
           is_deload?: boolean
+          request_meaning?: Json | null
         }
       }
     }
@@ -865,6 +938,13 @@ export type Database = {
           p_user_id: string
         }
         Returns: { session_id: string; session_date: string; logged_at: string; exercise_id: string; equipment_used: string; set_number: number; actual_reps: number; prescribed_reps: number; weight: number; weight_unit: Database['public']['Enums']['weight_unit']; rpe: number }[]
+      }
+      apply_training_context_refresh: {
+        Args: {
+          p_session_id: string
+          p_refresh: Json
+        }
+        Returns: Json
       }
       complete_onboarding: {
         Args: {
@@ -883,6 +963,25 @@ export type Database = {
         Args: {
           p_session_id: string
           p_actual_duration_mins?: number | null
+        }
+        Returns: Json
+      }
+      complete_session_with_context: {
+        Args: {
+          p_session_id: string
+          p_actual_duration_mins?: number | null
+          p_training_context?: Json | null
+        }
+        Returns: Json
+      }
+      complete_setup: {
+        Args: {
+          p_location_name: string
+          p_location_tier: Database['public']['Enums']['equipment_tier']
+          p_equipment: string[]
+          p_goal_preset: Database['public']['Enums']['goal_preset']
+          p_sections: Database['public']['Enums']['section_type'][]
+          p_defaults_version: string
         }
         Returns: Json
       }
@@ -1013,6 +1112,20 @@ export type Database = {
           p_exercise_id: string
           p_set_number: number
           p_values: Json
+        }
+        Returns: Json
+      }
+      mutate_set_observation_with_context: {
+        Args: {
+          p_observation_id: string
+          p_mutation_id: string
+          p_revision: number
+          p_expected_revision: number
+          p_operation: string
+          p_exercise_id: string
+          p_set_number: number
+          p_values: Json
+          p_training_context: Json
         }
         Returns: Json
       }
@@ -1177,6 +1290,8 @@ export type Database = {
       structure_type: 'standard' | 'superset' | 'circuit' | 'emom' | 'amrap' | 'for_time'
       target_kind: 'fixed' | 'range' | 'sequence'
       timer_contract: 'none' | 'count_up' | 'countdown' | 'interval' | 'per_minute'
+      training_context_kind: 'movement' | 'session_summary'
+      training_context_status: 'pending' | 'ready' | 'failed' | 'invalidated'
       weight_unit: 'lb' | 'kg'
     }
     CompositeTypes: {
@@ -1237,6 +1352,8 @@ export const Constants = {
       structure_type: ['standard', 'superset', 'circuit', 'emom', 'amrap', 'for_time'],
       target_kind: ['fixed', 'range', 'sequence'],
       timer_contract: ['none', 'count_up', 'countdown', 'interval', 'per_minute'],
+      training_context_kind: ['movement', 'session_summary'],
+      training_context_status: ['pending', 'ready', 'failed', 'invalidated'],
       weight_unit: ['lb', 'kg'],
     },
   },

@@ -37,7 +37,9 @@ logic; logging coverage is format-specific."
 | `target.text` | `workout_exercises.load_type`, `load_value`, `profiles.weight_unit` | `src/state/review.ts` `loadText` | The prescribed target in the guidance's own terms; null when the prescription states no load. |
 | `target.unit` | `profiles.weight_unit` | `src/state/set-logging.ts` `useShellWeightUnit` (live), Review's briefing unit | The profile's unit, for an absolute load only; null while unread, never guessed. |
 | `target.implement` | `workout_exercises.equipment_used` | `src/state/review.ts` `equipmentName` | The implement, named beside the movement. |
-| `target.suggestion` | `load_anchors.anchor_value`, `unit` (+ `anchor_evidence`) | `src/state/load-suggestions.ts` `reviewLoadSuggestions` | Review's one suggested weight with its confidence (OVR-01c). A single number, never a range. |
+| `target.range` | `workout_exercises.load_range` | `src/state/v4-load-range.ts` `prescribedRangeText` | A conditioning load range the prescription carries (V4 TASK-015): both bounds, one unit and the per-hand meaning (`20–25 lb per hand`), read from the row on Review, Workout and History. Never a midpoint or a performed weight; nothing for a range this build cannot read. No producer emits one while `LOAD-RANGE-RULE` is open. |
+| `target.suggestion` | `training_contexts.context_key`, `payload` | `src/state/v4-accepted-target.ts` `preparedTargets` | Review's suggested starting load (V4 TASK-014): the stored prepared decision, or its held reference, through the shared fallback. One number with its unit and per-hand meaning, never a range. Replaced OVR-01c's anchor-only `reviewLoadSuggestions`. |
+| `target.accepted` | `workout_exercises.load_type`, `load_value`, `load_recommendation` | `src/state/v4-accepted-target.ts` `acceptedTargetText` | The target accepted with its provenance (V4 TASK-014), read from the saved row on Review, Workout and History. Never a performed weight. |
 | `performed.set` | `exercise_set_logs.weight`, `weight_unit` | `src/state/session-detail.ts` `loggedSet` | The one weight actually used for a set, in the unit it was logged in. |
 | `performed.movement` | `block_movement_results.weight`, `weight_unit` | `src/state/session-detail.ts` `movementActualReadings` | The weight actually used for one timed movement, in the unit it was logged in. |
 
@@ -75,14 +77,19 @@ R04's meaning is retained: a range would help choose a load; the logged value is
 used. No current input establishes one:
 
 - a prescription stores one `load_value` (`workout_exercises`); there is no lower/upper column;
-- OVR-01c (`reviewLoadSuggestions`, `suggestLoad`) answers one number with a confidence;
+- Review's suggestion answers one number: OVR-01c's anchor-only `reviewLoadSuggestions` until V4
+  TASK-014, the prepared decision (`preparedTargets`) since;
 - the generation prompt's LOAD GUIDANCE bands ("roughly 40–60%" and so on by intensity) instruct the
   model's composition, are stored nowhere and are not per-movement bounds;
 - the unwired OVR-02 fill (`weight-fill.ts`, `weight_suggested`) also produces one number, and has no
   column in `database.types.ts`;
 - the reference cards' load strings are synthetic.
 
-So `prescribedLoad(...).range` is always `null`, with `rangeDependency: 'LOAD-RANGE-RULE'` (§5).
+So no producer emits a range, with `rangeDependency: 'LOAD-RANGE-RULE'` (§5). V4 TASK-015 shipped the
+reader ahead of a producer: `prescribedLoad(...).range` is the TASK-002 `load_range` document a
+prescription carries (else `null`), and its text is `prescribedRangeText`'s `20–25 lb per hand`. While
+`LOAD-RANGE-RULE` is open (`LOAD_RANGE_RULE = null` in `src/state/v4-load-range.ts`) generation refuses
+any range a reply carries, so stored rows carry none.
 
 ### Per-hand reading
 
@@ -99,6 +106,12 @@ Reading: the stored number is shown exactly as stored, beside the implement's na
 `dumbbell pair` beside the name in the test fixture). It is never doubled, halved or explained in
 prose (R04). `prescribedLoad(...).perHand` is `{ stated: false, dependency: 'LOAD-PER-HAND' }`.
 
+V4 TASK-014 (REQ-014, UI-D04's "3 × 8–12 reps · 25 lb per hand"): a target accepted with its
+provenance (`load_recommendation`) states the per-hand meaning its decision recorded — TASK-011's
+configured steps say per hand for dumbbells and kettlebells while `LOAD-PER-HAND` stays open — as
+`25 lb per hand` (`acceptedTargetText`). The number itself is never doubled or halved. A legacy
+prescription, with no provenance, reads exactly as above.
+
 ## 4. The verified circuit's Review weight change (AC-R036-02)
 
 Consumed from TASK-003 (AC-R003-04); not re-implemented or re-edited here.
@@ -107,6 +120,11 @@ Consumed from TASK-003 (AC-R003-04); not re-implemented or re-edited here.
   weight change that exists is OVR-01c's per-prescription override ("Your weight", "Use this
   weight"). TASK-003 made `LoadSuggestionView.adjustable` false for a movement in a `circuit` block:
   the suggestion is still explained, without the override.
+- V4 TASK-014 (REQ-014): the override now belongs to a supported prepared target
+  (`preparedTargets`), and TASK-011's engine decides only ordinary standard and superset work. The
+  circuit therefore still has no Review weight change; EMOM, AMRAP and For Time no longer have one
+  either, because no prepared decision exists for them (the bullet below describes the state before
+  V4).
 - The circuit's actual weight stays in its existing optional logger (`Rest for <movement>` → the
   shared set logger with Weight), stored in `exercise_set_logs.weight` / `weight_unit`.
 - Not extrapolated: every other structure (standard, superset, EMOM, AMRAP, For Time) keeps the

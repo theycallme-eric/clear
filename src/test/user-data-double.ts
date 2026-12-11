@@ -27,6 +27,7 @@ import type {
   OnboardingCommit,
   Profile,
   ProfilePreferences,
+  SetupCommit,
 } from '../state/schemas'
 import type { UserDataClient } from '../data/user-data'
 
@@ -46,6 +47,8 @@ export function onboardedProfile(overrides: Partial<Profile> = {}): Profile {
     enabled_sections: ['warmup', 'primary_lift', 'cooldown'],
     weight_unit: 'kg',
     onboarded_at: TIMESTAMP,
+    // V4 (TASK-002): a legacy-interview profile carries no defaults version.
+    program_defaults_version: null,
     ...overrides,
   }
 }
@@ -79,6 +82,7 @@ export interface FakeUserDataOptions {
   readonly completeOnboarding?: (
     answers: OnboardingAnswers,
   ) => Promise<Result<OnboardingCommit>>
+  readonly completeSetup?: (commit: SetupCommit) => Promise<Result<OnboardingCommit>>
   readonly updatePreferences?: (
     userId: string,
     preferences: ProfilePreferences,
@@ -99,6 +103,8 @@ export interface FakeUserDataClient extends UserDataClient {
   readonly locationCalls: string[]
   /** Every payload ONB-01's commit was called with, in order. */
   readonly onboardingCalls: OnboardingAnswers[]
+  /** Every payload V4's setup commit (`complete_setup`) was called with, in order. */
+  readonly setupCalls: SetupCommit[]
   /** Every preference patch SET-01's hub wrote, in order. */
   readonly preferenceWrites: ProfilePreferences[]
   /** Every draft SET-02's editor saved, in order. */
@@ -120,6 +126,7 @@ export function createFakeUserDataClient(
   const profileCalls: string[] = []
   const locationCalls: string[] = []
   const onboardingCalls: OnboardingAnswers[] = []
+  const setupCalls: SetupCommit[] = []
   const preferenceWrites: ProfilePreferences[] = []
   const locationWrites: LocationDraft[] = []
   const defaultWrites: string[] = []
@@ -141,6 +148,7 @@ export function createFakeUserDataClient(
     profileCalls,
     locationCalls,
     onboardingCalls,
+    setupCalls,
     preferenceWrites,
     locationWrites,
     defaultWrites,
@@ -163,6 +171,13 @@ export function createFakeUserDataClient(
       // transaction would have left behind for exactly these answers, so a
       // test that is not about failure never has to describe one.
       return ok(committedFor(answers))
+    },
+    async completeSetup(commit) {
+      setupCalls.push(commit)
+      if (options.completeSetup) return options.completeSetup(commit)
+      // As the onboarding commit above: the rows a real first setup would
+      // have left behind for exactly this payload.
+      return ok(committedForSetup(commit))
     },
     async updatePreferences(userId, preferences) {
       preferenceWrites.push(preferences)
@@ -247,6 +262,25 @@ export function committedFor(answers: OnboardingAnswers): OnboardingCommit {
     location: fixtureLocation({
       name: answers.location_name,
       tier: answers.location_tier,
+    }),
+  }
+}
+
+/**
+ * What `complete_setup` would return for a first setup with `commit`, in
+ * memory: the setup defaults stored with their version, and no Experience.
+ */
+export function committedForSetup(commit: SetupCommit): OnboardingCommit {
+  return {
+    profile: onboardedProfile({
+      experience_level: null,
+      goal_preset: commit.goal_preset,
+      enabled_sections: commit.enabled_sections,
+      program_defaults_version: commit.defaults_version,
+    }),
+    location: fixtureLocation({
+      name: commit.location_name,
+      tier: commit.location_tier,
     }),
   }
 }

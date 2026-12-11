@@ -21,7 +21,8 @@
  * matter — PostgREST cannot put two statements in one transaction, and both the
  * default move and the equipment replacement need exactly that.
  *
- * `completeOnboarding` joins them rather than living in a module of its own
+ * `completeOnboarding` (and V4's `completeSetup`, its equipment-centred
+ * successor) joins them rather than living in a module of its own
  * because it writes exactly what they read, and because it has to answer them:
  * the RPC hands back the committed profile and location so the two queries can
  * be seeded instead of refetched. Atomicity is not this file's to arrange —
@@ -38,7 +39,7 @@ import {
   type Result,
 } from '../state/errors'
 import { locationRefusalMessage } from '../state/locations'
-import { viabilityRefusalMessage } from '../state/onboarding'
+import { setupRefusalMessage, viabilityRefusalMessage } from '../state/onboarding'
 import {
   locationDraftSchema,
   locationEquipmentListSchema,
@@ -50,6 +51,7 @@ import {
   parseBoundary,
   profilePreferencesSchema,
   profileSchema,
+  setupCommitSchema,
   type Location,
   type LocationDraft,
   type LocationSetup,
@@ -57,6 +59,7 @@ import {
   type OnboardingCommit,
   type Profile,
   type ProfilePreferences,
+  type SetupCommit,
 } from '../state/schemas'
 import type { AuthClient } from './auth'
 import { createSupabaseClient, type SupabaseClient, type SupabaseConfig } from './supabase'
@@ -77,6 +80,14 @@ export interface UserDataClient {
    * with the rows as the transaction left them.
    */
   completeOnboarding(answers: OnboardingAnswers): Promise<Result<OnboardingCommit>>
+  /**
+   * V4 REQ-003's setup commit (`complete_setup`, TASK-002): the place, its
+   * equipment and the named setup defaults, or none of them — and no
+   * Experience, which the payload has no key for. A first setup stamps the
+   * defaults' version on the profile; a completed profile keeps its own goal,
+   * sections and stamp. Answers with the rows as the transaction left them.
+   */
+  completeSetup(commit: SetupCommit): Promise<Result<OnboardingCommit>>
   /**
    * SET-01's edit: the three preferences the settings hub owns, written as one
    * patch and answered with the row as it now stands. Nothing here can create
@@ -207,6 +218,38 @@ export function createUserDataClient({ auth, supabase }: UserDataConfig): UserDa
         return failures === null
           ? committed
           : err(notViableError(failures, viabilityRefusalMessage(failures)))
+      }
+
+      return parseBoundary(onboardingCommitSchema, committed.value)
+    },
+
+    async completeSetup(commit) {
+      // Parsed on the way out, as the commit above: a strict payload, so an
+      // Experience or any other key the function does not read never reaches
+      // it, and a blank place name never opens a transaction.
+      const payload = parseBoundary(setupCommitSchema, commit)
+      if (isErr(payload)) return payload
+
+      const supa = await client()
+      if (isErr(supa)) return supa
+
+      // No `p_user_id` and no `p_experience_level`: the function reads
+      // `auth.uid()` and writes no Experience.
+      const committed = await supa.value.rpc('complete_setup', {
+        p_location_name: payload.value.location_name,
+        p_location_tier: payload.value.location_tier,
+        p_equipment: payload.value.equipment,
+        p_goal_preset: payload.value.goal_preset,
+        p_sections: payload.value.enabled_sections,
+        p_defaults_version: payload.value.defaults_version,
+      })
+      if (isErr(committed)) {
+        // REQ-011, as `complete_onboarding`: a refusal names the choice to
+        // change. Setup's only choice is the equipment, so that is the remedy.
+        const failures = failuresFromRefusal(committed.error)
+        return failures === null
+          ? committed
+          : err(notViableError(failures, setupRefusalMessage(failures)))
       }
 
       return parseBoundary(onboardingCommitSchema, committed.value)

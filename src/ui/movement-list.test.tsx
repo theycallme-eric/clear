@@ -39,7 +39,9 @@ import {
   SUPERSET_BLOCK,
   TEN_STATION_CIRCUIT_BLOCK,
 } from '../dev/gallery-refinement-cards-data'
-import { anchorRow, evidenceRows } from '../test/load-suggestion-fixtures'
+import { rowPayload, targetContextRow } from '../test/v4-target-fixtures'
+import { ADVISORY_POLICY_VERSION } from '../state/v4-prepared-versions'
+import type { TrainingContextRow } from '../state/schemas'
 import { peerGroupingSnapshot } from '../test/peer-grouping-fixture'
 import { AppProviders, signedIn } from '../test/render'
 import { createWorkoutDouble } from '../test/workout-double'
@@ -278,6 +280,19 @@ const ORDINALS: Readonly<Record<Context, Readonly<Record<Structure, readonly (st
 
 const LAST_PERFORMANCE = /\bLast\b\s*(:|session|time|performed|performance)/i
 
+/** The back squat's stored prepared record: a ready hold at its prescribed 100 kg, 3 × 5. */
+function squatContext(): TrainingContextRow[] {
+  const contextKey = 'movement|back-squat|barbell|accessory|standard|kg|fixed:5'
+  const load = { value: 100, unit: 'kg' as const, per_hand: false }
+  return [targetContextRow(FIXTURE_USER_ID, {
+    context_key: contextKey, exercise_id: 'back-squat', equipment_used: 'barbell',
+    payload: rowPayload({
+      role: 'primary', reference: { load, reps: 5, date: '2026-11-02' },
+      decision: { rule_version: ADVISORY_POLICY_VERSION, kind: 'hold', suggested: load, evidence: { context_key: contextKey, source_revision: 1, digest: null } },
+    }),
+  })]
+}
+
 function journeyDouble(acceptance: SessionAcceptance, { anchors = false } = {}) {
   const startedAt = new Date(Date.now() - 60_000).toISOString()
   const prescribed = peerGroupingSnapshot(acceptance, { userId: FIXTURE_USER_ID })
@@ -286,8 +301,8 @@ function journeyDouble(acceptance: SessionAcceptance, { anchors = false } = {}) 
   let started = false
   const double = createWorkoutDouble({
     session: null,
-    anchorRows: anchors ? [anchorRow()] : [],
-    anchorEvidence: anchors ? evidenceRows() : [],
+    // V4 TASK-014: Review's suggestion is the squat's stored prepared record.
+    contextRows: anchors ? squatContext() : [],
     sessions: {
       async accept(_userId, payload) {
         calls.accepted.push(payload)
@@ -398,8 +413,9 @@ describe('TASK-001 shared movement hierarchy and peer grouping', () => {
   })
 
   it('AC-R001-01 standard, superset and circuit cards keep peer-only separators in both contexts and retain history data', async () => {
-    // Anchored history for the back squat: the Review suggestion read from it
-    // still renders, so removing the Last-performance row removed no data.
+    // Prepared history for the back squat (V4 TASK-014: its stored record, in
+    // place of OVR-01c's anchor): the Review suggestion read from it still
+    // renders, so removing the Last-performance row removed no data.
     const { router, calls } = await openReview(peerGroupingAcceptance(), { anchors: true })
     for (const structure of STRUCTURES) {
       const peers = list('review', structure)
@@ -413,7 +429,8 @@ describe('TASK-001 shared movement hierarchy and peer grouping', () => {
     expect(within(squat).getByText('100 kg')).toBeInTheDocument()
 
     await startWorkout(router)
-    // Start persisted the composition as given: no load was replaced by history.
+    // Start persisted the load shown: the suggestion held at the prescribed
+    // 100 kg (V4 TASK-014 accepts it with its provenance), no other load.
     expect(calls.accepted).toHaveLength(1)
     expect(calls.accepted[0].workout.sections[0].blocks[0].exercises[0]).toMatchObject({
       exercise_id: 'back-squat', load_type: 'absolute', load_value: 100,

@@ -24,7 +24,8 @@ const root = process.cwd()
 async function settingsReadiness(page: Page) {
   return page.evaluate(() => {
     const expected = [
-      ['settings-training', 'Training'], ['settings-limitations', 'Limitations'],
+      // V4 TASK-004: Settings has no Training card.
+      ['settings-limitations', 'Limitations'],
       ['settings-appearance', 'Appearance'], ['settings-places', 'Places and equipment'],
       ['settings-formats', 'Workout formats'], ['settings-session', 'Session'],
     ]

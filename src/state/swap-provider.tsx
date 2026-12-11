@@ -11,8 +11,10 @@
  *
  * What it owns:
  *
- *   · **The candidate read.** Generation's goal-scoped retrieval for this
- *     composition's chosen goal, user, focus and location — so
+ *   · **The candidate read.** Generation's retrieval for this composition's
+ *     resolved program (REQ-005: Balanced, or its Recovery session — never the
+ *     profile's stored Goal or section toggles), user, focus and location, for
+ *     the slot's own pool — so
  *     the alternatives respect the original constraints: equipment at that
  *     location, the user's exclusions and every limitation are predicates in
  *     SQL (GEN-02a), and `swapOptions` narrows only to the slot's own section
@@ -34,6 +36,7 @@ import { useCallback, useMemo, useState, type ReactNode } from 'react'
 
 import type { SectionCandidates } from '../data/candidates'
 import { isErr } from './errors'
+import { programGoalOf, programOfSession } from './program'
 import type { QueryState } from './query'
 import type { SessionAcceptance } from './schemas'
 import {
@@ -48,6 +51,7 @@ import {
   type SwapOptionsState,
 } from './swap-context'
 import { toastQueue } from './toasts'
+import { legacyDistanceSwapMessage } from './v4-legacy-distance'
 import { useWorkoutClients } from './workout-queries'
 import { SwapDialog } from '../ui/exercise-swap'
 
@@ -88,7 +92,7 @@ export function ReviewSwapProvider({
 
   const focus = composition.session_focus
   const locationId = composition.location_id
-  const goal = composition.goal_preset
+  const goal = programGoalOf(programOfSession(composition))
 
   // This read belongs to the tap, not to the shared query cache. Closing,
   // retrying or opening another slot replaces the pending identity, so a late
@@ -97,7 +101,11 @@ export function ReviewSwapProvider({
     if (userId === null) return
     const pending: CandidateRead = { source: original, userId, site, state: { status: 'loading' } }
     setRead(pending)
-    void candidates.retrieve({ userId, focus, locationId, goal }).then((result) => {
+    // Only the slot's own pool is read, so a pool the profile's hidden toggles
+    // omit is still answered, and an unrelated empty pool refuses nothing.
+    const slot = compositionSlot(composition, site)
+    const scope = slot === null ? {} : { sections: [slot.sectionType] }
+    void candidates.retrieve({ userId, focus, locationId, goal, ...scope }).then((result) => {
       setRead((latest) => latest !== pending ? latest : {
         ...pending,
         state: isErr(result)
@@ -105,7 +113,7 @@ export function ReviewSwapProvider({
           : { status: 'ready', data: result.value },
       })
     })
-  }, [candidates, focus, goal, locationId, original, userId])
+  }, [candidates, composition, focus, goal, locationId, original, userId])
 
   const retry = useCallback(() => {
     if (!locked && openFor !== null) load(openFor)
@@ -115,6 +123,10 @@ export function ReviewSwapProvider({
 
   const options = useMemo<SwapOptionsState>(() => {
     if (current === null || openFor === null || slot === null) return { status: 'loading' }
+    // V4 TASK-018: a saved distance target is repeated as saved or changed
+    // explicitly by regenerating its section — never carried to a replacement.
+    const legacy = legacyDistanceSwapMessage(composition, openFor)
+    if (legacy !== null) return { status: 'legacy_distance', message: legacy }
 
     switch (current.state.status) {
       case 'loading':
@@ -159,7 +171,7 @@ export function ReviewSwapProvider({
         if (!options.options.some((available) => available.exerciseId === option.exerciseId && available.equipment === option.equipment)) return
         const site = openFor
         setRead(null)
-        onSwapped(swapInComposition(composition, site, option), site)
+        onSwapped(swapInComposition(composition, site, option, original), site)
         // REQ-020: the pick is confirmed through the app's one toast queue —
         // the dialog has closed, and Review is where the user now reads it.
         toastQueue.show({ variant: 'positive', message: `Swapped in ${option.name}.` })
@@ -172,10 +184,11 @@ export function ReviewSwapProvider({
         const previous = undoTarget(site)
         if (previous === null) return
         onSwapped(
+          // V4 TASK-015: `original` restores the range composed for it.
           swapInComposition(composition, site, {
             exerciseId: previous.exercise_id,
             equipment: previous.equipment,
-          }),
+          }, original),
           site,
         )
       },
@@ -186,7 +199,7 @@ export function ReviewSwapProvider({
         return locked
       },
     }),
-    [composition, load, locked, onSwapped, openFor, options, retry, undoTarget, userId],
+    [composition, load, locked, onSwapped, openFor, options, original, retry, undoTarget, userId],
   )
 
   return (

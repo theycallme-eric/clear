@@ -38,7 +38,7 @@ import {
 } from './errors'
 import { formatDay, formatFocus } from './history'
 import {
-  CONTRACT_VERSION,
+  contractVersionFor,
   parseBoundary,
   savedWorkoutDraftSchema,
   snapshotSchemaFor,
@@ -53,8 +53,10 @@ import {
   type WorkoutSection,
   type WorkoutSnapshot,
 } from './schemas'
+import { intensityEffectOf, intensityLabelOf } from './conditioning-intensity'
 import { localDayIn, type LocalDay } from './streak'
 import { prescriptionFor } from './swap'
+import { readRequestMeaning, sectionPreparation } from './v4-contracts'
 
 /** What a screen says about a favorite it cannot restore. */
 export const OUTDATED_SNAPSHOT_MESSAGE =
@@ -88,6 +90,28 @@ export function snapshotOf(reconstruction: SessionReconstruction): Result<Workou
 
   const sections: WorkoutSection[] = []
   for (const entry of reconstruction.sections) {
+    // V4 (TASK-002): a guide section is kept as its saved guide — title,
+    // approximate time and movement names — and never as an empty block. A
+    // structured section is read exactly as before.
+    const preparation = sectionPreparation(entry.section)
+    if (preparation.kind === 'unreadable') {
+      return err(
+        createError(ErrorCode.PERSISTENCE_READ_FAILED, {
+          details: { workout_section_id: entry.section.id, reason: 'preparation_guide' },
+        }),
+      )
+    }
+    if (preparation.kind === 'guide') {
+      sections.push({
+        section_type: entry.section.section_type,
+        section_title: entry.section.section_title,
+        section_notes: entry.section.section_notes,
+        blocks: [],
+        preparation_guide: preparation.guide,
+      })
+      continue
+    }
+
     const blocks: WorkoutBlock[] = []
 
     for (const held of entry.blocks) {
@@ -137,6 +161,17 @@ export function snapshotOf(reconstruction: SessionReconstruction): Result<Workou
     })
   }
 
+  // V4 (TASK-002): what the request meant travels with the favorite; a legacy
+  // session has none, and its snapshot is exactly the one it always was.
+  const meaning = readRequestMeaning(session.request_meaning)
+  if (meaning.status === 'unreadable') {
+    return err(
+      createError(ErrorCode.PERSISTENCE_READ_FAILED, {
+        details: { session_id: session.id, reason: 'request_meaning' },
+      }),
+    )
+  }
+
   const snapshot = {
     location_id: session.location_id,
     session_focus: session.session_focus,
@@ -157,6 +192,7 @@ export function snapshotOf(reconstruction: SessionReconstruction): Result<Workou
       estimated_duration_mins:
         session.computed_duration_mins ?? session.effective_duration_target_mins,
     },
+    ...(meaning.status === 'ready' ? { request_meaning: meaning.value } : {}),
   }
 
   // Parsed rather than asserted: a snapshot that does not validate now is one
@@ -184,7 +220,9 @@ export function favoriteDraft(
   return parseBoundary(savedWorkoutDraftSchema, {
     original_session_id: session.id,
     workout_snapshot: snapshot.value,
-    snapshot_contract_version: CONTRACT_VERSION,
+    // The smallest version that reads it (V4, TASK-002): a snapshot with no V4
+    // shape stays 4.2.0, so a client rolled back to 4.2.0 still restores it.
+    snapshot_contract_version: contractVersionFor(snapshot.value),
     title: session.title,
     session_focus: session.session_focus,
     intensity: session.effective_intensity,
@@ -245,7 +283,11 @@ export interface FavoriteEntry {
   readonly id: string
   readonly title: string
   readonly focus: Enums<'session_focus'>
-  /** `Full body · 45 min · Intensity 7/10` — the metadata the IA asks for. */
+  /**
+   * `Full body · 45 min · Intensity 7/10` — the metadata the IA asks for. A V4
+   * favorite whose Intensity had no applied conditioning effect states none
+   * (`Full body · 45 min`; V4 TASK-007).
+   */
   readonly meta: string
   readonly timesCompleted: number
   /** `Last done Fri 12 Sep 2026`, or null when it has never been completed. */
@@ -254,8 +296,36 @@ export interface FavoriteEntry {
   readonly restorable: boolean
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/**
+ * V4 TASK-007: the Intensity a favorite may be labelled with. The saved
+ * snapshot carries what the request meant and the composition, so a V4
+ * favorite is labelled only when that composition held conditioning; a legacy
+ * one keeps its stored number. Read leniently — a list line is no place to
+ * refuse a snapshot `restore` will judge on its own.
+ */
+function favoriteIntensity(row: SavedWorkoutRow): number | null {
+  const snapshot = isRecord(row.workout_snapshot) ? row.workout_snapshot : {}
+  const workout = isRecord(snapshot.workout) ? snapshot.workout : {}
+  const sections = Array.isArray(workout.sections) ? workout.sections : []
+  return intensityLabelOf(
+    intensityEffectOf({
+      request_meaning: snapshot.request_meaning,
+      effective_intensity: row.intensity,
+      sectionTypes: sections.flatMap((section) =>
+        isRecord(section) && typeof section.section_type === 'string'
+          ? [section.section_type as WorkoutSection['section_type']]
+          : [],
+      ),
+    }),
+  )
+}
+
 export function favoriteEntry(row: SavedWorkoutRow, timeZone?: string): FavoriteEntry {
   const zone = timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
+  const intensity = favoriteIntensity(row)
 
   return {
     key: row.id,
@@ -265,7 +335,7 @@ export function favoriteEntry(row: SavedWorkoutRow, timeZone?: string): Favorite
     meta: [
       formatFocus(row.session_focus),
       `${row.duration_mins} min`,
-      `Intensity ${row.intensity}/10`,
+      ...(intensity === null ? [] : [`Intensity ${intensity}/10`]),
     ].join(' · '),
     timesCompleted: row.times_completed,
     lastCompleted:

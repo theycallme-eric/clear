@@ -426,6 +426,13 @@ on the confirm step's validation line as an alert and keeps the draft.
 `src/test/generation-reliability/onboarding-viability.test.ts` follows it end to end over
 `src/test/onboarding-double.ts`, the commit transcribed.
 
+V4 TASK-003 (REQ-003) moves the screen to the equipment-centred setup: two steps, Equipment and
+Review your setup, committed by `user-data.ts`'s `completeSetup` through `complete_setup`
+(migration 31), which runs the same evaluation and stores the setup defaults with their version and
+no Experience. Its refusal sentence is `setupRefusalMessage`, which offers only the equipment remedy
+setup has. `complete_onboarding` and `completeOnboarding` stay for older clients and their tests;
+`src/state/v4-onboarding.test.ts` and `e2e/v4/task-003-setup.spec.ts` are the setup's proof.
+
 REQ-012 is the first caller, and it is the database rather than a screen.
 `20261002000022_settings_viability_guard.sql` puts one trigger on `profiles` (Goal, enabled sections)
 and one on `user_constraints` (a persistent `exclude`): each runs `generation_viability` for every
@@ -643,7 +650,56 @@ prescription. `src/ui/load-suggestion.tsx` renders that view: the affordance, th
 `Dialog`, and the reads' inline loading and error states, which never gate the briefing. A
 per-session override exists only as Review state until Start, when `applyLoadOverrides` writes it
 into the acceptance payload as that prescription's `absolute` load. Nothing on Review writes an
-anchor.
+anchor. (Superseded on Review by Workout v4 TASK-014, below: Review no longer reads anchors or
+evidence, and `reviewLoadSuggestions` / `applyLoadOverrides` are gone.)
+
+Workout v4 TASK-008 adds the evidence V4's prepared training context reads, beside the anchor read
+rather than inside it. `src/data/v4-observation-reader.ts` is read-only and made of existing reads:
+HIST-01's history page bounds the window, `session_as_performed` supplies each completed session's
+final confirmed observations (set logs at their migration 28 revision, block results, MIG-B
+movement results, superseded prescriptions with their sets), and HOME-02's rest-day read supplies
+rest days. `src/state/v4-observation-evidence.ts` is the pure derivation: each observation with its
+immutable prescription, role, format, units, equipment, target, date, coverage and categorical
+Effort, classified into TASK-030's 16 logging contexts, with the anchor rule set kept as named
+exclusions and performed time read only from measured time. `anchor_evidence` and
+`src/state/anchors.ts` are unchanged; no writer, migration or browser draft is involved.
+
+Workout v4 TASK-012 stores the prepared training context in the same database call that saves the
+workout or confirms the observation — no queue, scheduler or background job. The app's save path
+(`WorkoutClients.sessions.complete`, and `setLogs.mutate` for a queued set reaching a completed
+session) first computes the records with `src/data/v4-prepared-context.ts` (the window read in one
+request and shaped as `session_as_performed` shapes a session, TASK-008's derivation, TASK-011's
+engine, `src/state/v4-prepared-context.ts`), then sends them inside
+`complete_session_with_context` / `mutate_set_observation_with_context` (migration 32). Those wrap
+the unchanged `complete_session` / `mutate_set_observation` and store the records in
+`training_contexts` in the same transaction, after checking the saving session's confirmed
+observations still match what was computed; a refresh failure never fails the save. Consumers read
+a record through `preparedMovementGuidance`.
+
+Workout v4 TASK-013 is the generation read of those records. `generate-workout` (once the
+candidates are known) and `generate-section` send one bounded `GET training_contexts` as the caller
+(`supabase/functions/_shared/prepared-context.ts`, query and reading in
+`src/state/v4-generation-context.ts`), turn the rows into the compact context and state it in the
+request's `PREPARED CONTEXT` block, held to `PREPARED_CONTEXT_BOUND`. No history, evidence or engine
+is read on Generate, and a lookup failure is the ordinary baseline. Generation logs the lookup's
+latency and the bytes it adds (`preparedContextCost`) apart from the end-to-end `elapsedMs`.
+
+Workout v4 TASK-014 is Review's read of the same records and the accepted target it becomes. Review
+reads the athlete's movement records once per user (`src/data/training-contexts.ts`,
+`useTrainingContextsQuery` in `src/state/training-context-queries.ts`; Finish resets the key) and
+`preparedTargets` (`src/state/v4-accepted-target.ts`) picks each composed prescription's record by
+TASK-011's context key and reads it through `preparedMovementGuidance`. `acceptTargets` turns the
+composition into what Start persists — the shown suggestion or the athlete's override as the
+prescription's `absolute` load, with TASK-002's `load_recommendation` provenance — and Review renders
+its briefing from that same acceptance. `/workout`'s loggers and `/history/:id` read the accepted
+target from the saved row (`acceptedTargetText`); the first set's optional weight starts at it
+(`acceptedTargetPrefill`), and a logged weight stays that set's own actual.
+
+Workout v4 TASK-020 routes the workout and generation clients through one release switch:
+`appAuthClients` builds them with `releaseClients(V4_CLIENT_RELEASE, …)` (`src/state/v4-fallback-set.ts`).
+`'v4'` is the shipped wiring above; `'fallback'` is the compatible fallback set's client
+(`docs/specs/V4_FALLBACK_SET.md`): the 4.2.0 reader, no prepared-context refresh, no prepared targets,
+every reader kept.
 
 One thing genuinely cannot follow a token, and that is why `src/app/favicon.ts` exists: a favicon
 reads no stylesheet. The mark is therefore committed once per skin under `public/icons/`, outside

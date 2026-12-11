@@ -4,7 +4,9 @@ import { RouterProvider } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createError, err, ErrorCode, ok } from '../state/errors'
+import { INTENSITY_BY_GOAL } from '../state/intensity'
 import { favoriteRunsQueryKey } from '../state/favorite-queries'
+import { snapshotOf } from '../state/favorites'
 import { QueryClient } from '../state/query'
 import type { Profile, RestDayRow, WorkoutSessionRow } from '../state/schemas'
 import { locationsQueryKey, profileQueryKey } from '../state/user-queries'
@@ -153,11 +155,15 @@ describe('Home', () => {
 
   it('drops deleted progression on actual Review Back → Home remove → Forward', async () => {
     const user = userEvent.setup()
-    const favorite = savedWorkoutFixture({ times_completed: 3 })
     const performed = reconstructionFixture({ state: 'completed',
       sections: [{ sectionType: 'conditioning', blocks: [{ structureType: 'for_time',
         timerType: 'count_up', timerSeconds: 600, exercises: ['completed'],
         result: { elapsed_seconds: 123, completed_under_cap: true } }] }] })
+    // V4 TASK-018: the favorite is the workout that run performed — a best is
+    // only stated for work the restored composition repeats.
+    const snapshot = snapshotOf(performed)
+    if (!snapshot.ok) throw new Error('the fixture run has no snapshot')
+    const favorite = savedWorkoutFixture({ times_completed: 3, workout_snapshot: snapshot.value })
     const workout = createWorkoutDouble({ session: null, favorites: [favorite],
       historyRows: [performed.session], favoriteAttempts: [{
         id: 'c0000001-0000-4000-8000-000000000000', saved_workout_id: favorite.id,
@@ -853,23 +859,26 @@ describe('Home’s one next-workout entry (REQ-007, U20)', () => {
 
     await openGenerate(user)
 
-    // Prefilled: the request's minutes and place, the recommended focus and
-    // history's intensity — and nothing has been sent.
+    // Prefilled: the request's minutes and place and the recommended focus —
+    // and nothing has been sent. V4 TASK-007 (REQ-007): no intensity is
+    // averaged from history; the slider opens at the Balanced program's start.
     expect(minutes()).toHaveValue(35)
     expect(place()).toHaveValue(GYM_ID)
-    expect(screen.getByText('Upper body')).toBeInTheDocument()
+    // V4 TASK-006: the recommended focus is the Focus value (the closed Focus dialog also names it).
+    expect(screen.getByRole('button', { name: 'Upper body, change focus' })).toHaveTextContent(/^Upper body$/)
     expect(screen.queryByRole('group', { name: 'Anchor' })).not.toBeInTheDocument()
-    expect(screen.getByRole('slider')).toHaveValue('7')
+    expect(screen.getByRole('slider')).toHaveValue(String(INTENSITY_BY_GOAL.balanced.start))
     expect(generation.calls).toEqual([])
 
     // The athlete's own press is what sends, with the carried values.
     await user.click(screen.getByRole('button', { name: /generate workout/i }))
     await waitFor(() => expect(generation.calls).toHaveLength(1))
     expect(generation.calls[0]).toMatchObject({
-      goal: 'strength',
+      // V4 REQ-005: the one Balanced program, not the profile's stored Goal.
+      goal: 'balanced',
       focus: 'upper_body',
       requested_duration_mins: 35,
-      requested_intensity: 7,
+      requested_intensity: INTENSITY_BY_GOAL.balanced.start,
       location_id: GYM_ID,
     })
   })
@@ -936,18 +945,20 @@ describe('Home’s one next-workout entry (REQ-007, U20)', () => {
     expect(minutes()).toHaveValue(20)
     // TASK-024: Recovery is reached inside the Focus choices, which open closed.
     // (Owner decision of 2026-11-30, WCAG 2.5.3: the Focus control's name starts with the value it shows.)
+    // V4 TASK-006 (UI-D03): the choices are the Focus dialog the value opens.
     const focus = screen.getByRole('button', { name: 'Upper body, change focus' })
     expect(focus).toHaveTextContent(/^Upper body$/)
-    expect(focus).toHaveAttribute('aria-expanded', 'false')
+    expect(focus).toHaveAttribute('aria-haspopup', 'dialog')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     await user.click(focus)
-    expect(screen.getByRole('button', { name: 'Recovery session' })).toHaveAttribute(
+    expect(within(screen.getByRole('dialog', { name: 'Focus' })).getByRole('button', { name: 'Recovery session' })).toHaveAttribute(
       'aria-pressed',
       'false',
     )
     expect(generation.calls).toEqual([])
   })
 
-  it('changed goal: names no stored Goal, and Generate uses the standing one', async () => {
+  it('changed goal: names no stored Goal, and Generate uses the Balanced program (V4 REQ-005)', async () => {
     const { user, generation } = renderHome(
       [completed(1, 1, { goal_preset: 'hypertrophy', session_focus: 'lower_body' })],
       { goal: 'conditioning' },
@@ -960,7 +971,8 @@ describe('Home’s one next-workout entry (REQ-007, U20)', () => {
     await openGenerate(user)
     await user.click(screen.getByRole('button', { name: /generate workout/i }))
     await waitFor(() => expect(generation.calls).toHaveLength(1))
-    expect(generation.calls[0]).toMatchObject({ goal: 'conditioning' })
+    // Neither the session's hypertrophy nor the profile's stored conditioning.
+    expect(generation.calls[0]).toMatchObject({ goal: 'balanced' })
   })
 
   it('missing place: the request opens Generate on the default place', async () => {

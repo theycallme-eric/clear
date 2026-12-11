@@ -111,19 +111,54 @@ export function prescribedTarget(exercise: PrescribedColumns): PrescribedTarget 
 }
 
 /**
+ * The block columns a member's set count can depend on: a superset's rounds.
+ * A composed `WorkoutBlock` and a saved `WorkoutBlockRow` both satisfy it.
+ */
+export interface SetCountBlock {
+  readonly structure_type: Enums<'structure_type'>
+  readonly rounds: number | null
+}
+
+/**
+ * The sets a prescription states, read in the block it is performed in.
+ *
+ * Its own `sets` when it carries them. A superset member that carries none is
+ * performed once per round of its superset, so it states the block's `rounds`:
+ * Review and the workout header say `3 ROUNDS` of the pair (`groupRounds`), and
+ * the workout logs, History and the adaptive loop read three sets of each
+ * movement from this, not one. Every other structure is unchanged — a circuit
+ * records its rounds as an observation of the block, and a timed block counts
+ * by its clock — so null stays null there.
+ *
+ * Omitting `block` reads the prescription alone, which is the reading for
+ * every structure but a superset.
+ */
+export function statedSets(
+  exercise: Pick<PrescribedColumns, 'sets'>,
+  block: SetCountBlock | null = null,
+): number | null {
+  if (exercise.sets !== null) return exercise.sets
+  return block?.structure_type === 'superset' ? block.rounds : null
+}
+
+/**
  * How many sets this prescription is, which is a different question from
  * `sets` alone.
  *
  * A sequence *is* its set count — `15-12-9-6-3` is five sets and always was,
- * whatever `sets` says — so the rungs win where the two disagree. Null `sets`
- * outside a sequence is one set: inside an open-ended block "how many" has no
- * answer until the clock stops (DATA-01c §6), and the renderer offers the set
- * the user is in rather than none.
+ * whatever `sets` says — so the rungs win where the two disagree. Otherwise it
+ * is `statedSets`: a superset member with no `sets` of its own is its block's
+ * rounds. Null after that is one set: inside an open-ended block "how many" has
+ * no answer until the clock stops (DATA-01c §6), and the renderer offers the
+ * set the user is in rather than none.
  */
-export function prescribedSetCount(exercise: PrescribedColumns): number {
+export function prescribedSetCount(
+  exercise: PrescribedColumns,
+  block: SetCountBlock | null = null,
+): number {
   const target = prescribedTarget(exercise)
   if (target?.kind === 'sequence') return target.rungs.length
-  return exercise.sets ?? 1
+  return statedSets(exercise, block) ?? 1
 }
 
 /**
@@ -236,11 +271,15 @@ export function measuredText(exercise: PrescribedColumns, numbers: string): stri
  *
  * A sequence states its rungs rather than a set count multiplied by a number,
  * because the two are not the same shape — `5 × 15-12-9-6-3` would read as
- * twenty-five sets.
+ * twenty-five sets. Given its block, a superset member with no `sets` states
+ * the superset's rounds (`statedSets`).
  */
-export function prescriptionText(exercise: PrescribedColumns): string {
+export function prescriptionText(
+  exercise: PrescribedColumns,
+  block: SetCountBlock | null = null,
+): string {
   const target = prescribedTarget(exercise)
-  const sets = prescribedSetCount(exercise)
+  const sets = prescribedSetCount(exercise, block)
 
   if (target?.kind === 'sequence') {
     return `${target.rungs.length} rungs · ${targetText(exercise, target)}`

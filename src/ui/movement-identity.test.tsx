@@ -711,7 +711,9 @@ describe('TASK-002 context-specific actions with compact equipment', () => {
       expect(heading.closest('button')).toBeNull()
       expect(heading).not.toHaveAttribute('tabindex')
     }
-    expect(screen.queryByRole('button', { name: new RegExp(SECTION) })).toBeNull()
+    // No toggle named for the section. V4 TASK-016: the section's own
+    // "Regenerate <section>" action is not a toggle and is allowed beside it.
+    expect(screen.queryByRole('button', { name: new RegExp(`^${SECTION}`) })).toBeNull()
     // Pressing the header changes nothing: there is no state to change.
     await user.click(headings[0])
     for (const block of review.map((card) => card.querySelector('.clr-movement-group')!)) {

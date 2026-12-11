@@ -45,11 +45,7 @@ import {
   suggestLoad,
   weeksBetween,
 } from './progression'
-import {
-  applyLoadOverrides,
-  prescriptionSiteKey,
-  reviewLoadSuggestions,
-} from './load-suggestions'
+import { programGoalOf, programOfSession } from './program'
 import type { AnchorEvidenceRow } from './schemas'
 import { anchorRow, evidenceRows, suggestionAcceptance } from '../test/load-suggestion-fixtures'
 
@@ -730,7 +726,16 @@ describe('absent effort in new and mixed history (REQ-016)', () => {
   })
 })
 
-describe('the next persisted prescription (REQ-016)', () => {
+/**
+ * REQ-016's absent-effort cases, read through the anchor arithmetic itself.
+ * V4 TASK-014 (AC-V4-014-05) retired the anchor-only Review wrapper these
+ * cases used to go through (`reviewLoadSuggestions`) and with it REQ-016's
+ * "persists no suggested number" rule: Review's target is now the prepared
+ * decision, accepted with its provenance even without an override
+ * (`src/state/v4-accepted-target.test.ts`). The arithmetic below is unchanged
+ * and is still asserted at the inputs that wrapper gave it.
+ */
+describe('the anchor arithmetic with absent effort (REQ-016)', () => {
   /** The fixture's last session again, every set logged without an RPE. */
   function noEffort(actualReps: readonly number[]): AnchorEvidenceRow[] {
     return evidenceRows().map((row, index) => ({
@@ -740,17 +745,23 @@ describe('the next persisted prescription (REQ-016)', () => {
     }))
   }
 
-  const squat = prescriptionSiteKey(0, 0, 0)
-
+  /** The squat's suggestion, at the inputs the retired Review wrapper passed. */
   function suggestionFor(evidence: readonly AnchorEvidenceRow[]) {
-    const suggestion = reviewLoadSuggestions({
-      acceptance: suggestionAcceptance(),
-      anchors: [anchorRow()],
-      evidence,
-      weightUnit: 'kg',
-    }).get(squat)
-    if (suggestion === undefined) throw new Error('the anchored squat carries a suggestion')
-    return suggestion
+    const acceptance = suggestionAcceptance()
+    const anchor = anchorRow()
+    return suggestLoad({
+      anchor: { value: anchor.anchor_value, unit: 'kg', sessionCount: anchor.session_count, lastSessionDate: anchor.last_session_date },
+      today: acceptance.date,
+      equipment: 'barbell',
+      targetReps: 8,
+      // The squat's own stated RIR, which the wrapper honoured.
+      targetRir: 2,
+      goal: programGoalOf(programOfSession(acceptance)),
+      region: 'upper',
+      role: 'primary',
+      lastSession: sessionRead(evidence),
+      recentMax: { value: 85, unit: 'kg' },
+    })
   }
 
   it('holds the load when the last session completed every rep with no RPE', () => {
@@ -760,40 +771,15 @@ describe('the next persisted prescription (REQ-016)', () => {
     expect(suggestion.reason).toBe('no rule fired → hold load')
     // 110 kg ÷ (1 + 10/30) = 82.5 kg, unstepped.
     expect(suggestion.weight).toBe(82.5)
-    // The last-session view reads the absence as absence.
-    expect(suggestion.lastSession?.sets.map((set) => set.rpe)).toEqual([null, null, null])
-    expect(suggestion.lastSession?.medianRpe).toBeNull()
+    // The read states the absence as absence.
+    expect(sessionRead(noEffort([8, 8, 8])).medianRpe).toBeNull()
   })
 
-  it('traces the missed-reps back-off into the prescription that is persisted', () => {
+  it('traces the missed-reps back-off', () => {
     const suggestion = suggestionFor(noEffort([6, 6, 8]))
 
     expect(suggestion.rule).toBe('overshoot-missed-reps')
     // 82.5 kg − 5% = 78.4 kg → the 77.5 kg plate below the held 82.5.
     expect(suggestion.weight).toBe(77.5)
-
-    // Review hands the number the athlete takes to `accept` through
-    // `applyLoadOverrides`; that payload is the persisted prescription.
-    const persisted = applyLoadOverrides(
-      suggestionAcceptance(),
-      new Map([[squat, { weight: suggestion.weight ?? 0, unit: suggestion.unit }]]),
-    )
-    const [prescription] = persisted.workout.sections[0].blocks[0].exercises
-
-    expect(prescription).toMatchObject({
-      exercise_id: 'back-squat',
-      load_type: 'absolute',
-      load_value: 77.5,
-    })
-  })
-
-  it('persists no suggested number as a load the athlete did not choose', () => {
-    const acceptance = suggestionAcceptance()
-
-    expect(applyLoadOverrides(acceptance, new Map())).toBe(acceptance)
-    expect(acceptance.workout.sections[0].blocks[0].exercises[0]).toMatchObject({
-      load_type: 'rir',
-      load_value: 2,
-    })
   })
 })

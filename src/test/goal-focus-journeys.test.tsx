@@ -23,8 +23,9 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { WORKOUT_ROUTE } from '../app/ActiveSessionPrompt'
 import {
   FIRST_WORKOUT_MESSAGE,
-  OVERRIDE_GROUP_LABEL,
+  FOCUS_CLOSE_LABEL,
   OVERRIDE_SCOPE,
+  RECOVERY_FOCUS_TITLE,
   RECOVERY_LABEL,
 } from '../app/Generate'
 import { REGENERATE_LABEL, START_LABEL } from '../app/Review'
@@ -204,8 +205,21 @@ const changeFocus = () => screen.getByRole('button', { name: /^\S.*, change focu
  */
 const focusControl = changeFocus
 const recovery = () => screen.getByRole('button', { name: RECOVERY_LABEL })
+/**
+ * V4 TASK-006 (UI-D03): the Focus value opens the shared Focus dialog; its
+ * focuses are radios, and a choice commits focus and mode and closes it.
+ */
+const dialogOpen = () => screen.queryByRole('dialog') !== null
+const focusDialog = () => screen.getByRole('dialog')
+const dialogChoice = (label: string) =>
+  within(focusDialog()).getByRole('radio', { name: new RegExp(`^${label}`) })
 async function openFocus(user: ReturnType<typeof userEvent.setup>) {
-  if (focusControl().getAttribute('aria-expanded') !== 'true') await user.click(focusControl())
+  if (!dialogOpen()) await user.click(focusControl())
+}
+async function chooseFocus(user: ReturnType<typeof userEvent.setup>, label: string) {
+  await openFocus(user)
+  await user.click(dialogChoice(label))
+  await waitFor(() => expect(dialogOpen()).toBe(false))
 }
 
 /** Start on Review: the session is accepted, then begun. */
@@ -245,7 +259,7 @@ describe('REQ-016 — the six Goal/Focus journeys', () => {
     const journey = visit({ goal: 'strength' })
     const { user, generation, accepted } = journey
 
-    expect(screen.getByText('Strength')).toBeInTheDocument()
+    expect(screen.getByText('Balanced')).toBeInTheDocument()
     expect(focusLine()).toHaveTextContent('Lower body')
     // B05-02.4: the recommendation is shown as the Focus, without its explanation.
     expect(screen.queryByText(LOWER_BODY_REASON)).not.toBeInTheDocument()
@@ -261,7 +275,7 @@ describe('REQ-016 — the six Goal/Focus journeys', () => {
 
     expect(generation.calls).toHaveLength(1)
     expect(generation.calls[0]).toMatchObject({
-      goal: 'strength',
+      goal: 'balanced',
       focus: 'lower_body',
       requested_intensity: 8,
       requested_duration_mins: 30,
@@ -272,7 +286,7 @@ describe('REQ-016 — the six Goal/Focus journeys', () => {
     await startWorkout(journey, 1)
 
     expect(accepted[0]).toMatchObject({
-      goal_preset: 'strength',
+      goal_preset: 'balanced',
       session_focus: 'lower_body',
       requested_intensity: 8,
       requested_duration_mins: 30,
@@ -286,9 +300,8 @@ describe('REQ-016 — the six Goal/Focus journeys', () => {
 
     expect(focusLine()).toHaveTextContent('Lower body')
 
-    expect(focusControl()).toHaveAttribute('aria-expanded', 'false')
-    await openFocus(user)
-    await user.click(chipIn(OVERRIDE_GROUP_LABEL, 'Upper body'))
+    expect(dialogOpen()).toBe(false)
+    await chooseFocus(user, 'Upper body')
 
     expect(focusLine()).toHaveTextContent('Upper body')
     expect(focusLine()).toHaveTextContent(OVERRIDE_SCOPE)
@@ -296,16 +309,17 @@ describe('REQ-016 — the six Goal/Focus journeys', () => {
     await user.click(cta())
 
     expect(generation.calls).toHaveLength(1)
-    expect(generation.calls[0]).toMatchObject({ goal: 'strength', focus: 'upper_body' })
+    expect(generation.calls[0]).toMatchObject({ goal: 'balanced', focus: 'upper_body' })
 
     await answer(generation, 'Journey two')
     await briefing('Journey two')
     await startWorkout(journey, 1)
 
-    expect(accepted[0]).toMatchObject({ goal_preset: 'strength', session_focus: 'upper_body' })
+    expect(accepted[0]).toMatchObject({ goal_preset: 'balanced', session_focus: 'upper_body' })
     expectNoProfileWrite(journey, 'strength')
 
-    // And Settings still shows the Goal it showed before.
+    // And Settings leaves the stored Goal as it was. V4 (REQ-004, TASK-004)
+    // no longer shows a Goal chooser there; opening it writes nothing.
     await goTo(journey, '/settings')
     // A running Workout correctly holds in-app navigation until it is ended.
     // Honor that existing guard instead of racing its mount after acceptance.
@@ -313,43 +327,51 @@ describe('REQ-016 — the six Goal/Focus journeys', () => {
     expect(journey.router.state.location.pathname).toBe(WORKOUT_ROUTE)
     await user.click(within(abandon).getByRole('button', { name: 'Abandon' }))
     await waitFor(() => expect(journey.router.state.location.pathname).toBe('/settings'))
-    expect(await screen.findByRole('radio', { name: 'Strength' })).toBeChecked()
+    expect(await screen.findByRole('heading', { level: 2, name: 'Limitations' })).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Goal' })).not.toBeInTheDocument()
     expectNoProfileWrite(journey, 'strength')
   })
 
-  it('journey 3: a Goal changed in Settings is the Goal Generate uses, with no Goal question', async () => {
-    const journey = visit({ goal: 'strength', entry: '/settings' })
+  // V4 (REQ-004, TASK-004) removed Settings' Goal chooser, so the Goal can no
+  // longer be changed there. What remains of this journey: Settings shows no
+  // Goal control and writes nothing, and Generate uses the stored Goal.
+  // V4 (REQ-005, TASK-005): the stored Goal stays stored, and Generate uses the
+  // one Balanced program rather than it.
+  it('journey 3: Settings leaves the stored Goal alone, and Generate uses the Balanced program, with no Goal question', async () => {
+    const journey = visit({ goal: 'conditioning', entry: '/settings' })
     const { user, generation, accepted, userData, store } = journey
 
-    await user.click(await screen.findByRole('radio', { name: 'Conditioning' }))
-    await waitFor(() => expect(userData.preferenceWrites).toHaveLength(1))
-    expect(userData.preferenceWrites[0]?.goal_preset).toBe('conditioning')
-    await waitFor(() => expect(store.profile.goal_preset).toBe('conditioning'))
+    expect(await screen.findByRole('heading', { level: 2, name: 'Limitations' })).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Goal' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: 'Strength' })).not.toBeInTheDocument()
+    expectNoProfileWrite(journey, 'conditioning')
+    expect(store.profile.goal_preset).toBe('conditioning')
 
     await goTo(journey, '/generate')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Generate' })).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByText('Conditioning')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Balanced')).toBeInTheDocument())
     expect(screen.queryByText('Strength')).not.toBeInTheDocument()
+    expect(screen.queryByText('Conditioning')).not.toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Goal' })).not.toBeInTheDocument()
     expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument()
 
     await user.click(cta())
 
     expect(generation.calls).toHaveLength(1)
-    expect(generation.calls[0]).toMatchObject({ goal: 'conditioning', focus: 'lower_body' })
+    expect(generation.calls[0]).toMatchObject({ goal: 'balanced', focus: 'lower_body' })
     // U27: the request carries the 1–10 choice; the goal's range is downstream's.
     const sent = effectiveIntensity('conditioning', generation.calls[0].requested_intensity)
-    expect(sent).toBeGreaterThanOrEqual(INTENSITY_BY_GOAL.conditioning.min)
-    expect(sent).toBeLessThanOrEqual(INTENSITY_BY_GOAL.conditioning.max)
+    expect(sent).toBeGreaterThanOrEqual(INTENSITY_BY_GOAL.balanced.min)
+    expect(sent).toBeLessThanOrEqual(INTENSITY_BY_GOAL.balanced.max)
 
     await answer(generation, 'Journey three')
     await briefing('Journey three')
     await startWorkout(journey, 1)
 
-    expect(accepted[0]).toMatchObject({ goal_preset: 'conditioning', session_focus: 'lower_body' })
-    // The one write was Settings'; generating wrote nothing more.
-    expect(userData.preferenceWrites).toHaveLength(1)
+    expect(accepted[0]).toMatchObject({ goal_preset: 'balanced', session_focus: 'lower_body' })
+    // Neither Settings nor generating wrote the profile.
+    expect(userData.preferenceWrites).toHaveLength(0)
   })
 
   it('journey 4: a first workout takes a manual Focus with no invented reason, and the next visit is recommended', async () => {
@@ -368,14 +390,14 @@ describe('REQ-016 — the six Goal/Focus journeys', () => {
     await first.user.click(cta())
 
     expect(first.generation.calls).toHaveLength(1)
-    expect(first.generation.calls[0]).toMatchObject({ goal: 'strength', focus: 'full_body' })
+    expect(first.generation.calls[0]).toMatchObject({ goal: 'balanced', focus: 'full_body' })
 
     await answer(first.generation, 'Journey four')
     await briefing('Journey four')
     await startWorkout(first, 1)
 
     const [stored] = first.accepted
-    expect(stored).toMatchObject({ goal_preset: 'strength', session_focus: 'full_body' })
+    expect(stored).toMatchObject({ goal_preset: 'balanced', session_focus: 'full_body' })
     first.unmount()
 
     // That session, completed, is the history the next visit reads.
@@ -407,17 +429,16 @@ describe('REQ-016 — the six Goal/Focus journeys', () => {
     // The recommendation is something not yet trained, and it is the one shown.
     expect(recommended?.value).not.toBe('full_body')
     expect(shown).toContain(recommended?.label)
-    expect(next.generation.calls[0]).toMatchObject({ goal: 'strength' })
+    expect(next.generation.calls[0]).toMatchObject({ goal: 'balanced' })
   })
 
   it('journey 5: cancel, retry and regenerate keep the resolved Goal and Focus, one call per generation', async () => {
     const journey = visit({ goal: 'strength' })
     const { user, generation, accepted, router } = journey
-    const INTENT = { goal: 'strength', focus: 'upper_body' }
+    const INTENT = { goal: 'balanced', focus: 'upper_body' }
 
-    expect(focusControl()).toHaveAttribute('aria-expanded', 'false')
-    await openFocus(user)
-    await user.click(chipIn(OVERRIDE_GROUP_LABEL, 'Upper body'))
+    expect(dialogOpen()).toBe(false)
+    await chooseFocus(user, 'Upper body')
 
     // Generation one: two presses in one tick are one call.
     const submit = cta()
@@ -470,30 +491,31 @@ describe('REQ-016 — the six Goal/Focus journeys', () => {
     await briefing('Journey five again')
     await startWorkout(journey, 1)
 
-    expect(accepted[0]).toMatchObject({ goal_preset: 'strength', session_focus: 'upper_body' })
+    expect(accepted[0]).toMatchObject({ goal_preset: 'balanced', session_focus: 'upper_body' })
     expect(generation.calls).toHaveLength(4)
     expect(generation.outstanding).toBe(0)
     expectNoProfileWrite(journey, 'strength')
   })
 
-  it('journey 6: a Recovery session generates and regenerates as active_recovery without Power, and a fresh visit is the standing Goal', async () => {
+  it('journey 6: a Recovery session generates and regenerates as active_recovery without Power, and a fresh visit is the Balanced program', async () => {
     const journey = visit({ goal: 'hypertrophy' })
     const { user, generation, accepted } = journey
     const RECOVERY = { goal: 'active_recovery', focus: 'lower_body' }
 
-    expect(focusControl()).toHaveAttribute('aria-expanded', 'false')
+    expect(dialogOpen()).toBe(false)
     await openFocus(user)
     await user.click(recovery())
 
     expect(recovery()).toHaveAttribute('aria-pressed', 'true')
-    // The standing Goal is still the one shown.
-    expect(screen.getByText('Hypertrophy')).toBeInTheDocument()
-    expect(chipIn(OVERRIDE_GROUP_LABEL, 'Power')).toBeDisabled()
-    expect(screen.getByText(new RegExp(POWER_REFUSAL))).toBeVisible()
+    // V4 TASK-006: Recovery offers no Power at all (it was drawn disabled).
+    expect(focusDialog()).toHaveAccessibleName(RECOVERY_FOCUS_TITLE)
+    expect(within(focusDialog()).queryByRole('radio', { name: /Power/ })).toBeNull()
+    await chooseFocus(user, 'Lower body')
 
-    // Pressing the disabled Power changes nothing.
-    fireEvent.click(chipIn(OVERRIDE_GROUP_LABEL, 'Power'))
-    expect(focusLine()).toHaveTextContent('Lower body')
+    // The Balanced program is still the one shown (V4 REQ-005), not the stored Goal.
+    expect(screen.getByText('Balanced')).toBeInTheDocument()
+    expect(screen.getByText(new RegExp(POWER_REFUSAL))).toBeVisible()
+    expect(focusLine()).toHaveTextContent('Lower body · Recovery')
 
     await user.click(cta())
 
@@ -529,15 +551,17 @@ describe('REQ-016 — the six Goal/Focus journeys', () => {
     // A fresh Generate, on the profile the Recovery session left as it found it.
     const fresh = visit({ goal: journey.store.profile.goal_preset })
 
-    expect(screen.getByText('Hypertrophy')).toBeInTheDocument()
-    expect(focusControl()).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByText('Balanced')).toBeInTheDocument()
+    expect(dialogOpen()).toBe(false)
     await openFocus(fresh.user)
     expect(recovery()).toHaveAttribute('aria-pressed', 'false')
+    await fresh.user.click(within(focusDialog()).getByRole('button', { name: FOCUS_CLOSE_LABEL }))
+    await waitFor(() => expect(dialogOpen()).toBe(false))
 
     await fresh.user.click(cta())
 
     expect(fresh.generation.calls).toHaveLength(1)
-    expect(fresh.generation.calls[0]).toMatchObject({ goal: 'hypertrophy', focus: 'lower_body' })
+    expect(fresh.generation.calls[0]).toMatchObject({ goal: 'balanced', focus: 'lower_body' })
     expectNoProfileWrite(fresh, 'hypertrophy')
   })
 })
@@ -556,8 +580,9 @@ describe('REQ-015 — the recovery stayed inside its scope', () => {
     // then the ladder timing column (REQ-018, TASK-039), the per-set effort and
     // ordered observation mutations (TASK-007, TASK-011 of the UI polish), and
     // the richer timed actuals (TASK-031: MIG-A block effort, MIG-B movement
-    // results) —
-    // each is named here so a migration nobody accounted for still fails.
+    // results), the V4 additive contracts (TASK-002 of workout v4) and the
+    // prepared-context saving calls (TASK-012 of workout v4) — each is named
+    // here so a migration nobody accounted for still fails.
     const inspected = migrations.indexOf('20260927000018_generation_goal_scope.sql')
     expect(inspected).toBeGreaterThan(-1)
     expect(migrations.slice(inspected + 1)).toEqual([
@@ -573,6 +598,8 @@ describe('REQ-015 — the recovery stayed inside its scope', () => {
       '20261027000028_set_observation_mutations.sql',
       '20261110000029_block_result_effort.sql',
       '20261110000030_block_movement_results.sql',
+      '20261203000031_v4_additive_contracts.sql',
+      '20261207000032_prepared_context_refresh.sql',
     ])
   })
 })

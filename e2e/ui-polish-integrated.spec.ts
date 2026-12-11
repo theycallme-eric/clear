@@ -181,7 +181,7 @@ async function syntheticApi(page: Page, baseURL: string, shape: SnapshotFixture 
           .map((exercise) => definitionFixture({ id: exercise.exercise_id })))
       }
       if (name === 'workout_exercises') return reply([...exercises.values()])
-      if (['workout_sessions', 'load_anchors', 'location_equipment', 'saved_workout_attempts',
+      if (['workout_sessions', 'load_anchors', 'training_contexts', 'location_equipment', 'saved_workout_attempts',
         'saved_workouts', 'saved_workout_completions', 'rest_days', 'user_constraints'].includes(name)) {
         return reply([])
       }

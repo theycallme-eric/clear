@@ -1,25 +1,24 @@
 /**
- * OVR-01c — the suggestion surface's own markup, over views produced by the
- * real `reviewLoadSuggestions`. No view here is written by hand: a test that
- * built its own `LoadSuggestionView` would pass for a screen that did its own
- * arithmetic, and the criterion is that the number is the rule table's.
+ * The suggestion surface's own markup (V4 TASK-014, REQ-014), over targets
+ * produced by the real `preparedTargets` from stored prepared records. No
+ * target here is written by hand: a test that built its own would pass for a
+ * screen that did its own arithmetic, and the criterion is that the number is
+ * the prepared decision's.
+ *
+ * Replaced OVR-01c's anchor-only cases (confidence, session count, delta,
+ * last session's sets and the rule that fired): that path and its dialog
+ * content are gone, and the approved minimal scope adds no such row.
  */
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
 import { createError, ErrorCode } from '../state/errors'
-import {
-  LOW_CONFIDENCE_LABEL,
-  NO_SUGGESTION_LABEL,
-  OVERRIDE_SCOPE_NOTE,
-  reviewLoadSuggestions,
-  sessionCountText,
-  weightText,
-  type LoadSuggestionView,
-} from '../state/load-suggestions'
-import type { AnchorEvidenceRow, LoadAnchorRow } from '../state/schemas'
-import { anchorRow, evidenceRows, suggestionAcceptance } from '../test/load-suggestion-fixtures'
+import { OVERRIDE_SCOPE_NOTE } from '../state/load-suggestions'
+import { preparedTargets, type PreparedTarget } from '../state/v4-accepted-target'
+import { sessionAcceptanceSchema, type SessionAcceptance } from '../state/schemas'
+import { targetContextRow, targetWorkout } from '../test/v4-target-fixtures'
+import { makeSessionAcceptance } from '../test/factories'
 import { Card } from './card'
 import {
   APPLY_OVERRIDE_LABEL,
@@ -27,116 +26,61 @@ import {
   LoadSuggestionButton,
   LoadSuggestionDialog,
   LoadSuggestionsStatus,
-  NO_LAST_SESSION_TEXT,
   OVERRIDE_INVALID_TEXT,
   SUGGESTIONS_ERROR_TITLE,
   SUGGESTIONS_LOADING_LABEL,
-  WHY_TITLE,
 } from './load-suggestion'
 
-function suggestionFor(
-  anchors: readonly LoadAnchorRow[],
-  evidence: readonly AnchorEvidenceRow[] = evidenceRows(),
-): LoadSuggestionView {
-  const suggestions = reviewLoadSuggestions({
-    acceptance: suggestionAcceptance(),
-    anchors,
-    evidence,
-  })
-  const [view] = [...suggestions.values()]
-  if (view === undefined) throw new Error('expected one suggestion')
-  return view
+const USER = 'a0000001-0000-4000-8000-000000000000'
+
+/** The row's supported target: hold 25 lb per hand, from its stored record. */
+function rowTarget(): PreparedTarget {
+  const acceptance = sessionAcceptanceSchema.parse(
+    makeSessionAcceptance({ date: '2026-12-07', goal_preset: 'balanced', workout: targetWorkout() }),
+  ) as SessionAcceptance
+  const [target] = [...preparedTargets({ acceptance, contexts: [targetContextRow(USER)], weightUnit: 'lb' }).values()]
+  if (target === undefined) throw new Error('expected one target')
+  return target
 }
 
-describe('the suggestion affordance', () => {
-  it('states the rule table’s weight beside its session-count confidence', () => {
-    const suggestion = suggestionFor([anchorRow()])
-    expect(suggestion.weight).not.toBeNull()
+describe('the suggested target’s action', () => {
+  it('says the row holds the suggestion, with the load in its name and no number, count or date of its own', () => {
+    render(<LoadSuggestionButton target={rowTarget()} override={null} onOpen={() => undefined} />)
 
-    render(<LoadSuggestionButton suggestion={suggestion} override={null} onOpen={() => undefined} />)
-
-    const button = screen.getByRole('button')
-    expect(button).toHaveTextContent(weightText(suggestion.weight ?? 0, 'kg'))
-    expect(button).toHaveTextContent(sessionCountText(4))
-    expect(button).not.toHaveTextContent(LOW_CONFIDENCE_LABEL)
-    expect(button).toHaveAttribute('data-confidence', 'high')
-  })
-
-  it('leads a low-confidence suggestion with the words, in a distinct frame', () => {
-    const suggestion = suggestionFor([anchorRow({ session_count: 1, confidence: 'low' })])
-    expect(suggestion.confidence).toBe('low')
-
-    render(<LoadSuggestionButton suggestion={suggestion} override={null} onOpen={() => undefined} />)
-
-    const button = screen.getByRole('button')
-    // The tier is read before the number, not after it as a footnote.
-    const text = button.textContent ?? ''
-    expect(text.indexOf(LOW_CONFIDENCE_LABEL)).toBeGreaterThanOrEqual(0)
-    expect(text.indexOf(LOW_CONFIDENCE_LABEL)).toBeLessThan(
-      text.indexOf(weightText(suggestion.weight ?? 0, 'kg')),
-    )
-    expect(button).toHaveAccessibleName(expect.stringContaining(LOW_CONFIDENCE_LABEL))
-    // The tier's own glyph leads it, and the number is not the display figure.
-    expect(button).toHaveAttribute('data-confidence', 'low')
-    expect(button.firstElementChild?.querySelector('svg')).not.toBeNull()
-    const weight = within(button).getByText(weightText(suggestion.weight ?? 0, 'kg'))
-    expect(weight).toHaveClass('clr-text-data-xs')
-  })
-
-  it('is the public text action: a native button with no frame of its own', async () => {
-    const user = userEvent.setup()
-    const onOpen = vi.fn()
-    render(
-      <LoadSuggestionButton suggestion={suggestionFor([anchorRow()])} override={null} onOpen={onOpen} />,
-    )
-
-    const button = screen.getByRole('button')
-    expect(button).toHaveAttribute('type', 'button')
+    const button = screen.getByRole('button', { name: 'Suggested 25 lb per hand' })
+    expect(button).toHaveTextContent(/^Suggested$/)
+    expect(button).not.toHaveTextContent(/\d/)
     expect(button).toHaveAttribute('aria-haspopup', 'dialog')
     expect(button).toHaveClass('clr-text-action')
-    expect(button).not.toHaveClass('clr-chamfer')
-    expect(button.style.border).toBe('')
-    expect(button.closest('.clr-card')).toBeNull()
+    expect(button.querySelector('svg')).not.toBeNull()
+  })
 
-    await user.click(button)
+  it('says the row holds the athlete’s own weight once overridden, in the suggestion’s meaning', () => {
+    render(<LoadSuggestionButton target={rowTarget()} override={{ weight: 30, unit: 'lb' }} onOpen={() => undefined} />)
+
+    const button = screen.getByRole('button', { name: 'Your weight 30 lb per hand · suggested 25 lb per hand' })
+    expect(button).toHaveTextContent(/^Your weight$/)
+  })
+
+  it('opens on a tap', async () => {
+    const user = userEvent.setup()
+    const onOpen = vi.fn()
+    render(<LoadSuggestionButton target={rowTarget()} override={null} onOpen={onOpen} />)
+
+    await user.click(screen.getByRole('button'))
     expect(onOpen).toHaveBeenCalledTimes(1)
-  })
-
-  it('says there is no number rather than showing a zero', () => {
-    const suggestion = suggestionFor([anchorRow({ last_session_date: '2026-05-01' })])
-    expect(suggestion.weight).toBeNull()
-
-    render(<LoadSuggestionButton suggestion={suggestion} override={null} onOpen={() => undefined} />)
-
-    const button = screen.getByRole('button')
-    expect(button).toHaveTextContent(NO_SUGGESTION_LABEL)
-    expect(button.textContent).not.toMatch(/\b0 kg\b/)
-  })
-
-  it('shows the override in place of the suggestion once one is set', () => {
-    const suggestion = suggestionFor([anchorRow()])
-
-    render(
-      <LoadSuggestionButton
-        suggestion={suggestion}
-        override={{ weight: 200, unit: 'kg' }}
-        onOpen={() => undefined}
-      />,
-    )
-
-    expect(screen.getByRole('button')).toHaveTextContent('200 kg')
   })
 })
 
-describe('the why-this-number dialog', () => {
-  function renderDialog(suggestion: LoadSuggestionView, override = null as { weight: number; unit: 'kg' } | null) {
+describe('the override dialog', () => {
+  function renderDialog(override = null as { weight: number; unit: 'lb' } | null) {
     const onOverride = vi.fn()
     const onClearOverride = vi.fn()
     const onClose = vi.fn()
     render(
       <LoadSuggestionDialog
         open
-        suggestion={suggestion}
+        target={rowTarget()}
         override={override}
         onClose={onClose}
         onOverride={onOverride}
@@ -146,40 +90,32 @@ describe('the why-this-number dialog', () => {
     return { onOverride, onClearOverride, onClose }
   }
 
-  it('shows last session’s sets, the RPE recorded and the rule that fired', () => {
-    const suggestion = suggestionFor([anchorRow()])
-    renderDialog(suggestion)
+  it('states the suggestion and offers one optional field for this session, in its unit and per-hand meaning', () => {
+    renderDialog()
 
-    const dialog = screen.getByRole('dialog', { name: new RegExp(WHY_TITLE) })
-    const items = within(dialog).getAllByRole('listitem')
-    expect(items).toHaveLength(3)
-    expect(items[0]).toHaveTextContent('Set 1 · 8 of 8 reps · 85 kg · RPE 7.5')
-    expect(dialog).toHaveTextContent('RPE 7.5 median across 3 sets')
-    expect(dialog).toHaveTextContent(suggestion.reason)
-    expect(suggestion.reason).toMatch(/all reps completed → \+1 increment/)
+    const dialog = screen.getByRole('dialog', { name: 'Your weight · three point row' })
+    expect(dialog).toHaveTextContent('Suggested 25 lb per hand')
+    expect(within(dialog).getByRole('spinbutton', { name: /Your weight \(lb per hand\)/ })).toHaveValue(null)
     expect(dialog).toHaveTextContent(OVERRIDE_SCOPE_NOTE)
-  })
-
-  it('says so when there are no previous sets to explain from', () => {
-    renderDialog(suggestionFor([anchorRow()], []))
-
-    expect(screen.getByRole('dialog')).toHaveTextContent(NO_LAST_SESSION_TEXT)
+    // No last-session list, rule paragraph or confidence (the approved minimal scope).
+    expect(within(dialog).queryAllByRole('listitem')).toHaveLength(0)
+    expect(dialog).not.toHaveTextContent(/RPE|Last session|\d+ sessions|confidence|increment/i)
   })
 
   it('hands back a typed weight in the suggestion’s unit', async () => {
     const user = userEvent.setup()
-    const { onOverride, onClose } = renderDialog(suggestionFor([anchorRow()]))
+    const { onOverride, onClose } = renderDialog()
 
-    await user.type(screen.getByRole('spinbutton'), '205')
+    await user.type(screen.getByRole('spinbutton'), '30')
     await user.click(screen.getByRole('button', { name: APPLY_OVERRIDE_LABEL }))
 
-    expect(onOverride).toHaveBeenCalledWith({ weight: 205, unit: 'kg' })
+    expect(onOverride).toHaveBeenCalledWith({ weight: 30, unit: 'lb' })
     expect(onClose).toHaveBeenCalled()
   })
 
   it('refuses a weight that is not one', async () => {
     const user = userEvent.setup()
-    const { onOverride } = renderDialog(suggestionFor([anchorRow()]))
+    const { onOverride } = renderDialog()
 
     await user.type(screen.getByRole('spinbutton'), '0')
     await user.click(screen.getByRole('button', { name: APPLY_OVERRIDE_LABEL }))
@@ -190,11 +126,9 @@ describe('the why-this-number dialog', () => {
 
   it('returns to the suggestion when an override is cleared', async () => {
     const user = userEvent.setup()
-    const { onClearOverride } = renderDialog(suggestionFor([anchorRow()]), {
-      weight: 200,
-      unit: 'kg',
-    })
+    const { onClearOverride } = renderDialog({ weight: 30, unit: 'lb' })
 
+    expect(screen.getByRole('dialog')).toHaveTextContent('Your weight 30 lb per hand · suggested 25 lb per hand')
     await user.click(screen.getByRole('button', { name: CLEAR_OVERRIDE_LABEL }))
 
     expect(onClearOverride).toHaveBeenCalled()

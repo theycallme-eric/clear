@@ -15,6 +15,7 @@ import {
   serializeCandidate,
   withRetryCorrection,
   type PromptInput,
+  type RequestedSession,
 } from '../../supabase/functions/_shared/prompt.ts'
 import {
   ACTIVE_RECOVERY_SECTIONS,
@@ -26,12 +27,19 @@ import {
 } from '../data/candidates'
 import { INTENSITY_BY_GOAL } from '../state/intensity'
 import {
+  PROGRAM_SECTIONS,
+  programFromGoal,
+  programGoalOf,
+  programSectionsOf,
+} from '../state/program'
+import {
   CONTRACT_VERSION,
   LADDER_TIMING_MODES,
   LEGACY_CONTRACT_VERSION,
   SNAPSHOT_SCHEMAS,
 } from '../state/schemas'
 import { FOCUS_PATTERNS } from '../state/session-suggestion'
+import { durationCeilingMins } from '../../supabase/functions/_shared/duration.ts'
 import { createCandidatesDouble } from './candidates-double'
 import {
   CANDIDATE_LIBRARY,
@@ -76,10 +84,14 @@ describe('the system prompt against PROMPT_v4.md §2', () => {
     expect(read(SPEC)).toContain(`**Contract version:** \`${CONTRACT_VERSION}\``)
   })
 
-  it('carries composition judgment — the arc, the goal shapes, the structures', () => {
+  it('carries composition judgment — the arc, the program, the structures', () => {
+    // V4 REQ-005: PROGRAM replaced GOAL SHAPES at the source; V4 REQ-008
+    // (5.6.0) replaced PROGRAM with the one shared BALANCED COMPOSITION policy.
+    expect(SYSTEM_PROMPT).not.toContain('GOAL SHAPES')
+    expect(SYSTEM_PROMPT).not.toMatch(/^PROGRAM$/m)
     for (const heading of [
       'PRIORITY',
-      'GOAL SHAPES',
+      'BALANCED COMPOSITION',
       'STRUCTURES',
       'REP AND SET GUIDANCE',
       'LOAD GUIDANCE',
@@ -93,9 +105,11 @@ describe('the system prompt against PROMPT_v4.md §2', () => {
 
   it('restores a main-work theme without turning coaching purposes into mandatory sections', () => {
     expect(SYSTEM_PROMPT).toContain('coherent theme from chosen main work and focus: ramp → main work → support → descent')
-    expect(SYSTEM_PROMPT).toContain('These are purposes, not required sections.')
-    expect(SYSTEM_PROMPT).toContain('focal/supporting, contrasting/balancing,\nprep/recovery or general conditioning')
-    expect(SYSTEM_PROMPT).toContain("Encode their job and theme link with the schema's\nsession_function and anchor_relationship values.")
+    // V4 REQ-008 (5.6.0): the policy states it once — priorities, not required
+    // sections, in an execution order that suits the session.
+    expect(SYSTEM_PROMPT).toContain('These are priorities, not required sections; order\nexecution to suit the session.')
+    expect(SYSTEM_PROMPT).toContain('focal/supporting, contrasting/balancing, prep/recovery or general conditioning')
+    expect(SYSTEM_PROMPT).toContain("Encode\ntheir job and theme link with the schema's session_function and anchor_relationship values.")
     expect(SYSTEM_PROMPT).toContain("Prepare the main work's candidate components; protect rehearsal before heat-building.")
     expect(SYSTEM_PROMPT).toContain('targets muscles actually worked')
     expect(SYSTEM_PROMPT).toContain('its amount fits the available time')
@@ -106,18 +120,26 @@ describe('the system prompt against PROMPT_v4.md §2', () => {
     expect(SYSTEM_PROMPT).not.toMatch(/^- [a-z_]+: warmup →/m)
   })
 
-  it('balances supplied patterns softly without inventing history or forbidding useful repeated lifts', () => {
+  // Was "…balances squat/hinge within lower-body work and press/pull within
+  // upper-body work…": V4 REQ-008 (5.6.0) asks for productive recurrence and
+  // complementary patterns with no forced alternation or quota.
+  it('uses supplied history for recurrence and complementary patterns without forced alternation, quotas or invented history', () => {
     expect(SYSTEM_PROMPT).toContain('Respect the chosen focus.')
-    expect(SYSTEM_PROMPT).toContain('balance squat/hinge within lower-body work')
-    expect(SYSTEM_PROMPT).toContain('press/pull within upper-body work, with complementary accessories')
-    expect(SYSTEM_PROMPT).toContain('Useful lifts may repeat across\ndays; do not force novelty or infer absent history.')
+    expect(SYSTEM_PROMPT).toContain('Use supplied history for productive recurrence, complementary patterns\nand useful variety')
+    expect(SYSTEM_PROMPT).toContain('no forced squat/hinge alternation, biceps every upper session or novelty quota.')
+    expect(SYSTEM_PROMPT).toContain('Useful lifts may repeat across days; do not infer absent history.')
+    expect(SYSTEM_PROMPT).not.toContain('balance squat/hinge within lower-body work')
   })
 
   it('stamped 5.2.1 for the per-goal effective intensity without moving the contract (REQ-009)', () => {
     // History since 5.3.0 / 4.2.0: 5.2.1 shipped on the 4.1.0 contract.
     expect(LEGACY_CONTRACT_VERSION).toBe('4.1.0')
     expect(read(SPEC)).toMatch(/\*\*5\.2\.1 \(REQ-009, U27\):\*\*[\s\S]*?contract-version change\./)
-    expect(SYSTEM_PROMPT).toContain('Standard reps by effective_intensity:')
+    // V4 REQ-008 (5.6.0) removed the intensity-scaled lifting reps at their
+    // source; only conditioning reps still read the (effective) intensity.
+    expect(SYSTEM_PROMPT).not.toContain('Standard reps by effective_intensity:')
+    expect(SYSTEM_PROMPT).toContain('Lifting ignores intensity:')
+    expect(SYSTEM_PROMPT).toContain('Conditioning reps by intensity:')
     // The ranges the spec states are the table `effectiveIntensity` applies.
     for (const [goal, { min, max }] of Object.entries(INTENSITY_BY_GOAL)) {
       expect(read(SPEC)).toContain(`${goal.replace('_', ' ')} ${min}–${max}`)
@@ -129,8 +151,10 @@ describe('the system prompt against PROMPT_v4.md §2', () => {
     expect(SYSTEM_PROMPT).toContain(
       'Return overview and every section_notes as null; write no workout overview or section introduction.',
     )
-    expect(OUTPUT_CONTRACT).toContain('"overview": "null — always null; no workout overview"')
-    expect(OUTPUT_CONTRACT).toContain('"section_notes": "null — always null; no section introduction"')
+    // Prompt 5.10.0: the contract asks for the two as null without restating
+    // the system prompt's sentence above.
+    expect(OUTPUT_CONTRACT).toContain('"overview": "null",')
+    expect(OUTPUT_CONTRACT).toContain('"section_notes": "null",')
     expect(OUTPUT_CONTRACT).not.toMatch(/"(overview|section_notes)": "string/)
     // The removed clauses, gone from source and (byte-for-byte above) from the spec.
     expect(SYSTEM_PROMPT).not.toMatch(/in\s+overview or section_notes/)
@@ -139,13 +163,23 @@ describe('the system prompt against PROMPT_v4.md §2', () => {
     expect(read(SPEC)).toContain('**5.2.0 (REQ-010, U31):**')
   })
 
-  it('stamps reviewed V3 as5.4.0 with unchanged contract4.2.0 and readable4.1.0', () => {
-    expect(PROMPT_VERSION).toBe('5.4.0')
+  it('stamps the prompt/check agreement fix as 5.10.0 over V4 REQ-013, REQ-007, REQ-009, REQ-008 and REQ-005, with unchanged contract 4.2.0 and readable 4.1.0', () => {
+    expect(PROMPT_VERSION).toBe('5.10.0')
     expect(CONTRACT_VERSION).toBe('4.2.0')
     expect(read(SPEC)).toContain('**5.3.0 (REQ-018, E03):**')
+    expect(read(SPEC)).toContain('**5.4.0 (reviewed V3):**')
+    expect(read(SPEC)).toContain('**5.5.0 (V4 TASK-005, REQ-005):**')
+    expect(read(SPEC)).toContain('**5.6.0 (V4 TASK-009, REQ-008):**')
+    expect(read(SPEC)).toContain('**5.7.0 (V4 TASK-010, REQ-009):**')
+    expect(read(SPEC)).toContain('**5.8.0 (V4 TASK-007, REQ-007):**')
+    expect(read(SPEC)).toContain('**5.9.0 (V4 TASK-013, REQ-013):**')
+    expect(read(SPEC)).toContain('**5.10.0 (V4 pre-release prompt/check agreement, 2026-12-09):**')
     // Additive: sessions and favorites stamped before the key still restore.
-    expect(Object.keys(SNAPSHOT_SCHEMAS).sort()).toEqual(['4.1.0', '4.2.0'])
+    // 4.3.0 is TASK-002's V4 reader (optional keys only): the prompt still
+    // stamps 4.2.0, and every older stamp reads through the same schema.
+    expect(Object.keys(SNAPSHOT_SCHEMAS).sort()).toEqual(['4.1.0', '4.2.0', '4.3.0'])
     expect(SNAPSHOT_SCHEMAS[LEGACY_CONTRACT_VERSION]).toBe(SNAPSHOT_SCHEMAS[CONTRACT_VERSION])
+    expect(SNAPSHOT_SCHEMAS['4.3.0']).toBe(SNAPSHOT_SCHEMAS[CONTRACT_VERSION])
     expect(read('docs/specs/generation/GENERATION_CONTRACT.md')).toContain(
       'Contract `4.2.0` with prompt `5.3.0` (REQ-018, E03)',
     )
@@ -209,8 +243,13 @@ describe('the active-recovery clamp', () => {
 
     const message = buildUserMessage(input)
 
+    // The clamp is applied to the request before assembly (and saved as the
+    // session's effective intensity). V4 TASK-007: Recovery composes no
+    // conditioning, so the directive says the slider applies to nothing.
+    expect(input.request.effectiveIntensity).toBe(ACTIVE_RECOVERY_INTENSITY_MAX)
     expect(message).toContain('requested_intensity: 9')
-    expect(message).toContain(`effective_intensity: ${ACTIVE_RECOVERY_INTENSITY_MAX}`)
+    expect(message).toContain('conditioning_directive: v1 none')
+    expect(message).not.toContain('effective_intensity:')
   })
 
   it('leaves an intensity already inside the range alone', () => {
@@ -229,6 +268,8 @@ describe('the active-recovery clamp', () => {
     expect(effectiveIntensity('balanced', 10)).toBe(10)
   })
 
+  // V4 TASK-007: the effective value travels in the versioned conditioning
+  // directive, where conditioning can be composed; this request offers none.
   it('carries every requested 1–10 unchanged into the message beside its effective value', () => {
     for (const goal of Object.keys(INTENSITY_BY_GOAL) as (keyof typeof INTENSITY_BY_GOAL)[]) {
       for (let requested = 1; requested <= 10; requested += 1) {
@@ -240,14 +281,22 @@ describe('the active-recovery clamp', () => {
           durationTargetMins: 30,
           enabledSections: ['warmup', 'primary_lift', 'cooldown'],
         })
-        const { min, max } = INTENSITY_BY_GOAL[goal]
+        // V4 REQ-005: the program's range — Balanced's 1–10, or Recovery's 1–3 —
+        // whatever Goal the request carried.
+        const { min, max } = INTENSITY_BY_GOAL[programGoalOf(programFromGoal(goal))]
         const effective = Math.min(max, Math.max(min, requested))
         const message = buildUserMessage(promptInput({ request }))
 
         expect(request.requestedIntensity).toBe(requested)
         expect(request.effectiveIntensity).toBe(effective)
         expect(message).toContain(`requested_intensity: ${requested}\n`)
-        expect(message).toContain(`effective_intensity: ${effective}\n`)
+        expect(message).toContain('conditioning_directive: v1 none\n')
+        const withConditioning = buildUserMessage(promptInput({
+          request: { ...request, effectiveSections: [...request.effectiveSections, 'conditioning'] },
+        }))
+        if (!programFromGoal(goal).recovery) {
+          expect(withConditioning).toMatch(new RegExp(`conditioning_directive: v1 intensity ${effective} (lower|ordinary|higher) demand\n`))
+        }
       }
     }
   })
@@ -274,13 +323,13 @@ describe('the active-recovery clamp', () => {
 
 describe('available parts and time-aware composition instructions', () => {
   const mirror = JSON.parse(read('src/test/generation-reliability/owner-mirror.json')) as {
-    goal: PromptInput['request']['goal']
+    goal: RequestedSession['goal']
     enabledSections: SectionType[]
     equipment: string[]
   }
 
   async function resolvedPrompt(
-    goal: PromptInput['request']['goal'],
+    goal: RequestedSession['goal'],
     focus: SessionFocus,
     durationTargetMins: number,
   ) {
@@ -305,7 +354,11 @@ describe('available parts and time-aware composition instructions', () => {
         },
       }).fetch,
     })
-    const candidates = await client.retrieve({ userId, focus })
+    // V4 REQ-005: the program's pools, whatever the stored customization says.
+    const program = programFromGoal(goal)
+    const candidates = await client.retrieve({
+      userId, focus, goal: programGoalOf(program), sections: programSectionsOf(program),
+    })
     if (!candidates.ok) throw new Error(`retrieval failed: ${candidates.error.code}`)
 
     const request = resolveEffectiveRequest({
@@ -314,7 +367,7 @@ describe('available parts and time-aware composition instructions', () => {
       focus,
       requestedIntensity: goal === 'active_recovery' ? 9 : 6,
       durationTargetMins,
-      enabledSections: mirror.enabledSections,
+      enabledSections: candidates.value.map((section) => section.section),
     })
     return {
       request,
@@ -329,35 +382,49 @@ describe('available parts and time-aware composition instructions', () => {
   const candidateHeadings = (user: string) =>
     user.split('\n')
       .filter((line) => line.startsWith('CANDIDATES — '))
-      .map((line) => line.replace(' (pattern predicate relaxed to reach the floor)', ''))
+      // The heading's notes — a relaxed floor, and since prompt 5.10.0 the core
+      // group's host sections — are not part of the section's name.
+      .map((line) => line.replace(/ \(.*\)$/, ''))
 
-  // Independent goal/time inputs, not arcs parsed from the prompt or fabricated
+  // Independent request inputs, not arcs parsed from the prompt or fabricated
   // model workouts. These prove what composition is asked, not what it produces.
+  // V4 REQ-005: every Goal a request carries composes the one Balanced program;
+  // only an explicit Recovery session changes what is asked.
+  // V4 REQ-008 (5.6.0): the one BALANCED COMPOSITION policy is the character.
   for (const { goal, focus, character } of [
-    { goal: 'strength', focus: 'upper_body', character: 'primary compound work dominates; accessories support it' },
-    { goal: 'hypertrophy', focus: 'upper_body', character: 'related muscle work from different angles' },
-    { goal: 'conditioning', focus: 'full_body', character: 'conditioning is the main work' },
-    { goal: 'balanced', focus: 'upper_body', character: 'coherent strength plus conditioning when time permits, not a checklist' },
-    { goal: 'active_recovery', focus: 'full_body', character: 'gentle mobility and recovery flow only' },
+    { goal: 'strength', focus: 'upper_body', character: 'Compose useful Balanced training within the\neffective duration and candidates.' },
+    { goal: 'hypertrophy', focus: 'upper_body', character: 'Compose useful Balanced training within the\neffective duration and candidates.' },
+    { goal: 'conditioning', focus: 'full_body', character: 'Compose useful Balanced training within the\neffective duration and candidates.' },
+    { goal: 'balanced', focus: 'upper_body', character: 'Compose useful Balanced training within the\neffective duration and candidates.' },
+    { goal: 'active_recovery', focus: 'full_body', character: 'recovery true: gentle mobility and recovery flow only.' },
   ] as const) {
     it.each([15, 60, 90])(`${goal} carries a %i-minute target and available choices without a required output count`, async (minutes) => {
       const { request, assembled } = await resolvedPrompt(goal, focus, minutes)
 
-      expect(assembled.user).toContain(`goal: ${goal}\nfocus: ${focus}`)
-      expect(assembled.user).toContain(`effective_duration_target_mins: ${minutes}`)
+      expect(assembled.user).toContain(
+        `program: balanced\nrecovery: ${goal === 'active_recovery'}\nfocus: ${focus}`,
+      )
+      expect(assembled.user).not.toMatch(/^goal:/m)
+      expect(assembled.user).toContain(
+        `effective_duration_target_mins: ${minutes} (limit ${durationCeilingMins(minutes)})`,
+      )
       expect(assembled.user).toContain(`enabled_sections: [${request.effectiveSections.join(',')}]`)
       expect(candidateHeadings(assembled.user)).toEqual(
         request.effectiveSections.map((section) => `CANDIDATES — ${section}`),
       )
       expect(assembled.user).toContain('SOFT PREFERENCES\nnone')
-      expect(assembled.system).toContain('Goals set character, not mandatory arcs or shares')
-      expect(assembled.system).toContain(`${goal}: ${character}`)
-      expect(assembled.system).toContain('Choose a useful subset of enabled_sections;\nnever a disabled section.')
-      expect(assembled.system).toContain('Short sessions prioritize\ngoal-relevant main work')
-      expect(assembled.system).toContain('conditioning for conditioning, gentle mobility for active_recovery')
-      expect(assembled.system).toContain('coherent warmup prep and adequate rest')
-      expect(assembled.system).toContain('omit optional parts before rushing work')
-      expect(assembled.system).toContain('With more time\nadd useful volume, accessories or mobility, not filler')
+      expect(assembled.system).not.toContain('Goals set character')
+      expect(assembled.system).toContain(character)
+      expect(assembled.system).toContain('Choose a useful subset of enabled_sections; never a disabled section.')
+      // V4 REQ-008 (5.6.0): DURATION drops work by reverse priority and keeps
+      // protected rest, rather than "prioritize the program's main work".
+      expect(assembled.system).toContain('When short, drop by\nreverse priority: more accessories and standalone core, then conditioning, never a token finisher.')
+      // Prompt 5.10.0: DURATION's "recovery favors gentle mobility" went; the
+      // BALANCED COMPOSITION recovery line still says it.
+      expect(assembled.system).toContain('recovery true: gentle mobility and recovery flow only.')
+      expect(assembled.system).toContain('Never shorten prescribed rest.')
+      expect(assembled.system).toContain('its tolerance is a check, never a target.')
+      expect(assembled.system).toContain('More time earns useful work, not filler')
       // REQ-010 (U31): adjustments are no longer narrated anywhere.
       expect(assembled.system).not.toContain('Explain omissions or adjustments')
       expect(assembled.system).toContain('selected sections follow candidate-group order')
@@ -367,12 +434,16 @@ describe('available parts and time-aware composition instructions', () => {
     })
   }
 
-  it('keeps customized available parts without prescribing an eight-part workout', async () => {
+  // Was "keeps customized available parts without prescribing an eight-part
+  // workout": the stored customization is a hidden legacy value (V4 REQ-005).
+  it('offers the program’s parts, not a stored customization, without prescribing a six-part workout', async () => {
     const { request, assembled } = await resolvedPrompt(mirror.goal, 'upper_body', 15)
 
-    expect(request.effectiveSections).toEqual(mirror.enabledSections)
-    expect(candidateHeadings(assembled.user)).toContain('CANDIDATES — mobility')
-    expect(candidateHeadings(assembled.user)).toContain('CANDIDATES — skill_power')
+    expect(mirror.enabledSections).toContain('skill_power')
+    expect(request.effectiveSections).toEqual(PROGRAM_SECTIONS)
+    expect(candidateHeadings(assembled.user)).not.toContain('CANDIDATES — mobility')
+    expect(candidateHeadings(assembled.user)).not.toContain('CANDIDATES — skill_power')
+    expect(assembled.system).not.toContain('Include every resolved enabled_sections entry')
   })
 
   it('still limits active recovery availability and intensity before assembly', async () => {
@@ -384,7 +455,8 @@ describe('available parts and time-aware composition instructions', () => {
     expect(candidateHeadings(assembled.user)).toEqual(
       ACTIVE_RECOVERY_SECTIONS.map((section) => `CANDIDATES — ${section}`),
     )
-    expect(assembled.system).toContain('active_recovery: gentle mobility and recovery flow only.')
+    expect(assembled.user).toContain('program: balanced\nrecovery: true\n')
+    expect(assembled.system).toContain('recovery true: gentle mobility and recovery flow only.')
   })
 })
 
@@ -412,21 +484,24 @@ describe('the user message against PROMPT_v4.md §3', () => {
     ])
   })
 
-  it('states both intensities and the effective duration target', () => {
-    expect(message).toContain('goal: strength')
+  // Was "states both intensities…": V4 TASK-007 states the slider value and the
+  // versioned conditioning directive. This fixture offers no conditioning pool.
+  it('states the requested intensity, its conditioning directive and the effective duration target', () => {
+    // The fixture request carries a strength Goal; it composes the program.
+    expect(message).toContain('program: balanced\nrecovery: false\n')
+    expect(message).not.toMatch(/^goal:/m)
     expect(message).toContain('focus: lower_body')
-    expect(message).toContain('requested_intensity: 8')
-    expect(message).toContain('effective_intensity: 8')
+    expect(message).toContain('requested_intensity: 8\nconditioning_directive: v1 none\n')
+    expect(message).not.toContain('effective_intensity:')
     expect(message).toContain('effective_duration_target_mins: 45')
   })
 
-  it.each(['new', 'some', 'confident'] as const)('carries saved experience %s only when supplied', (experience) => {
-    expect(buildUserMessage(promptInput({ experience }))).toContain(`focus: lower_body\nexperience: ${experience}\nrequested_intensity: 8`)
-  })
-
-  it('does not invent experience for an unknown or older caller', () => {
-    expect(message).not.toMatch(/^experience:/m)
-    expect(buildUserMessage(promptInput({ experience: null }))).toBe(message)
+  // Was "carries saved experience %s only when supplied" and "does not invent
+  // experience…": V4 REQ-005 sends no Experience at all, known or not.
+  it('carries no athlete Experience and invents no level', () => {
+    expect(message).toContain('focus: lower_body\nrequested_intensity: 8')
+    expect(message).not.toMatch(/experience|beginner|advanced|novice/i)
+    expect(SYSTEM_PROMPT).not.toMatch(/experience/i)
   })
 
   it('summarizes history compactly rather than dumping sessions', () => {
@@ -644,6 +719,7 @@ describe('prompt 5.1.1 measured against the captured v4.0.0 baseline', () => {
 describe('reviewed V3 budget and request isolation', () => {
   // Eric approved reviewed V3 rather than further compression. Largest frozen
   // experience fixture +256 incidental bytes; anchor correction uses headroom.
+  // V4 TASK-005 sends no Experience; the bound below is unchanged.
   const REVIEWED_V3_TOTAL_BYTES = 14_661
   const PROMPT_GROWTH_TOLERANCE_BYTES = 256
   // REQ-018 (prompt 5.3.0) is a new section — exactly what the tolerance above
@@ -662,15 +738,19 @@ describe('reviewed V3 budget and request isolation', () => {
     expect(LADDER_TIMING_PROMPT_BYTES).toBeLessThan(800)
   })
 
-  it.each([undefined, 'confident'] as const)('does not materially grow the fixture prompt with experience %s', (experience) => {
-    const measured = assemblePrompt(promptInput({ experience })).measurement
+  // Was parameterized by saved experience (undefined, confident); V4 REQ-005
+  // removed Experience from the prompt, so there is one fixture prompt.
+  it('does not materially grow the fixture prompt', () => {
+    const measured = assemblePrompt(promptInput()).measurement
     expect(measured.totalBytes).toBeLessThanOrEqual(
       REVIEWED_V3_TOTAL_BYTES + PROMPT_GROWTH_TOLERANCE_BYTES + LADDER_TIMING_PROMPT_BYTES,
     )
   })
 
-  it('states the goal and the focus once each, in the user message', () => {
-    expect(userLines.filter((line) => /^\s*goal:/.test(line))).toEqual(['goal: strength'])
+  it('states the program and the focus once each, in the user message', () => {
+    expect(userLines.filter((line) => /^\s*goal:/.test(line))).toEqual([])
+    expect(userLines.filter((line) => /^\s*program:/.test(line))).toEqual(['program: balanced'])
+    expect(userLines.filter((line) => /^\s*recovery:/.test(line))).toEqual(['recovery: false'])
     expect(userLines.filter((line) => /^\s*focus:/.test(line))).toEqual(['focus: lower_body'])
     // Once as a line is not enough if the value is restated in prose elsewhere.
     // `recent_focuses` is history, not the request, and is the one other place
@@ -681,12 +761,12 @@ describe('reviewed V3 budget and request isolation', () => {
     expect(restated).toEqual(['focus: lower_body'])
   })
 
-  it('keeps the request’s goal and focus out of the system prompt', () => {
-    // GOAL SHAPES describes every goal, so a goal's name is in the system prompt
-    // as vocabulary. What must not be there is the request: no `goal:` or
-    // `focus:` line, no focus value at all, and nothing that changes when the
-    // request does.
-    expect(assembled.system).not.toMatch(/^\s*(goal|focus):/m)
+  it('keeps the request’s program and focus out of the system prompt', () => {
+    // PROGRAM describes the program, so its name is in the system prompt as
+    // vocabulary. What must not be there is the request: no `goal:`,
+    // `program:`, `recovery:` or `focus:` line, no focus value at all, and
+    // nothing that changes when the request does.
+    expect(assembled.system).not.toMatch(/^\s*(goal|program|recovery|focus):/m)
     // "power" is generic coaching vocabulary as well as an enum value.
     // Alternate-request equality below still verifies static system isolation.
     for (const focus of SESSION_FOCUSES.filter((value) => value !== 'power')) {
@@ -707,7 +787,7 @@ describe('reviewed V3 budget and request isolation', () => {
     )
 
     expect(other.system).toBe(assembled.system)
-    expect(other.user).toContain('goal: hypertrophy\nfocus: upper_body')
+    expect(other.user).toContain('program: balanced\nrecovery: false\nfocus: upper_body')
   })
 })
 

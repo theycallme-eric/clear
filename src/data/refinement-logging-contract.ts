@@ -271,7 +271,7 @@ const SET_DRAFT = 'the open sheet holds the typed draft; once submitted, the dur
 const SET_WORKOUT = 'the set row on the card: loggedSetFromRow / loggedSetFromEntry (syncing or failed until the receipt), SetEffortReading for the category'
 const SET_HISTORY =
   'History /history/:id: sessionDetail → loggedSet shows reps, weight with its stamped unit, legacy RPE, time and distance; ' +
-  'the per-set effort category is not read by History today (observation, not changed here)'
+  'since V4 TASK-018 it also reads the per-set effort category, shown with a legacy RPE under the Effort title'
 const BLOCK_IDENTITY =
   'block_results: one row per block (UNIQUE block_id), written once by the section forward action; a repeated insert answers 409 (23505) and counts as already recorded'
 const BLOCK_UPDATE =

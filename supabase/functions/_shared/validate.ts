@@ -40,10 +40,15 @@
  */
 
 import type { Candidate, SectionType } from '../../../src/data/candidates.ts'
-import type { Enums } from '../../../src/data/database.types.ts'
 import { FOCUS_PATTERNS } from '../../../src/state/focus-patterns.ts'
 import type { Logger } from '../../../src/state/logger.ts'
 import { err, ok, type Result } from '../../../src/state/errors.ts'
+import { programGoalOf, type ResolvedProgram } from '../../../src/state/program.ts'
+import {
+  conditioningModalityViolations,
+  type ModalityRule,
+} from '../../../src/state/conditioning-modality.ts'
+import { outputRangeViolations } from '../../../src/state/v4-load-range.ts'
 import {
   CONTRACT_VERSION,
   type GenerationOutput,
@@ -51,14 +56,13 @@ import {
 } from '../../../src/state/schemas.ts'
 import { GenerationFailure, type AttemptFailure } from './claude.ts'
 import { checkDuration, estimateDuration, type WorkoutDuration } from './duration.ts'
-import type { PromptInput } from './prompt.ts'
+import { coreHostSections, type PromptInput } from './prompt.ts'
 import {
   DELOAD_MIN_SETS,
   DELOAD_SET_FACTOR,
   type SessionDirective,
 } from './training-history.ts'
 
-type GoalPreset = Enums<'goal_preset'>
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The correspondence — §6's hard checks and what the database refuses them with
@@ -306,6 +310,14 @@ function prescriptionPath(site: PrescriptionSite, field: string): string {
  * by id. A section retrieved twice would be a retrieval defect, so the later
  * one does not silently win — `candidateIndex` keeps the first and the sections
  * are what GEN-02a returned, which is one entry per enabled section.
+ *
+ * Prompt 5.10.0: when the core group is offered beside an accessory or
+ * conditioning group, purposeful core may be integrated there (BALANCED
+ * COMPOSITION), so that host's set also holds the core candidates — exactly the
+ * hosts `coreHostSections` names on the core heading the prompt prints. A
+ * host's own candidate wins where both offer an id, and check 2 then reads the
+ * core candidate's own usable equipment. A request that does not offer the core
+ * group (a section regeneration or swap) gains nothing.
  */
 function candidateIndex(
   input: PromptInput,
@@ -318,6 +330,12 @@ function candidateIndex(
       if (!existing.has(candidate.exerciseId)) existing.set(candidate.exerciseId, candidate)
     }
     index.set(section.section, existing)
+  }
+
+  const core = index.get('core')
+  for (const host of coreHostSections(input.sections)) {
+    const own = index.get(host)
+    for (const [id, candidate] of core ?? []) if (own && !own.has(id)) own.set(id, candidate)
   }
 
   return index
@@ -335,6 +353,7 @@ export function checkReferences(
   const violations: HardViolation[] = []
   const index = candidateIndex(input)
   const enabled = new Set(input.request.effectiveSections)
+  const coreHosts = new Set(coreHostSections(input.sections))
 
   // Owner intent clarification, 2026-10-02: resolved sections are an allowed
   // candidate pool, not mandatory output headings. Claude chooses useful work
@@ -371,14 +390,16 @@ export function checkReferences(
 
         // Check 1. "In that section's candidate set", which is stricter than
         // "in the library" on purpose: a mobility drill eligible for the warmup
-        // is not thereby eligible for the primary lift.
+        // is not thereby eligible for the primary lift. An offered core group
+        // is part of an accessory or conditioning host's set (prompt 5.10.0).
         if (!candidate) {
           violations.push({
             check: 1,
             code: GenerationFailure.INVALID_REFERENCE,
             path: prescriptionPath(site, 'exercise_id'),
             message:
-              `'${exercise.exercise_id}' is not in the ${section.section_type} candidate set`,
+              `'${exercise.exercise_id}' is not in the ${section.section_type} candidate set` +
+              (coreHosts.has(section.section_type) ? ' or the core set' : ''),
           })
           return
         }
@@ -418,6 +439,12 @@ export const SoftCheck = {
   DIRECTIVE_COMPLIANCE: 'directive_compliance',
   /** REQ-013: main work that shares no movement pattern with the requested Focus. */
   FOCUS_FIT: 'focus_fit',
+  /**
+   * V4 TASK-009 (REQ-008): what the composition kept of the allocation
+   * priority — preparation, anchor and first accessory grouping protected,
+   * conditioning usual, standalone core optional.
+   */
+  COMPOSITION_PRIORITY: 'composition_priority',
 } as const
 
 export type SoftCheck = (typeof SoftCheck)[keyof typeof SoftCheck]
@@ -466,17 +493,6 @@ export interface QualityRecord {
   readonly observations: readonly SoftObservation[]
 }
 
-/** Character context for recording mix, not fixed exercise-count share bands.
- * Those retired bands falsely flagged useful time-scaled selections as poor.
- */
-const GOAL_MAIN_SECTION: Record<GoalPreset, SectionType | null> = {
-  strength: 'primary_lift',
-  hypertrophy: 'accessory',
-  conditioning: 'conditioning',
-  balanced: null,
-  active_recovery: null,
-}
-
 /** Warmup is expected to cover at least this much of the day's components. */
 export const WARMUP_COVERAGE_TARGET = 0.5
 
@@ -509,8 +525,9 @@ function entries(
 }
 
 /**
- * Relationship ratios against the goal (§6), measured as each section's share
- * of the prescribed exercises.
+ * Relationship ratios (§6), measured as each section's share of the prescribed
+ * exercises. The Balanced program names no dominant section (REQ-005 retired the
+ * per-Goal ones), so the largest share is recorded, without a band.
  *
  * The count is a proxy for the session's shape and is named as one: the honest
  * denominator is GEN-06's computed duration, which the record now carries as
@@ -520,10 +537,9 @@ function entries(
  * the reason to record a number rather than a verdict.
  */
 function observeRatios(
-  goal: GoalPreset,
+  program: ResolvedProgram,
   prescriptions: readonly PrescriptionEntry[],
 ): SoftObservation {
-  const dominant = GOAL_MAIN_SECTION[goal]
   const total = prescriptions.length
 
   const perSection = new Map<SectionType, number>()
@@ -543,10 +559,9 @@ function observeRatios(
     (entry) => entry.exercise.anchor_relationship === 'direct',
   ).length
 
-  const dominantCount = dominant ? (perSection.get(dominant) ?? 0) : 0
   const largest = Math.max(0, ...perSection.values())
-  const observed = dominant ? share(dominantCount, total) : share(largest, total)
-  const subject = dominant ?? 'the largest section'
+  const observed = share(largest, total)
+  const subject = 'the largest section'
 
   return {
     check: SoftCheck.RATIOS,
@@ -554,7 +569,7 @@ function observeRatios(
     status: 'within',
     summary:
       `${subject} is ${observed} of ${total} prescribed exercises ` +
-      `(${goal} states no section share; recorded without a band)`,
+      `(${programGoalOf(program)} states no section share; recorded without a band)`,
     metrics: {
       observed,
       exercises: total,
@@ -822,30 +837,23 @@ function observeNarratedLoads(workout: GenerationOutput): SoftObservation {
 }
 
 /**
- * The working sets each session function is composed at, by intensity — the
- * system prompt's own REP AND SET GUIDANCE, as the band's upper bound.
+ * The working sets each session function is composed at — the system prompt's
+ * own REP AND SET GUIDANCE, as the band's upper bound. Since prompt 5.6.0 (V4
+ * TASK-009, REQ-008) lifting uses the accepted ordinary bands whatever the
+ * intensity — anchor about 3×5, accessories 2–3 sets, standalone core 2–3 sets
+ * — so the ceiling no longer reads the intensity at all.
  *
- * It is a copy of prompt text in code, which is worth naming: the same trade
- * `GOAL_SHAPES` above makes. A soft observation needs a number, the prompt states
+ * It is a copy of prompt text in code, which is worth naming. A soft
+ * observation needs a number, the prompt states
  * the number as prose, and the alternative to copying it is not observing the
  * directive at all. A function with no stated band answers `null` and is left
  * out of the observation rather than measured against a guess.
  */
-function normalSetCeiling(
-  sessionFunction: Prescription['session_function'],
-  intensity: number,
-): number | null {
+export function normalSetCeiling(sessionFunction: Prescription['session_function']): number | null {
   switch (sessionFunction) {
     case 'primary':
-      if (intensity <= 3) return 3
-      if (intensity <= 6) return 4
-      if (intensity <= 8) return 5
-      return 6
     case 'accessory':
     case 'balance':
-      if (intensity <= 3) return 2
-      if (intensity <= 8) return 3
-      return 4
     case 'core':
       return 3
     default:
@@ -881,13 +889,12 @@ function observeDirectiveCompliance(
   prescriptions: readonly PrescriptionEntry[],
 ): SoftObservation {
   const directive: SessionDirective = input.training.directive
-  const intensity = input.request.effectiveIntensity
 
   if (directive === 'normal') {
     return {
       check: SoftCheck.DIRECTIVE_COMPLIANCE,
       status: 'within',
-      summary: 'composed under no directive; set counts are the goal shape’s',
+      summary: 'composed under no directive; set counts are the program’s',
       metrics: { exercises: prescriptions.length, overSets: 0 },
       detail: ['directive:normal'],
     }
@@ -899,7 +906,7 @@ function observeDirectiveCompliance(
     const { sets } = entry.exercise
     if (sets === null) return false
 
-    const ceiling = normalSetCeiling(entry.exercise.session_function, intensity)
+    const ceiling = normalSetCeiling(entry.exercise.session_function)
     if (ceiling === null) return false
 
     if (directive === 'deload') {
@@ -929,6 +936,66 @@ function observeDirectiveCompliance(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// V4 REQ-008 — the allocation priority, as composed
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The tiers the Balanced allocation priority protects, as the sections that
+ * carry them: preparation, the anchor and the first accessory grouping.
+ */
+const PROTECTED_TIERS: readonly SectionType[] = ['warmup', 'primary_lift', 'accessory']
+
+/** The tiers the policy may leave out: usual conditioning and optional standalone core. */
+const OPTIONAL_TIERS: readonly SectionType[] = ['conditioning', 'core']
+
+/**
+ * Whether the composition kept the protected tiers it was offered, and what it
+ * did with the optional ones. Recorded, never gating: a very short request can
+ * honestly have no room for a first accessory grouping, and omitting
+ * conditioning is a legitimate outcome (an honest short budget, or prepared
+ * context showing recent substantial conditioning). `outside` notes only a
+ * protected tier that was offered and not composed — for example accessories
+ * dropped along with conditioning, which the policy never asks for.
+ */
+function observeCompositionPriority(
+  workout: GenerationOutput,
+  input: PromptInput,
+): SoftObservation {
+  const offered = new Set(input.request.effectiveSections)
+  const composed = new Set(workout.sections.map((section) => section.section_type))
+
+  if (input.request.recovery) {
+    return {
+      check: SoftCheck.COMPOSITION_PRIORITY,
+      status: 'within',
+      summary: 'explicit Recovery session; the Balanced allocation priority does not apply',
+      metrics: { protectedMissing: 0, conditioning: 0, standaloneCore: 0 },
+      detail: ['recovery'],
+    }
+  }
+
+  const missing = PROTECTED_TIERS.filter((tier) => offered.has(tier) && !composed.has(tier))
+  const optional = OPTIONAL_TIERS.map((tier) =>
+    composed.has(tier) ? `composed:${tier}` : offered.has(tier) ? `omitted:${tier}` : `unavailable:${tier}`,
+  )
+
+  return {
+    check: SoftCheck.COMPOSITION_PRIORITY,
+    status: missing.length === 0 ? 'within' : 'outside',
+    summary:
+      missing.length === 0
+        ? 'protected preparation, anchor and first accessory grouping composed where offered'
+        : `protected work offered and not composed: ${missing.join(', ')}`,
+    metrics: {
+      protectedMissing: missing.length,
+      conditioning: composed.has('conditioning') ? 1 : 0,
+      standaloneCore: composed.has('core') ? 1 : 0,
+    },
+    detail: [...missing.map((tier) => `missing:${tier}`), ...optional],
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // REQ-013 — the Focus the request asked for, against the main work composed
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -948,7 +1015,7 @@ const FOCUS_EXEMPT_SECTIONS: ReadonlySet<SectionType> = new Set<SectionType>([
  * a Focus means. A candidate with no pattern is the focus-exempt row retrieval
  * keeps for its role, and is left out of the count rather than held against it.
  *
- * Returns `null` when there is nothing to note. Unlike the six above, this one is
+ * Returns `null` when there is nothing to note. Unlike the seven above, this one is
  * recorded only when it has something to say: one off-focus exercise among
  * matching ones is a composition choice, not a finding.
  */
@@ -984,8 +1051,8 @@ function observeFocusFit(
 }
 
 /**
- * The six observations, together, then REQ-013's Focus-fit note when there is a
- * mismatch to note. Pure, and deliberately called only after the
+ * The six observations and V4 REQ-008's composition-priority record, together,
+ * then REQ-013's Focus-fit note when there is a mismatch to note. Pure, and deliberately called only after the
  * hard verdict is already `ok`: nothing it returns can change that verdict
  * because the verdict was reached first.
  */
@@ -1005,12 +1072,13 @@ export function observeQuality(
     modelEstimateMins: workout.estimated_duration_mins,
     computedDurationMins: duration.minutes,
     observations: [
-      observeRatios(input.request.goal, prescriptions),
+      observeRatios(input.request, prescriptions),
       observeWarmupCoverage(prescriptions, enabled),
       observeVariety(prescriptions),
       observeRepetition(workout, input, prescriptions),
       observeNarratedLoads(workout),
       observeDirectiveCompliance(input, prescriptions),
+      observeCompositionPriority(workout, input),
       ...(focusFit === null ? [] : [focusFit]),
     ],
   }
@@ -1057,6 +1125,13 @@ export interface ValidationOptions {
   /** The envelope's per-request logger, where there is one. */
   readonly logger?: Logger
   readonly requestId?: string
+  /**
+   * The duration overrun to report beside another failure (prompt 5.10.0), or
+   * null when it fits. Defaults to check 8 on this reply against the request's
+   * target; a section regeneration supplies the whole session's, which is the
+   * duration it is held to. Reporting only: it never decides the verdict.
+   */
+  readonly overrunDetail?: (workout: GenerationOutput) => string | null
 }
 
 /**
@@ -1066,8 +1141,67 @@ export interface ValidationOptions {
  */
 export const LADDER_TIMING_GENERATION_ACTIVE = true
 
+/**
+ * The generation-only execution invariants `validateComposition` refuses
+ * inline, by name, with the §6 check each is filed under. Named so every rule
+ * that can reject a reply is enumerable beside `HARD_CHECKS`, `DURATION_CHECK`,
+ * `MODALITY_CHECKS` and `LOAD_RANGE_CHECK`
+ * (`src/data/v4-prompt-rule-coverage.test.ts` holds each to the prompt
+ * sentence that states it).
+ */
+export const EXECUTION_INVARIANTS = {
+  /** REQ-018's refusal while the ladder_timing generation gate is inactive. */
+  ladder_timing_inactive: 6,
+  /** A timed protocol enables its clock. */
+  enabled_clock: 6,
+  /** Superset rest lives on the block; members carry none. */
+  superset_member_rest: 6,
+} as const
+
+/**
+ * V4 REQ-009's execution invariants, filed under the §6 check whose subject
+ * they share: the modality a prescription is measured in (check 5's
+ * distance/unit family) and the clock a block runs on (check 6). Like the clock
+ * and superset invariants above, they are generation-only — storage still
+ * accepts, and every reader still reads, a legacy distance prescription.
+ */
+export const MODALITY_CHECKS: Readonly<Record<ModalityRule, number>> = {
+  distance: 5,
+  timed_carry: 5,
+  one_modality: 5,
+  scheduled_ladder: 6,
+}
+
+/**
+ * V4 REQ-015 (TASK-015): a load range in a reply, filed under check 7, the
+ * load-value check whose subject it shares. Generation-only like the others:
+ * storage accepts a well-formed range (migration 31's CHECKs), but a reply is
+ * never the reviewed range source, so `outputRangeViolations` refuses it.
+ */
+export const LOAD_RANGE_CHECK = 7
+
 /** Enough to correct, few enough that the retry addendum stays an addendum. */
 const MAX_REPORTED_VIOLATIONS = 10
+
+/**
+ * A refusal's correction lines with the duration overrun appended as the last
+ * line when the answer also runs past its limit (prompt 5.10.0). Every
+ * refusal of a parsed answer reports through this — `validateComposition` and
+ * the swap and section scope checks in `swap.ts` — so the one corrected retry
+ * sees the overrun beside whatever else failed. Reporting only: it never
+ * decides the verdict. `options.overrunDetail` names the duration the path is
+ * held to; the default is check 8 on the answer against the request's target.
+ */
+export function withOverrun(
+  lines: readonly string[],
+  workout: GenerationOutput,
+  input: PromptInput,
+  options: Pick<ValidationOptions, 'overrunDetail'> = {},
+): string {
+  const overrun = (options.overrunDetail ??
+    ((reply: GenerationOutput) => checkDuration(reply, input.request.durationTargetMins).detail))(workout)
+  return [...lines, ...(overrun === null ? [] : [overrun])].join('\n')
+}
 
 /**
  * §6, in the order §6 states it: reject, then record.
@@ -1094,7 +1228,7 @@ export function validateComposition(
       // persistence can carry the field under the updated contract version.
       if (!LADDER_TIMING_GENERATION_ACTIVE && Object.hasOwn(block, 'ladder_timing')) {
         violations.push({
-          check: 6,
+          check: EXECUTION_INVARIANTS.ladder_timing_inactive,
           code: GenerationFailure.MALFORMED,
           path: `${sectionPath(sectionIndex)}.blocks[${blockIndex}].ladder_timing`,
           message: 'ladder_timing is not yet supported in generated workouts; omit it',
@@ -1103,7 +1237,7 @@ export function validateComposition(
       // EMOM treats `none` as untimed; generated timed protocols enable clocks.
       if (['emom', 'amrap', 'for_time'].includes(block.structure_type) && block.timer_type === 'none') {
         violations.push({
-          check: 6,
+          check: EXECUTION_INVARIANTS.enabled_clock,
           code: GenerationFailure.MALFORMED,
           path: `${sectionPath(sectionIndex)}.blocks[${blockIndex}].timer_type`,
           message: `${block.structure_type} requires an enabled clock, not timer_type 'none'`,
@@ -1115,7 +1249,7 @@ export function validateComposition(
         block.exercises.forEach((exercise, exerciseIndex) => {
           if ((exercise.rest_seconds ?? 0) <= 0) return
           violations.push({
-            check: 6,
+            check: EXECUTION_INVARIANTS.superset_member_rest,
             code: GenerationFailure.MALFORMED,
             path: prescriptionPath({
               sectionIndex, blockIndex, exerciseIndex, sectionType: section.section_type,
@@ -1129,6 +1263,36 @@ export function validateComposition(
     })
   })
 
+  // V4 REQ-009 (TASK-010): new work is reps or time, a conditioning block holds
+  // one modality, carries are timed and a ladder done in every window is a
+  // scheduled ladder. Refused, never rewritten — the correction asks the model
+  // for a target of its own, so metres are never relabelled as seconds. Full
+  // generation and both swap modes reach this verdict.
+  for (const violation of conditioningModalityViolations(workout, {
+    sections: new Set(input.request.effectiveSections),
+  })) {
+    violations.push({
+      check: MODALITY_CHECKS[violation.rule],
+      code: GenerationFailure.MALFORMED,
+      path: violation.path,
+      message: violation.message,
+    })
+  }
+
+  // V4 REQ-015 (TASK-015): a conditioning load range is the reviewed source's
+  // alone, and ranges ship switched off until LOAD-RANGE-RULE is set. A range
+  // a reply carries is refused through the same bounded correction, then the
+  // typed failure — never kept, never rewritten. Full generation and both
+  // swap modes reach this verdict.
+  for (const violation of outputRangeViolations(workout)) {
+    violations.push({
+      check: LOAD_RANGE_CHECK,
+      code: GenerationFailure.MALFORMED,
+      path: violation.path,
+      message: violation.message,
+    })
+  }
+
   if (violations.length > 0) {
     options.logger?.warn('composition rejected', {
       requestId: options.requestId,
@@ -1138,19 +1302,29 @@ export function validateComposition(
       violations: violations.length,
     })
 
+    // Prompt 5.10.0: the verdict is unchanged — the first failing stage's code,
+    // one corrected retry, then the typed failure — but an overrun is reported
+    // beside the other failures rather than hidden behind them, so the one
+    // retry can correct both together instead of meeting check 8 for the
+    // first time on its last attempt.
     return err({
       code: violations[0].code,
-      detail: violations
-        .slice(0, MAX_REPORTED_VIOLATIONS)
-        .map((violation) => `${violation.path}: ${violation.message}`)
-        .join('\n'),
+      detail: withOverrun(
+        violations
+          .slice(0, MAX_REPORTED_VIOLATIONS)
+          .map((violation) => `${violation.path}: ${violation.message}`),
+        workout,
+        input,
+        options,
+      ),
     })
   }
 
   // Check 8, after 1–3 and before anything is recorded. Last of the hard checks
-  // because it is the most expensive to act on — a workout that references an
-  // exercise nobody offered has a wrong duration too, and telling the model about
-  // the clock when the real fault is the candidate set is a wasted retry.
+  // as a verdict: a workout that references an exercise nobody offered fails
+  // with that code, not this one. Since prompt 5.10.0 an overrun beside such a
+  // failure is still reported above, because the retry is the model's only
+  // other chance to see it.
   const duration = checkDuration(workout, input.request.durationTargetMins)
 
   if (!duration.fits) {

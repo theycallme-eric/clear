@@ -12,8 +12,8 @@
  *     three ways.
  *   · `StructureResultBadge` — the block's structure beside what its result
  *     measured. A block nobody scored says so instead of showing zeroes.
- *   · `LoggedSetTable` — weight, reps and RPE per set, as a real table, because
- *     that is what it is: rows of sets and columns of measurements.
+ *   · `LoggedSetTable` — weight, reps and Effort per set, as a real table,
+ *     because that is what it is: rows of sets and columns of measurements.
  *   · `SessionSectionCard` — one section of the workout, disclosed.
  *
  * Nothing here is interactive except the disclosure. This is a record of
@@ -178,12 +178,17 @@ export interface LoggedSetTableProps {
 }
 
 /**
- * The sets, as a table. Weight, reps and RPE are the three columns the
+ * The sets, as a table. Weight, reps and effort are the three columns the
  * requirement names; time and distance appear only when a set was measured that
  * way, so a barbell session is not read through two empty columns.
  *
+ * V4 TASK-018 (AC-V4-018-01): the effort column is titled Effort, as the app
+ * names it everywhere else. Under it a set shows what it recorded: its
+ * categorical Effort through the effort owner's face, or a legacy set's
+ * numeric RPE exactly as stored (`RPE 8`) — never converted either way.
+ *
  * An unlogged column is an en dash with a spoken equivalent, never a zero: a
- * set logged without an RPE is a set whose effort nobody recorded, and `0`
+ * set logged without an effort is a set whose effort nobody recorded, and `0`
  * would be an effort of zero.
  */
 export function LoggedSetTable({ sets, label }: LoggedSetTableProps) {
@@ -207,9 +212,9 @@ export function LoggedSetTable({ sets, label }: LoggedSetTableProps) {
           <HeaderCell>Set</HeaderCell>
           <HeaderCell>Weight</HeaderCell>
           <HeaderCell>Reps</HeaderCell>
-          {/* The set's legacy 1–10 number, named apart from the block's
-              categorical effort face (TASK-047, A3 TASK-103). */}
-          <HeaderCell>RPE</HeaderCell>
+          {/* V4 TASK-018: the frontend title is Effort; a legacy set's 1–10
+              number stays its own reading under it (`RPE 8`). */}
+          <HeaderCell>Effort</HeaderCell>
           {showsDuration && <HeaderCell>Time</HeaderCell>}
           {showsDistance && <HeaderCell>Distance</HeaderCell>}
         </tr>
@@ -223,7 +228,7 @@ export function LoggedSetTable({ sets, label }: LoggedSetTableProps) {
             </th>
             <DataCell value={set.weight} />
             <DataCell value={set.reps} />
-            <DataCell value={set.rpe} />
+            <EffortCell set={set} />
             {showsDuration && <DataCell value={set.duration} />}
             {showsDistance && <DataCell value={set.distance} />}
           </tr>
@@ -244,6 +249,23 @@ function HeaderCell({ children }: { children: ReactNode }) {
     <th scope="col" className="clr-text-data-xs clr-text-data-xs--upper" style={{ ...cellStyle }}>
       {children}
     </th>
+  )
+}
+
+/**
+ * V4 TASK-018: a set's effort as recorded — the category's face, a legacy
+ * numeric RPE as its own number, both when both were recorded, or the honest
+ * absence of either.
+ */
+function EffortCell({ set }: { set: LoggedSetView }) {
+  if (set.effort === null) return <DataCell value={set.rpe} />
+  return (
+    <td style={{ ...cellStyle, ...VALUE_STYLE }}>
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--spacing-100)' }}>
+        <SetEffortReading value={set.effort} />
+        {set.rpe}
+      </span>
+    </td>
   )
 }
 
@@ -335,7 +357,8 @@ const STATUS_GLYPH: Record<ExerciseDetailView['status'], ReactNode> = {
 function LoggedExercise({ exercise, actual = null }: { exercise: ExerciseDetailView; actual?: MovementActualView | null }) {
   return (
     <div style={STACK_STYLE}>
-      <MovementIdentity name={exercise.name} prescription={exercise.prescription} equipment={exercise.equipment} />
+      {/* V4 TASK-014: the accepted target in the movement's own load slot, apart from the sets performed. */}
+      <MovementIdentity name={exercise.name} prescription={exercise.prescription} load={exercise.target ?? undefined} equipment={exercise.equipment} />
       <div className="clr-row" style={{ flexWrap: 'wrap', gap: 'var(--spacing-200)' }}>
         <span style={GLYPH_ROW_STYLE}>
           {STATUS_GLYPH[exercise.status]}

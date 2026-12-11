@@ -1,11 +1,16 @@
 /**
  * ONB-01 acceptance — the wizard, rendered through the real route tree.
  *
- * The reducer and `toAnswers` have their own tests (`onboarding.test.ts`); what
- * is asserted here is what only a render can show: that the five steps are
- * reachable in order, that stepping back restores what was entered, that the
- * payload committed is `toAnswers(draft)` and nothing assembled beside it, and
- * that committing, commit-failed and the step view are each a real screen.
+ * The reducer and `toSetupCommit` have their own tests (`onboarding.test.ts`,
+ * `v4-onboarding.test.ts`); what is asserted here is what only a render can
+ * show: that the steps are reachable in order, that stepping back restores
+ * what was entered, that the payload committed is `toSetupCommit(draft)` and
+ * nothing assembled beside it, and that committing, commit-failed and the step
+ * view are each a real screen.
+ *
+ * V4 (TASK-003, REQ-003): the wizard is two steps — Equipment and Review your
+ * setup — and commits through `complete_setup`. The Goal preview, Experience
+ * and Limitations steps this file used to walk are gone with their steps.
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
@@ -18,16 +23,10 @@ import { notViableError, type ViabilityFailure } from '../data/viability'
 import { createError, ErrorCode, err, ok } from '../state/errors'
 import {
   EMPTY_DRAFT,
-  LIMITATIONS_INTRO,
-  LIMITATIONS_NOTE_HELP,
-  LIMITATIONS_NOTE_NEEDS_PATTERN,
-  LIMITATIONS_NOTE_PLACEHOLDER,
   ONBOARDING_STEPS,
   onboardingReducer,
-  SECTIONS_BY_GOAL,
-  sectionTypeLabel,
   STEP_TITLES,
-  toAnswers,
+  toSetupCommit,
   type OnboardingAction,
 } from '../state/onboarding'
 import { constraintsQueryKey } from '../state/constraint-queries'
@@ -38,7 +37,7 @@ import { createFakeConstraintsClient } from '../test/constraints-double'
 import { renderApp, signedIn } from '../test/render'
 import { PRODUCT_PRESENTATION } from '../ui/product-presentation'
 import {
-  committedFor,
+  committedForSetup,
   createFakeUserDataClient,
   fixtureLocation,
   FIXTURE_USER_ID,
@@ -50,8 +49,6 @@ import {
   COMMIT_FAILED_TITLE,
   COMMITTING_LABEL,
   ONBOARDING_TITLE,
-  SECTION_PREVIEW_CAPTION,
-  SECTION_PREVIEW_NOTE,
 } from './Onboarding'
 
 function setup(options: FakeUserDataOptions = {}) {
@@ -89,49 +86,30 @@ async function onStep(step: (typeof ONBOARDING_STEPS)[number]) {
   const card = stepCard()
   expect(card).toContainElement(heading)
   expect(
-    within(card).queryByRole('button', { name: /^(Next|Skip|Back|Finish setup|Try again)$/ }),
+    within(card).queryByRole('button', { name: /^(Continue|Back|Save setup|Try again)$/ }),
   ).toBeNull()
   expect(
-    within(pinnedFooter()).getByRole('button', { name: /^(Next|Skip|Finish setup|Try again)$/ }),
+    within(pinnedFooter()).getByRole('button', { name: /^(Continue|Save setup|Try again)$/ }),
   ).toBeInTheDocument()
   return heading
 }
 
 function next() {
-  return screen.getByRole('button', { name: /^(Next|Skip)$/ })
+  return screen.getByRole('button', { name: 'Continue' })
 }
 
-/** The goal-derived preview: a list named by its caption. */
-function sectionPreview() {
-  return screen.getByRole('list', { name: SECTION_PREVIEW_CAPTION })
-}
-
-/** The section names the preview shows, in order — the label line of each row. */
-function previewedSections() {
-  return within(sectionPreview())
-    .getAllByRole('listitem')
-    .map((item) => item.firstElementChild?.textContent ?? '')
-}
-
-/** The same answers, as the reducer receives them — so the expected payload is `toAnswers`'s. */
+/** The same answers, as the reducer receives them — so the expected payload is `toSetupCommit`'s. */
 const ACTIONS: readonly OnboardingAction[] = [
   { type: 'tier', value: 'home' },
   { type: 'equipment', value: 'kettlebells' },
-  { type: 'experience', value: 'some' },
-  { type: 'goal', value: 'strength' },
-  { type: 'pattern', value: 'pull' },
-  { type: 'note', value: 'Left shoulder' },
 ]
 
-const REFUSAL_MESSAGE = 'Pulling leaves Accessory with nothing to generate. Change one of them.'
-const NO_ACCESSORY: ViabilityFailure = {
-  section: 'accessory',
-  failureClass: 'athlete_exclusion',
-  incompatibleChoice: {
-    kind: 'exclusion',
-    exclusions: [{ scope: 'movement_pattern', target: 'pull' }],
-  },
-  goals: ['strength'],
+const REFUSAL_MESSAGE = 'Nothing in Primary lift can be done with the equipment you chose. Add equipment to your setup.'
+const NO_PRIMARY: ViabilityFailure = {
+  section: 'primary_lift',
+  failureClass: 'missing_equipment',
+  incompatibleChoice: { kind: 'equipment', equipment: ['bodyweight'] },
+  goals: ['balanced'],
   focuses: [],
   blocksProposedGoal: true,
 }
@@ -140,19 +118,6 @@ async function answerEverything(user: UserEvent) {
   await onStep('location')
   await user.click(screen.getByRole('radio', { name: 'Home gym' }))
   await user.click(screen.getByRole('checkbox', { name: 'Kettlebells' }))
-  await user.click(next())
-
-  await onStep('experience')
-  await user.click(screen.getByRole('radio', { name: 'Some experience' }))
-  await user.click(next())
-
-  await onStep('goals')
-  await user.click(screen.getByRole('radio', { name: 'Strength' }))
-  await user.click(next())
-
-  await onStep('limitations')
-  await user.click(screen.getByRole('checkbox', { name: 'Pulling' }))
-  await user.type(screen.getByLabelText(/Note/), 'Left shoulder')
   await user.click(next())
 
   await onStep('confirm')
@@ -172,7 +137,7 @@ describe('ONB-01 onboarding wizard', () => {
     })
   })
 
-  it('walks the five declared steps in order, and says why Next is held', async () => {
+  it('walks the two declared steps in order, and says why Continue is held', async () => {
     const { user } = setup()
 
     await onStep('location')
@@ -186,10 +151,10 @@ describe('ONB-01 onboarding wizard', () => {
     await answerEverything(user)
 
     // Every step was a heading exactly once, in ONBOARDING_STEPS order — the
-    // helper awaited each; the last one is the confirm summary.
-    expect(ONBOARDING_STEPS).toEqual(['location', 'experience', 'goals', 'limitations', 'confirm'])
-    expect(screen.getByText('Step 5 of 5')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Finish setup' })).toBeEnabled()
+    // helper awaited each; the last one is the review.
+    expect(ONBOARDING_STEPS).toEqual(['location', 'confirm'])
+    expect(screen.getByText('Step 2 of 2')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save setup' })).toBeEnabled()
     // The confirmation is the card's content: one list, no frame of its own.
     const lists = stepCard().querySelectorAll('.clr-list')
     expect(lists).toHaveLength(1)
@@ -208,7 +173,7 @@ describe('ONB-01 onboarding wizard', () => {
     expect(screen.getByRole('radio', { name: 'Home gym' })).toHaveAttribute('aria-checked', 'true')
     expect(card).toContainElement(screen.getByRole('group', { name: 'Equipment' }))
     expect(screen.queryByText('Choose the setup closest to yours.')).not.toBeInTheDocument()
-    expect(within(pinnedFooter()).getByRole('button', { name: 'Next' })).toBeEnabled()
+    expect(within(pinnedFooter()).getByRole('button', { name: 'Continue' })).toBeEnabled()
   })
 
   it('keeps every entered value when stepping back', async () => {
@@ -217,75 +182,50 @@ describe('ONB-01 onboarding wizard', () => {
     await answerEverything(user)
 
     await user.click(screen.getByRole('button', { name: 'Back' }))
-    await onStep('limitations')
-    expect(screen.getByRole('checkbox', { name: 'Pulling' })).toBeChecked()
-    expect(screen.getByLabelText(/Note/)).toHaveValue('Left shoulder')
-    expect(
-      screen.queryByText('Kept with the movements ticked above. Editable later in Settings.'),
-    ).not.toBeInTheDocument()
-    const limitations = screen.getByRole('group', { name: 'Work around' })
-    expect(limitations.style.border).toBe('0px')
-    expect(limitations.style.margin).toBe('0px')
-    expect(limitations.style.padding).toBe('0px')
-
-    await user.click(screen.getByRole('button', { name: 'Back' }))
-    await onStep('goals')
-    expect(screen.getByRole('radio', { name: 'Strength' })).toHaveAttribute('aria-checked', 'true')
-    // The preview is still the goal's: stepping back changes nothing in it.
-    expect(previewedSections()).toEqual(SECTIONS_BY_GOAL.strength.map(sectionTypeLabel))
-
-    await user.click(screen.getByRole('button', { name: 'Back' }))
-    await onStep('experience')
-    expect(screen.getByRole('radio', { name: 'Some experience' })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    )
-
-    await user.click(screen.getByRole('button', { name: 'Back' }))
     await onStep('location')
     expect(screen.getByRole('radio', { name: 'Home gym' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('textbox', { name: 'Place name' })).toHaveValue('Home gym')
     // The equipment edit survived returning to the preset that made it.
     expect(screen.getByRole('checkbox', { name: 'Kettlebells' })).not.toBeChecked()
     expect(screen.getByRole('checkbox', { name: 'Dumbbells' })).toBeChecked()
   })
 
-  it('commits toAnswers(draft) once through completeOnboarding and lands on Home', async () => {
+  it('commits toSetupCommit(draft) once through completeSetup and lands on Home', async () => {
     const { user, userData, queryClient } = setup()
 
     await answerEverything(user)
-    await user.click(screen.getByRole('button', { name: 'Finish setup' }))
+    await user.click(screen.getByRole('button', { name: 'Save setup' }))
 
     expect(await screen.findByRole('heading', { name: 'Today' })).toBeInTheDocument()
 
     const draft = ACTIONS.reduce(onboardingReducer, EMPTY_DRAFT)
-    const expected = toAnswers(draft)
+    const expected = toSetupCommit(draft)
     expect(expected).not.toBeNull()
-    expect(userData.onboardingCalls).toEqual([expected])
+    expect(userData.setupCalls).toEqual([expected])
+    expect(userData.onboardingCalls).toEqual([])
 
     // What lands in `profiles` + `locations` is what the next screens read:
     // Generate's defaults come from these two cache entries.
-    const committed = committedFor(expected!)
+    const committed = committedForSetup(expected!)
     const profile = queryClient.getState<Profile | null>(profileQueryKey(FIXTURE_USER_ID))
     const locations = queryClient.getState<Location[]>(locationsQueryKey(FIXTURE_USER_ID))
     expect(profile).toEqual({ status: 'ready', data: committed.profile })
     expect(locations).toEqual({ status: 'ready', data: [committed.location] })
-    expect(expected).toMatchObject({
+    expect(expected).toEqual({
       location_name: 'Home gym',
       location_tier: 'home',
       equipment: ['bodyweight', 'resistance_bands', 'foam_roller', 'dumbbells', 'pullup_bar'],
-      experience_level: 'some',
-      goal_preset: 'strength',
-      enabled_sections: ['warmup', 'primary_lift', 'accessory', 'core', 'cooldown'],
-      avoid_patterns: ['pull'],
-      note: 'Left shoulder',
+      goal_preset: 'balanced',
+      enabled_sections: ['warmup', 'primary_lift', 'accessory', 'core', 'conditioning', 'cooldown'],
+      defaults_version: 'v4-setup-defaults.1',
     })
   })
 
   it('renders a committing state while the transaction runs', async () => {
-    const { user } = setup({ completeOnboarding: () => new Promise(() => {}) })
+    const { user } = setup({ completeSetup: () => new Promise(() => {}) })
 
     await answerEverything(user)
-    await user.click(screen.getByRole('button', { name: 'Finish setup' }))
+    await user.click(screen.getByRole('button', { name: 'Save setup' }))
 
     const waiting = await within(screen.getByRole('main')).findByRole('status')
     expect(waiting).toHaveTextContent(COMMITTING_LABEL)
@@ -295,16 +235,16 @@ describe('ONB-01 onboarding wizard', () => {
   it('keeps the draft on a failed commit, stores nothing, and retries the same payload', async () => {
     let attempt = 0
     const { user, userData, queryClient } = setup({
-      completeOnboarding: async (answers) => {
+      completeSetup: async (commit) => {
         attempt += 1
         return attempt === 1
           ? err(createError(ErrorCode.NETWORK_SERVER_ERROR, { details: { status: 500 } }))
-          : ok(committedFor(answers))
+          : ok(committedForSetup(commit))
       },
     })
 
     await answerEverything(user)
-    await user.click(screen.getByRole('button', { name: 'Finish setup' }))
+    await user.click(screen.getByRole('button', { name: 'Save setup' }))
 
     const alert = await screen.findByRole('alert')
     expect(within(alert).getByText(COMMIT_FAILED_TITLE)).toBeInTheDocument()
@@ -314,8 +254,8 @@ describe('ONB-01 onboarding wizard', () => {
     expect(stepCard().querySelector('.clr-chamfer--urgency')).not.toBeNull()
     // Still on confirm, with the answers on screen.
     expect(screen.getByRole('heading', { level: 2, name: STEP_TITLES.confirm })).toBeInTheDocument()
-    expect(screen.getByText('Home gym')).toBeInTheDocument()
-    expect(screen.getByText('Strength')).toBeInTheDocument()
+    expect(within(stepCard()).getAllByText('Home gym')).toHaveLength(2)
+    expect(within(stepCard()).getByText(/Pull-up bar/)).toBeInTheDocument()
     // No partial profile: the cache still says not onboarded.
     expect(
       queryClient.getState<Profile | null>(profileQueryKey(FIXTURE_USER_ID)),
@@ -328,20 +268,20 @@ describe('ONB-01 onboarding wizard', () => {
     await user.click(screen.getByRole('button', { name: 'Try again' }))
 
     expect(await screen.findByRole('heading', { name: 'Today' })).toBeInTheDocument()
-    expect(userData.onboardingCalls).toHaveLength(2)
-    expect(userData.onboardingCalls[1]).toEqual(userData.onboardingCalls[0])
+    expect(userData.setupCalls).toHaveLength(2)
+    expect(userData.setupCalls[1]).toEqual(userData.setupCalls[0])
   })
 
-  it('shows a refused setup in the confirm card, stores nothing, and clears it on an edit', async () => {
+  it('shows a refused setup in the review card, stores nothing, and clears it on an edit', async () => {
     const { user, userData, queryClient } = setup({
-      completeOnboarding: async (answers) =>
-        answers.avoid_patterns.includes('pull')
-          ? err(notViableError([NO_ACCESSORY], REFUSAL_MESSAGE))
-          : ok(committedFor(answers)),
+      completeSetup: async (commit) =>
+        commit.equipment.includes('barbell')
+          ? ok(committedForSetup(commit))
+          : err(notViableError([NO_PRIMARY], REFUSAL_MESSAGE)),
     })
 
     await answerEverything(user)
-    await user.click(screen.getByRole('button', { name: 'Finish setup' }))
+    await user.click(screen.getByRole('button', { name: 'Save setup' }))
 
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent(REFUSAL_MESSAGE)
@@ -349,7 +289,7 @@ describe('ONB-01 onboarding wizard', () => {
     expect(stepCard()).toContainElement(alert)
     // A refusal is not the generic failure, and is not retried as one.
     expect(screen.queryByText(COMMIT_FAILED_TITLE)).not.toBeInTheDocument()
-    expect(within(pinnedFooter()).getByRole('button', { name: 'Finish setup' })).toBeEnabled()
+    expect(within(pinnedFooter()).getByRole('button', { name: 'Save setup' })).toBeEnabled()
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
     expect(
       queryClient.getState<Profile | null>(profileQueryKey(FIXTURE_USER_ID)),
@@ -361,99 +301,26 @@ describe('ONB-01 onboarding wizard', () => {
 
     // Back keeps the other answers; changing the refused one drops the line.
     await user.click(screen.getByRole('button', { name: 'Back' }))
-    await onStep('limitations')
+    await onStep('location')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(screen.getByLabelText(/Note/)).toHaveValue('Left shoulder')
-    await user.click(screen.getByRole('checkbox', { name: 'Pulling' }))
+    expect(screen.getByRole('checkbox', { name: 'Kettlebells' })).not.toBeChecked()
+    await user.click(screen.getByRole('checkbox', { name: 'Barbell' }))
     await user.click(next())
 
     await onStep('confirm')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(stepCard().querySelector('.clr-chamfer--urgency')).toBeNull()
-    await user.click(screen.getByRole('button', { name: 'Finish setup' }))
+    await user.click(screen.getByRole('button', { name: 'Save setup' }))
 
     expect(await screen.findByRole('heading', { name: 'Today' })).toBeInTheDocument()
-    expect(userData.onboardingCalls).toHaveLength(2)
-    expect(userData.onboardingCalls[0]?.avoid_patterns).toEqual(['pull'])
-    expect(userData.onboardingCalls[1]?.avoid_patterns).toEqual([])
+    expect(userData.setupCalls).toHaveLength(2)
+    expect(userData.setupCalls[0]?.equipment).not.toContain('barbell')
+    expect(userData.setupCalls[1]?.equipment).toContain('barbell')
   })
 })
 
-describe('REQ-004 goal-derived sections, previewed', () => {
-  async function toGoals(user: UserEvent) {
-    await onStep('location')
-    await user.click(screen.getByRole('radio', { name: 'Home gym' }))
-    await user.click(next())
-    await onStep('experience')
-    await user.click(screen.getByRole('radio', { name: 'Some experience' }))
-    await user.click(next())
-    await onStep('goals')
-  }
-
-  it('is information, not a control: nothing in it can be focused or toggled', async () => {
-    const { user } = setup()
-    await toGoals(user)
-
-    // Before a goal there is nothing to preview.
-    expect(screen.queryByRole('list', { name: SECTION_PREVIEW_CAPTION })).not.toBeInTheDocument()
-    await user.click(screen.getByRole('radio', { name: 'Strength' }))
-
-    const preview = sectionPreview()
-    expect(stepCard()).toContainElement(preview)
-    expect(preview.tagName).toBe('UL')
-    // Not a group of controls, and no control anywhere inside it.
-    expect(screen.queryByRole('group', { name: 'Sections' })).not.toBeInTheDocument()
-    expect(within(stepCard()).queryAllByRole('checkbox')).toHaveLength(0)
-    expect(
-      preview.querySelectorAll('input, button, select, textarea, a[href], [tabindex], [role]'),
-    ).toHaveLength(0)
-    // And its rows carry no selection state to read as one.
-    for (const item of within(preview).getAllByRole('listitem')) {
-      expect(item).not.toHaveAttribute('aria-checked')
-      expect(item).not.toHaveAttribute('aria-pressed')
-      expect(item).not.toHaveAttribute('aria-selected')
-    }
-
-    // Tabbing from the goal goes nowhere inside the preview.
-    const focused: Element[] = []
-    for (let i = 0; i < 8; i += 1) {
-      await user.tab()
-      if (document.activeElement) focused.push(document.activeElement)
-    }
-    expect(focused.some((element) => preview.contains(element))).toBe(false)
-
-    // Clicking a row changes nothing about what will be stored.
-    await user.click(within(preview).getByText('Core'))
-    expect(previewedSections()).toEqual(SECTIONS_BY_GOAL.strength.map(sectionTypeLabel))
-  })
-
-  it('lists the goal’s actual sections, follows a goal change, and says one may be left out', async () => {
-    const { user, userData } = setup()
-    await toGoals(user)
-
-    await user.click(screen.getByRole('radio', { name: 'Strength' }))
-    expect(previewedSections()).toEqual(SECTIONS_BY_GOAL.strength.map(sectionTypeLabel))
-    expect(within(stepCard()).getByText(SECTION_PREVIEW_NOTE)).toBeInTheDocument()
-    expect(SECTION_PREVIEW_NOTE).toMatch(/may leave one out/)
-
-    await user.click(screen.getByRole('radio', { name: 'Conditioning' }))
-    expect(previewedSections()).toEqual(SECTIONS_BY_GOAL.conditioning.map(sectionTypeLabel))
-    expect(previewedSections()).not.toContain('Primary lift')
-
-    await user.click(screen.getByRole('radio', { name: 'Balanced' }))
-    expect(previewedSections()).toEqual(SECTIONS_BY_GOAL.balanced.map(sectionTypeLabel))
-
-    // What the preview showed is exactly the pool committed.
-    await user.click(next())
-    await onStep('limitations')
-    await user.click(next())
-    await onStep('confirm')
-    await user.click(screen.getByRole('button', { name: 'Finish setup' }))
-    expect(await screen.findByRole('heading', { name: 'Today' })).toBeInTheDocument()
-    expect(userData.onboardingCalls[0]?.enabled_sections).toEqual([...SECTIONS_BY_GOAL.balanced])
-  })
-
-  it('keeps equipment editable beside it', async () => {
+describe('Equipment stays editable, and Settings keeps what onboarding stored', () => {
+  it('keeps equipment editable beside the gym setup', async () => {
     const { user } = setup()
 
     await onStep('location')
@@ -468,7 +335,9 @@ describe('REQ-004 goal-derived sections, previewed', () => {
     expect(barbell).toBeChecked()
   })
 
-  it('leaves Settings’ section toggles editable', async () => {
+  // V4 REQ-004 (TASK-004) removed Settings' section toggles; the sections
+  // onboarding stored stay as they were and Settings writes none of them.
+  it('leaves the stored sections alone in Settings, which no longer shows section toggles', async () => {
     const user = userEvent.setup()
     const userData = createFakeUserDataClient()
     const cache = new QueryClient()
@@ -484,75 +353,17 @@ describe('REQ-004 goal-derived sections, previewed', () => {
       }),
     )
 
-    const sections = await screen.findByRole('group', { name: 'Sections' })
-    const core = within(sections).getByRole('checkbox', { name: 'Core' })
-    expect(core).toBeEnabled()
-    await user.click(core)
+    const squatting = await screen.findByRole('checkbox', { name: 'Squatting' })
+    expect(screen.queryByRole('group', { name: 'Sections' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: 'Core' })).not.toBeInTheDocument()
+    await user.click(squatting)
 
-    await waitFor(() => {
-      expect(userData.preferenceWrites[0]?.enabled_sections).toContain('core')
-    })
-  })
-})
-
-describe('U17 ongoing limitations', () => {
-  async function toLimitations(user: UserEvent) {
-    await onStep('location')
-    await user.click(screen.getByRole('radio', { name: 'Home gym' }))
-    await user.click(next())
-    await onStep('experience')
-    await user.click(screen.getByRole('radio', { name: 'Some experience' }))
-    await user.click(next())
-    await onStep('goals')
-    await user.click(screen.getByRole('radio', { name: 'Strength' }))
-    await user.click(next())
-    return onStep('limitations')
-  }
-
-  it('asks about ongoing limitations, in wording that does not expire', async () => {
-    const { user } = setup()
-
-    const heading = await toLimitations(user)
-    expect(heading).toHaveTextContent('Any ongoing limitations?')
-    const card = within(stepCard())
-    expect(card.getByText(LIMITATIONS_INTRO)).toBeVisible()
-    expect(card.getByLabelText(/Note/)).toHaveAttribute('placeholder', LIMITATIONS_NOTE_PLACEHOLDER)
-    expect(stepCard()).not.toHaveTextContent(/few weeks|for now|temporar/i)
-  })
-
-  it('says the note travels with a ticked movement, and is context once one is', async () => {
-    const { user } = setup()
-
-    await toLimitations(user)
-    const note = screen.getByLabelText(/Note/)
-    expect(note).toBeEnabled()
-    expect(note).toHaveAccessibleDescription(LIMITATIONS_NOTE_NEEDS_PATTERN)
-
-    await user.click(screen.getByRole('checkbox', { name: 'Squatting' }))
-    expect(note).toHaveAccessibleDescription(LIMITATIONS_NOTE_HELP)
-
-    await user.click(screen.getByRole('checkbox', { name: 'Squatting' }))
-    expect(note).toHaveAccessibleDescription(LIMITATIONS_NOTE_NEEDS_PATTERN)
-  })
-
-  it('commits ticks as hard exclusions and infers none from the prose', async () => {
-    const { user, userData } = setup()
-
-    await toLimitations(user)
-    // The prose names movements that are not ticked; it stays prose.
-    await user.click(screen.getByRole('checkbox', { name: 'Squatting' }))
-    await user.type(screen.getByLabelText(/Note/), 'No pulling or pressing, ever.')
-    await user.click(next())
-    await onStep('confirm')
-    await user.click(screen.getByRole('button', { name: 'Finish setup' }))
-
-    await waitFor(() => {
-      expect(userData.onboardingCalls).toHaveLength(1)
-    })
-    expect(userData.onboardingCalls[0]).toMatchObject({
-      avoid_patterns: ['squat'],
-      note: 'No pulling or pressing, ever.',
-    })
+    expect(await screen.findByText('Saved')).toBeInTheDocument()
+    expect(userData.preferenceWrites).toEqual([])
+    const state = cache.getState<Profile>(profileQueryKey(FIXTURE_USER_ID))
+    expect(state.status === 'ready' && state.data.enabled_sections).toEqual(
+      onboardedProfile().enabled_sections,
+    )
   })
 })
 
@@ -563,7 +374,7 @@ describe('U17 ongoing limitations', () => {
  * in both directions, with additions and removals reaching the commit.
  */
 describe('U09 checkbox activation', () => {
-  it('label and Space each toggle an equipment and a limitation choice once', async () => {
+  it('label and Space each toggle an equipment choice once, and the change reaches the commit', async () => {
     const { user, userData } = setup()
 
     await onStep('location')
@@ -586,34 +397,14 @@ describe('U09 checkbox activation', () => {
     expect(dumbbells).not.toBeChecked()
 
     await user.click(next())
-    await onStep('experience')
-    await user.click(screen.getByRole('radio', { name: 'Some experience' }))
-    await user.click(next())
-    await onStep('goals')
-    await user.click(screen.getByRole('radio', { name: 'Balanced' }))
-    await user.click(next())
-    await onStep('limitations')
-    const limitations = screen.getByRole('group', { name: 'Work around' })
-    expect(limitations).toHaveClass('clr-checkbox-group')
-    const pulling = within(limitations).getByRole('checkbox', { name: 'Pulling' })
-    await user.click(within(limitations).getByText('Pulling'))
-    expect(pulling).toBeChecked()
-    pulling.focus()
-    await user.keyboard(' ')
-    expect(pulling).not.toBeChecked()
-    await user.keyboard(' ')
-    expect(pulling).toBeChecked()
-
-    await user.click(next())
     await onStep('confirm')
-    await user.click(screen.getByRole('button', { name: 'Finish setup' }))
+    await user.click(screen.getByRole('button', { name: 'Save setup' }))
     await waitFor(() => {
-      expect(userData.onboardingCalls).toHaveLength(1)
+      expect(userData.setupCalls).toHaveLength(1)
     })
-    const committed = userData.onboardingCalls[0]
+    const committed = userData.setupCalls[0]
     expect(committed?.equipment).toContain('barbell')
     expect(committed?.equipment).not.toContain('dumbbells')
-    expect(committed?.avoid_patterns).toEqual(['pull'])
   })
 })
 
@@ -640,14 +431,14 @@ describe('TASK-025 pinned Setup title, step and progress', () => {
     await user.click(screen.getByRole('radio', { name: 'Home gym' }))
 
     const title = screen.getByRole('heading', { level: 1, name: ONBOARDING_TITLE })
-    const progress = screen.getByRole('progressbar', { name: 'Step 1 of 5' })
+    const progress = screen.getByRole('progressbar', { name: 'Step 1 of 2' })
     expect(head().querySelector(':scope > header')).toContainElement(title)
     // A3 task 2: Round 7's setup head (category a) pins the progress as
     // `.clr-setup-progress` in Screen's pinned slot, not in TASK-025's wrapper.
     expect(head().querySelector(':scope > .clr-setup-progress')).toContainElement(progress)
-    expect(within(head()).getByText('Step 1 of 5')).toBeVisible()
+    expect(within(head()).getByText('Step 1 of 2')).toBeVisible()
     expect(progress).toHaveAttribute('aria-valuenow', '1')
-    expect(progress).toHaveAttribute('aria-valuemax', '5')
+    expect(progress).toHaveAttribute('aria-valuemax', '2')
     // One divider: the head's own rule; the header hands its rule over.
     expect(head()).toHaveAttribute('data-rule')
     // The equipment scrolls in the region beneath; nothing pinned is inside it.
@@ -663,11 +454,11 @@ describe('TASK-025 pinned Setup title, step and progress', () => {
     await onStep('location')
     await user.click(screen.getByRole('radio', { name: 'Home gym' }))
     await user.click(next())
-    await onStep('experience')
-    expect(within(head()).getByRole('progressbar', { name: 'Step 2 of 5' })).toHaveAttribute('aria-valuenow', '2')
+    await onStep('confirm')
+    expect(within(head()).getByRole('progressbar', { name: 'Step 2 of 2' })).toHaveAttribute('aria-valuenow', '2')
     await user.click(screen.getByRole('button', { name: 'Back' }))
     await onStep('location')
-    expect(within(head()).getByRole('progressbar', { name: 'Step 1 of 5' })).toBeInTheDocument()
+    expect(within(head()).getByRole('progressbar', { name: 'Step 1 of 2' })).toBeInTheDocument()
     expect(screen.getAllByRole('progressbar')).toHaveLength(1)
     // The draft survives the step change.
     expect(screen.getByRole('radio', { name: 'Home gym' })).toBeChecked()
@@ -689,7 +480,7 @@ describe('TASK-025 pinned Setup title, step and progress', () => {
     expect(head()).toHaveAttribute('data-rule')
     // Nothing sticky or hidden in the route's own markup.
     expect(main.querySelector('[style*="sticky"]')).toBeNull()
-    const progress = screen.getByRole('progressbar', { name: 'Step 1 of 5' })
+    const progress = screen.getByRole('progressbar', { name: 'Step 1 of 2' })
     expect(progress.closest('[aria-hidden="true"], [hidden], [inert]')).toBeNull()
     const source = readFileSync(resolve(import.meta.dirname, 'Onboarding.tsx'), 'utf8')
     expect(source).not.toMatch(/sticky/)
@@ -701,17 +492,17 @@ describe('TASK-025 pinned Setup title, step and progress', () => {
   it('AC-R025-01 keeps the title pinned in the header while the setup is committing and after a failed commit', async () => {
     let attempt = 0
     const { user } = setup({
-      completeOnboarding: async () => {
+      completeSetup: async () => {
         attempt += 1
         return err(createError(ErrorCode.NETWORK_SERVER_ERROR, { details: { status: 500 } }))
       },
     })
     await answerEverything(user)
-    await user.click(screen.getByRole('button', { name: 'Finish setup' }))
+    await user.click(screen.getByRole('button', { name: 'Save setup' }))
     await screen.findByRole('button', { name: 'Try again' })
     expect(attempt).toBe(1)
     expect(head().querySelector(':scope > header h1')).toHaveTextContent(ONBOARDING_TITLE)
-    expect(within(head()).getByRole('progressbar', { name: 'Step 5 of 5' })).toBeInTheDocument()
+    expect(within(head()).getByRole('progressbar', { name: 'Step 2 of 2' })).toBeInTheDocument()
     expect(within(scroller()).getByText(COMMIT_FAILED_TITLE)).toBeInTheDocument()
   })
 })
@@ -719,10 +510,11 @@ describe('TASK-025 pinned Setup title, step and progress', () => {
 /**
  * A3 TASK-113 (TASK-AC-A76ECE156C75, TASK-AC-7B8DC9E87617; JOURNEY-025): the
  * real route is wired to Round 7's setup head and keeps every onboarding step.
- * `equipmentSetupDraft` is the review app's preview — a seeded draft and two
- * steps — and never the product's: the product presentation carries none, so
- * `/onboarding` starts from the empty draft and walks all five steps under the
- * one pinned head, and no production module supplies a draft.
+ * `equipmentSetupDraft` is the review app's preview — a seeded draft — and
+ * never the product's: the product presentation carries none, so
+ * `/onboarding` starts from the empty draft and walks both of its steps (V4
+ * TASK-003: Equipment, then Review your setup) under the one pinned head, and
+ * no production module supplies a draft.
  */
 describe('A3 TASK-113 Setup on Round 7’s setup head with every onboarding step', () => {
   const head = () => {
@@ -733,7 +525,7 @@ describe('A3 TASK-113 Setup on Round 7’s setup head with every onboarding step
     return found!
   }
 
-  it('TASK-AC-A76ECE156C75 /onboarding under the product presentation pins Round 7’s setup head on every one of the five steps, from the empty draft, never the review app’s two-step preview', async () => {
+  it('TASK-AC-A76ECE156C75 /onboarding under the product presentation pins Round 7’s setup head on both of its steps, from the empty draft, never a seeded preview', async () => {
     expect(PRODUCT_PRESENTATION).not.toHaveProperty('equipmentSetupDraft')
     const { user } = setup()
 
@@ -741,6 +533,7 @@ describe('A3 TASK-113 Setup on Round 7’s setup head with every onboarding step
     // Real data only: nothing is chosen for the athlete before they answer.
     for (const radio of screen.getAllByRole('radio')) expect(radio).not.toHaveAttribute('aria-checked', 'true')
     expect(screen.queryByRole('group', { name: 'Equipment' })).not.toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Place name' })).toHaveValue('')
     expect(next()).toBeDisabled()
 
     const expectHead = (n: number) => {
@@ -759,23 +552,12 @@ describe('A3 TASK-113 Setup on Round 7’s setup head with every onboarding step
     expectHead(1)
     await user.click(screen.getByRole('radio', { name: 'Home gym' }))
     await user.click(next())
-    await onStep('experience')
-    expectHead(2)
-    await user.click(screen.getByRole('radio', { name: 'Some experience' }))
-    await user.click(next())
-    await onStep('goals')
-    expectHead(3)
-    await user.click(screen.getByRole('radio', { name: 'Strength' }))
-    await user.click(next())
-    await onStep('limitations')
-    expectHead(4)
-    await user.click(next())
     await onStep('confirm')
-    expectHead(5)
+    expectHead(2)
 
-    // The confirmation reads back every answer, not the preview's two rows.
+    // The review reads back the place and its equipment.
     expect([...stepCard().querySelectorAll('dt')].map((term) => term.textContent))
-      .toEqual(['Setup', 'Equipment', 'Experience', 'Goal', 'Sections', 'Work around'])
+      .toEqual(['Place name', 'Gym setup', 'Equipment'])
   })
 
   it('AC-R025-01 one divider: Round 7’s setup header hands its closing rule to the head under the pinned progress, on the header itself, so no stylesheet order can draw a second rule', async () => {
@@ -791,7 +573,7 @@ describe('A3 TASK-113 Setup on Round 7’s setup head with every onboarding step
     expect(header.style.borderBottom).toMatch(/^0(px)?$/)
     expect(head()).toHaveAttribute('data-rule')
     expect(head().querySelector(':scope > .clr-setup-progress')).toContainElement(
-      screen.getByRole('progressbar', { name: 'Step 1 of 5' }),
+      screen.getByRole('progressbar', { name: 'Step 1 of 2' }),
     )
     // The source names the joined head in the one shared owner, not a bespoke overlay.
     const owner = readFileSync(resolve(import.meta.dirname, 'Screen.tsx'), 'utf8')
@@ -800,12 +582,12 @@ describe('A3 TASK-113 Setup on Round 7’s setup head with every onboarding step
   })
 
   it('AC-R025-01 keeps the title pinned in Round 7’s setup header while the setup is committing, closed by the header’s own rule, then rejoins the progress after a failed commit', async () => {
-    let finish: (value: Awaited<ReturnType<NonNullable<FakeUserDataOptions['completeOnboarding']>>>) => void = () => undefined
-    const { user } = setup({ completeOnboarding: () => new Promise((settle) => { finish = settle }) })
+    let finish: (value: Awaited<ReturnType<NonNullable<FakeUserDataOptions['completeSetup']>>>) => void = () => undefined
+    const { user } = setup({ completeSetup: () => new Promise((settle) => { finish = settle }) })
     await answerEverything(user)
     const before = head().querySelector(':scope > header h1')
     expect(before).toHaveTextContent(ONBOARDING_TITLE)
-    await user.click(screen.getByRole('button', { name: 'Finish setup' }))
+    await user.click(screen.getByRole('button', { name: 'Save setup' }))
 
     // Committing: the same header pins the title; nothing joins it, so it keeps its own rule.
     const waiting = await within(screen.getByRole('main')).findByRole('status')
@@ -821,7 +603,7 @@ describe('A3 TASK-113 Setup on Round 7’s setup head with every onboarding step
     finish(err(createError(ErrorCode.NETWORK_SERVER_ERROR, { details: { status: 500 } })))
     await screen.findByRole('button', { name: 'Try again' })
     expect(head().querySelector(':scope > header h1')).toHaveTextContent(ONBOARDING_TITLE)
-    expect(within(head()).getByRole('progressbar', { name: 'Step 5 of 5' })).toBeInTheDocument()
+    expect(within(head()).getByRole('progressbar', { name: 'Step 2 of 2' })).toBeInTheDocument()
     expect(head()).toHaveAttribute('data-rule')
   })
 

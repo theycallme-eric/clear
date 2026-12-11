@@ -33,18 +33,23 @@
  * Start and got a screen that did not move has to be told why before they
  * press it again.
  *
- * **The one read is OVR-01c's, and it qualifies the briefing rather than
- * gating it.** The stored anchors and their evidence feed a per-prescription
- * suggested weight (`src/ui/load-suggestion.tsx`); while they load or after
- * they fail, the suggestion surface says so inline and everything else renders
- * and starts as normal. An override is folded into the payload `accept`
- * persists, through `applyLoadOverrides`, and no anchor is written here.
+ * **The one read is the prepared context's, and it qualifies the briefing
+ * rather than gating it.** V4 TASK-014 (REQ-014): the athlete's stored
+ * prepared movement records (TASK-012) give each prescription its supported
+ * starting load through the one shared reading generation uses
+ * (`preparedTargets`, `src/state/v4-accepted-target.ts`); it is shown in the
+ * movement's own target row. While the records load or after the read fails,
+ * the suggestion surface says so inline and everything else renders and starts
+ * as normal. What the briefing shows is the acceptance `acceptTargets`
+ * produces — the suggestion, or the athlete's explicit override, with its
+ * provenance — and Start persists exactly that. Nothing is written here
+ * before Start, and no prepared record is ever written from this screen.
  *
  * Atmosphere is `full` and is the route's, not this screen's: `/review` is
  * already in `SCREEN_ATMOSPHERE`, so `RootLayout` resolves it from the pathname
  * the day the journey that owns this screen routes it.
  */
-import { useState, type CSSProperties, type ReactNode } from 'react'
+import { use, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import {
@@ -54,9 +59,9 @@ import {
   RefreshCw,
   Rest,
 } from '../design-system/index'
-import { useAnchorEvidenceQuery, useLoadAnchorsQuery } from '../state/anchor-queries'
 import { useAuth } from '../state/auth-context'
 import { createError, ErrorCode, isErr, type AppError } from '../state/errors'
+import { GenerationClientContext } from '../state/generation'
 import { composedPreparationGuide } from '../state/preparation-guide'
 import {
   reviewBriefing,
@@ -68,16 +73,19 @@ import {
   type ReviewSectionView,
 } from '../state/review'
 import {
-  applyLoadOverrides,
-  reviewLoadSuggestions,
+  prescriptionSiteKey,
   type LoadOverride,
   type LoadOverrides,
-  type LoadSuggestions,
 } from '../state/load-suggestions'
 import { useQueryClient } from '../state/query'
 import type { SessionAcceptance, SessionSnapshot } from '../state/schemas'
+import { isRegenerableSection, withSection } from '../state/section-regeneration'
 import { ReviewSwapProvider } from '../state/swap-provider'
+import { toastQueue } from '../state/toasts'
+import { useTrainingContextsQuery } from '../state/training-context-queries'
 import { useProfileQuery } from '../state/user-queries'
+import { acceptTargets, NO_TARGETS, preparedTargets, type PreparedTargets } from '../state/v4-accepted-target'
+import { legacyDistanceNote } from '../state/v4-legacy-distance'
 import { activeSessionQueryKey, useWorkoutClients } from '../state/workout-queries'
 import { ErrorDialog, ConfirmDialog } from '../ui/blocking-dialog'
 import { Card } from '../ui/card'
@@ -100,6 +108,10 @@ import { Screen } from './Screen'
 export const REVIEW_TITLE = 'Review'
 export const START_LABEL = 'Start workout'
 export const REGENERATE_LABEL = 'Regenerate'
+/** V4 TASK-016: one section's control, followed by the section's own title. */
+export const REGENERATE_SECTION_LABEL = 'Regenerate'
+/** V4 TASK-016: a regeneration that failed; the workout on screen is unchanged. */
+export const REGENERATE_SECTION_FAILED = 'Couldn’t regenerate that section'
 /** The overview card's heading, inside it. */
 export const OVERVIEW_LABEL = 'Overview'
 export const FACTS_LABEL = 'Workout facts'
@@ -120,8 +132,12 @@ export interface ReviewProps {
    * because the history belongs to the favorite and this screen renders a
    * composition — a fresh generation has no such history, and passing nothing
    * is how it says so.
+   *
+   * V4 TASK-018 (AC-V4-018-03): or a function of the composition as the
+   * athlete has settled it, swaps and regenerated sections included, so a
+   * best is only ever stated for the work about to be performed.
    */
-  readonly progression?: ReactNode
+  readonly progression?: ReactNode | ((composition: SessionAcceptance) => ReactNode)
   /** The persisted, running session — for a caller that has state to clear. */
   readonly onStarted?: (snapshot: SessionSnapshot) => void
 }
@@ -141,9 +157,14 @@ export function Review({
   // what generation composed and starts over when a new composition arrives;
   // everything below — the briefing, the suggestions and what Start persists —
   // reads this rather than the prop.
-  const [held, setHeld] = useState(() => ({ source: acceptance, composition: acceptance }))
-  const composition = held.source === acceptance ? held.composition : acceptance
-  if (held.source !== acceptance) setHeld({ source: acceptance, composition: acceptance })
+  //
+  // V4 TASK-016: `baseline` is what a swap's undo returns to — generation's
+  // composition, with any section the athlete regenerated as it came back.
+  const [held, setHeld] = useState(() => ({ source: acceptance, composition: acceptance, baseline: acceptance }))
+  const current = held.source === acceptance
+  const composition = current ? held.composition : acceptance
+  const baseline = current ? held.baseline : acceptance
+  if (!current) setHeld({ source: acceptance, composition: acceptance, baseline: acceptance })
 
   // The profile's unit, for an `absolute` load. Null while the query is
   // settling and null when it failed: `reviewBriefing` states such a load
@@ -153,41 +174,31 @@ export function Review({
   const weightUnit =
     profile.state.status === 'ready' ? (profile.state.data?.weight_unit ?? null) : null
 
-  // OVR-01c. The two anchor reads feed the suggestion surface and nothing
-  // else: while either is settling or has failed, the briefing renders and
-  // Start works exactly as it would for a user with no history at all. The
-  // numbers are `reviewLoadSuggestions`' — this screen does no arithmetic.
-  const anchorsQuery = useLoadAnchorsQuery()
-  const evidenceQuery = useAnchorEvidenceQuery()
-  const anchorsState = anchorsQuery.state
-  const evidenceState = evidenceQuery.state
-  const suggestions: LoadSuggestions =
-    anchorsState.status === 'ready' && evidenceState.status === 'ready'
-      ? reviewLoadSuggestions({
-          acceptance: composition,
-          anchors: anchorsState.data,
-          evidence: evidenceState.data,
-          weightUnit,
-        })
-      : NO_SUGGESTIONS
-  const suggestionsLoading =
-    anchorsState.status === 'loading' || evidenceState.status === 'loading'
-  const suggestionsError =
-    anchorsState.status === 'error'
-      ? anchorsState.error
-      : evidenceState.status === 'error'
-        ? evidenceState.error
-        : null
+  // V4 TASK-014 (REQ-014). The prepared records feed the target rows and
+  // nothing else: while the read is settling or has failed, the briefing
+  // renders and Start works exactly as it would for an athlete with no
+  // history. The numbers are the stored decisions' — read through the shared
+  // fallback by `preparedTargets`; this screen does no arithmetic.
+  const contextsQuery = useTrainingContextsQuery()
+  const contextsState = contextsQuery.state
+  const targets: PreparedTargets =
+    contextsState.status === 'ready'
+      ? preparedTargets({ acceptance: composition, contexts: contextsState.data, weightUnit })
+      : NO_TARGETS
+  const suggestionsLoading = contextsState.status === 'loading'
+  const suggestionsError = contextsState.status === 'error' ? contextsState.error : null
 
   // Overrides live here and only here, until `accept` persists them as this
-  // session's prescription. No anchor is written from this screen.
+  // session's accepted target. Nothing else is written from this screen.
   const [overrides, setOverrides] = useState<LoadOverrides>(() => new Map())
-  // Display and persist the same supported rep targets. Always derive from the
-  // original composition so re-rendering/retrying never stacks the increase.
-  const personalizedAcceptance = applyLoadOverrides(composition, NO_OVERRIDES, suggestions)
-  const briefing = reviewBriefing(personalizedAcceptance, weightUnit)
+  // What the briefing shows is what Start persists: the composition with every
+  // supported target accepted — the suggestion, or the explicit override —
+  // and its provenance. Always derived from the composition, so a re-render
+  // or a retried Start accepts the same targets once.
+  const accepted = acceptTargets(composition, targets, overrides)
+  const briefing = reviewBriefing(accepted, weightUnit)
   const [explaining, setExplaining] = useState<string | null>(null)
-  const explained = explaining === null ? undefined : suggestions.get(explaining)
+  const explained = explaining === null ? undefined : targets.get(explaining)
 
   function setOverride(key: string, override: LoadOverride | null) {
     setOverrides((current) => {
@@ -203,9 +214,48 @@ export function Review({
    * that was a weight for the movement that is no longer there.
    */
   function swapped(next: SessionAcceptance, site: string) {
-    setHeld({ source: acceptance, composition: next })
+    setHeld({ source: acceptance, composition: next, baseline })
     setOverride(site, null)
     if (explaining === site) setExplaining(null)
+  }
+
+  // V4 TASK-016 (REQ-008, AC-V4-008-06; JOURNEY-004 ENTRY-008): one section
+  // regenerated under the same program, context and composition policy, with
+  // the whole session's duration rechecked by `generate-section`. Nothing is
+  // written; the answer replaces only that section of what Start will persist.
+  // A failure is the existing typed error, and the workout stays as it was.
+  const generation = use(GenerationClientContext)
+  const [regenerating, setRegenerating] = useState<number | null>(null)
+  const [regenerationFailure, setRegenerationFailure] = useState<AppError | null>(null)
+  const regeneration = useRef<object | null>(null)
+
+  async function regenerateSection(index: number) {
+    if (generation === null || starting || regenerating !== null) return
+    const token = {}
+    regeneration.current = token
+    setRegenerating(index)
+    setRegenerationFailure(null)
+    const answer = await generation.regenerateSection({ acceptance: composition, section_index: index })
+    // A newer composition or another request owns the screen now.
+    if (regeneration.current !== token) return
+    regeneration.current = null
+    setRegenerating(null)
+    if (isErr(answer)) {
+      setRegenerationFailure(answer.error)
+      return
+    }
+    const next = answer.value.acceptance
+    const section = next.workout.sections[index]
+    setHeld({
+      source: acceptance,
+      composition: next,
+      baseline: { ...baseline, workout: withSection(baseline.workout, index, section) },
+    })
+    // Overrides and an open explanation were about movements that are gone.
+    const site = prescriptionSiteKey(index, 0, 0).replace(/block-0-exercise-0$/, '')
+    setOverrides((overridden) => new Map([...overridden].filter(([key]) => !key.startsWith(site))))
+    setExplaining(null)
+    toastQueue.show({ variant: 'positive', message: `Regenerated ${briefing.sections[index]?.title ?? 'the section'}.` })
   }
 
   const [starting, setStarting] = useState(false)
@@ -232,14 +282,14 @@ export function Review({
     // start until acceptance has written one. A failure of either leaves the
     // user on this screen with the workout still in front of them — the
     // composition is in memory and is not lost by a write that did not land.
-    const accepted = await sessions.accept(userId, applyLoadOverrides(personalizedAcceptance, overrides))
-    if (isErr(accepted)) {
+    const saved = await sessions.accept(userId, accepted)
+    if (isErr(saved)) {
       setStarting(false)
-      setFailure(accepted.error)
+      setFailure(saved.error)
       return
     }
 
-    const started = await sessions.start(accepted.value.session.id)
+    const started = await sessions.start(saved.value.session.id)
     if (isErr(started)) {
       setStarting(false)
       setFailure(started.error)
@@ -253,7 +303,7 @@ export function Review({
     // `start_session` returned; this is the complete active snapshot Workout
     // needs, with no redundant round trip and no stale-cache race.
     const running: SessionSnapshot = {
-      ...accepted.value,
+      ...saved.value,
       session: started.value.session,
       state: started.value.state,
     }
@@ -278,6 +328,8 @@ export function Review({
                 size="lg"
                 icon={<Play />}
                 loading={starting}
+                // V4 TASK-016: never persist a composition a section is still being regenerated in.
+                disabled={regenerating !== null}
                 onClick={() => void start()}
               >
                 {START_LABEL}
@@ -292,10 +344,10 @@ export function Review({
           stack, with this screen's other dialogs. */}
       <ReviewSwapProvider
         userId={userId}
-        original={acceptance}
         composition={composition}
+        original={baseline}
         onSwapped={swapped}
-        locked={starting}
+        locked={starting || regenerating !== null}
       >
       <div
         className="clr-stack"
@@ -304,6 +356,7 @@ export function Review({
         <BriefingOverview
           facts={briefing.facts}
           adjustment={briefing.adjustment}
+          legacyDistance={legacyDistanceNote(composition)}
           movementCount={briefing.movementCount}
           equipment={briefing.equipment}
         />
@@ -311,7 +364,7 @@ export function Review({
         {/* Above the sections, because it is context for the workout rather
             than part of the prescription: what happened last time is what a
             person reads before deciding how to attack it. */}
-        {progression}
+        {typeof progression === 'function' ? progression(composition) : progression}
 
         {suggestionsLoading ? (
           <LoadSuggestionsStatus status="loading" />
@@ -319,10 +372,7 @@ export function Review({
           <LoadSuggestionsStatus
             status="error"
             error={suggestionsError}
-            onRetry={() => {
-              if (anchorsState.status === 'error') anchorsQuery.refetch()
-              if (evidenceState.status === 'error') evidenceQuery.refetch()
-            }}
+            onRetry={() => contextsQuery.refetch()}
           />
         ) : null}
 
@@ -332,15 +382,30 @@ export function Review({
           // TASK-034 from the composition Start persists (a swap reads in
           // place) — never the gallery's sample and never its blocks'
           // prescriptions. Every other section is its blocks, as before.
-          const composed = personalizedAcceptance.workout.sections[index]
+          const composed = accepted.workout.sections[index]
           const guide = composed === undefined ? null : composedPreparationGuide(composed)
           return guide === null ? (
             <ReviewSectionCard
               key={section.key}
               section={section}
-              suggestions={suggestions}
+              suggestions={targets}
               overrides={overrides}
               onExplain={setExplaining}
+              action={
+                generation !== null && isRegenerableSection(composition.workout, index) ? (
+                  <ActionRow>
+                    <Button
+                      variant="quiet"
+                      icon={<RefreshCw />}
+                      loading={regenerating === index}
+                      disabled={starting || (regenerating !== null && regenerating !== index)}
+                      onClick={() => void regenerateSection(index)}
+                    >
+                      {`${REGENERATE_SECTION_LABEL} ${section.title}`}
+                    </Button>
+                  </ActionRow>
+                ) : null
+              }
             />
           ) : (
             <PreparationGuide key={section.key} reading={{ status: 'ready', guide }} type={guide.type} />
@@ -355,7 +420,7 @@ export function Review({
             variant="secondary"
             size="lg"
             icon={<RefreshCw />}
-            disabled={starting}
+            disabled={starting || regenerating !== null}
             onClick={() => setConfirmingRegenerate(true)}
           >
             {REGENERATE_LABEL}
@@ -367,7 +432,7 @@ export function Review({
       {explained !== undefined && (
         <LoadSuggestionDialog
           open
-          suggestion={explained}
+          target={explained}
           override={overrides.get(explained.key) ?? null}
           onClose={() => setExplaining(null)}
           onOverride={(override) => setOverride(explained.key, override)}
@@ -384,6 +449,15 @@ export function Review({
         }}
       />
 
+      {regenerationFailure !== null && (
+        <ErrorDialog
+          open
+          error={regenerationFailure}
+          title={REGENERATE_SECTION_FAILED}
+          onDismiss={() => setRegenerationFailure(null)}
+        />
+      )}
+
       {failure !== null && (
         <ErrorDialog
           open
@@ -399,13 +473,9 @@ export function Review({
   )
 }
 
-/** One stable empty map, for a briefing whose anchor reads have not answered. */
-const NO_SUGGESTIONS: LoadSuggestions = new Map()
-const NO_OVERRIDES: LoadOverrides = new Map()
-
 /** What a section threads down to each prescription row. */
 interface SuggestionProps {
-  suggestions: LoadSuggestions
+  suggestions: PreparedTargets
   overrides: LoadOverrides
   onExplain: (key: string) => void
 }
@@ -432,11 +502,17 @@ export const MOVEMENTS_LABEL = 'Movements'
 function BriefingOverview({
   facts,
   adjustment,
+  legacyDistance = null,
   movementCount,
   equipment,
 }: {
   facts: readonly ReviewFact[]
   adjustment: string | null
+  /**
+   * V4 TASK-018: a repeat holding saved distance targets says it is repeated
+   * exactly as saved, and how to make the explicit reps-or-time version.
+   */
+  legacyDistance?: string | null
   movementCount: number
   equipment: readonly string[]
 }) {
@@ -460,6 +536,16 @@ function BriefingOverview({
           {adjustment}
         </p>
       )}
+
+      {legacyDistance !== null && (
+        <p className="clr-text-data-xs" role="note" data-legacy-distance="" style={{ display: 'flex', gap: 'var(--spacing-200)' }}>
+          {/* The glyph keeps its size beside a note that wraps. */}
+          <span aria-hidden="true" style={{ display: 'flex', flexShrink: 0 }}>
+            <Info size={16} />
+          </span>
+          {legacyDistance}
+        </p>
+      )}
     </Card>
   )
 }
@@ -477,7 +563,7 @@ export const NO_EQUIPMENT_LABEL = 'None — bodyweight only'
  * R37: static section headers and always-visible work, using the same compact
  * group header as live blocks. Optional tempo detail keeps its own disclosure.
  */
-function ReviewSectionCard({ section, ...suggestion }: { section: ReviewSectionView } & SuggestionProps) {
+function ReviewSectionCard({ section, action = null, ...suggestion }: { section: ReviewSectionView; action?: ReactNode } & SuggestionProps) {
   const presentation = useWorkoutExperiencePresentation()
   return <div className="clr-stack" data-review-section="">
     {section.blocks.map((block, index) => {
@@ -487,6 +573,8 @@ function ReviewSectionCard({ section, ...suggestion }: { section: ReviewSectionV
         {presentation?.timedWorkflows && <p className="clr-text-data-xs clr-timed-meta">{[block.identity.detail, block.identity.repScheme].filter(Boolean).join(' · ')}</p>}
         <ReviewBlockRows block={block} {...suggestion} />
         {index === section.blocks.length - 1 && section.cadence.length > 0 && <CadenceDetail cadence={section.cadence} />}
+        {/* V4 TASK-016: the section's regeneration, inside its last card (nothing but the title sits on the atmosphere). */}
+        {index === section.blocks.length - 1 && action}
       </div></Card>
     })}
   </div>

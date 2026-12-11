@@ -61,6 +61,7 @@ import {
   prescribedSetCount,
   prescriptionText,
   restText,
+  type SetCountBlock,
   targetForSet,
   targetText,
 } from '../state/prescription'
@@ -68,7 +69,9 @@ import { incrementFor } from '../state/progression'
 import { movementCountdownSeconds } from '../state/movement-countdown'
 import { useWorkoutExperiencePresentation } from './workout-experience-presentation'
 import { prescribedRestSeconds, useRestTimer } from '../state/rest'
-import { distinctLoadText, equipmentName, loadText } from '../state/review'
+import { distinctLoadText, equipmentName, targetRowLoad } from '../state/review'
+import { acceptedTargetPrefill } from '../state/v4-accepted-target'
+import type { AcceptedTargetSource } from '../state/v4-contracts'
 import {
   prefillFrom,
   useSetLogging,
@@ -140,6 +143,13 @@ export interface ExerciseSetLoggerProps {
    * Saved rows keep their own Edit either way.
    */
   logging?: 'self' | { readonly round: number }
+  /**
+   * The block this movement is performed in, where its set count reads the
+   * block (`statedSets`): a superset member with no `sets` of its own is its
+   * superset's rounds, so its `Set X/Y` counts the rounds Review states.
+   * Omitted, the prescription's own columns are the whole count.
+   */
+  block?: SetCountBlock
   /** The grouped logger's available fallback after its edited row is removed. */
   onReturnToRound?: () => void
   /**
@@ -164,6 +174,7 @@ export function ExerciseSetLogger({
   sheetRest,
   restSeconds,
   logging = 'self',
+  block,
   onReturnToRound,
   onCorrectSet,
   openSheetOnMount = false,
@@ -202,7 +213,7 @@ export function ExerciseSetLogger({
 
   const prescription = exercise.prescription
   const logged = loggedSets(exercise.exerciseId)
-  const prescribed = prescribedSetCount(prescription)
+  const prescribed = prescribedSetCount(prescription, block)
   const logsSelf = logging === 'self'
   const setNumber = logging === 'self' ? nextSetNumber(logged) : logging.round
   const rest = statesRest ? restText(prescription.rest_seconds) : null
@@ -210,7 +221,10 @@ export function ExerciseSetLogger({
   const title = ordinal === undefined ? name : `${ordinal} ${name}`
   const equipment = equipmentName(prescription.equipment_used)
   const guidance = presentation?.suggestedLoads?.[prescription.exercise_id]
-  const load = distinctLoadText(guidance === undefined ? (prescription.load_type === null ? null : loadText(prescription.load_type, prescription.load_value, weightUnit)) : guidance, equipment)
+  // V4 TASK-014/015: the ordinary target row's one reading — a conditioning
+  // range (`20–25 lb per hand`), an accepted target (`25 lb per hand`), or the
+  // prescription's own guidance.
+  const load = distinctLoadText(guidance === undefined ? targetRowLoad(prescription, weightUnit) : guidance, equipment)
 
   const unloaded = incrementFor(prescription.equipment_used, 'kg') === null
   const restOnEntry = prescribedRestSeconds(
@@ -229,7 +243,7 @@ export function ExerciseSetLogger({
   // The entry being made. It outlives the sheet, so a collapse and a reopen
   // hand back exactly what was typed; it starts over only when the shell's set
   // list moves the set number on.
-  const prefill = prefillFrom(logged)
+  const prefill = entryPrefill(logged, prescription)
   const fresh = newDraft(setNumber, prefill, prescription)
   const [draft, setDraft] = useState<SetDraft>(fresh)
   const entry = draft.key === fresh.key ? draft : fresh
@@ -349,7 +363,7 @@ export function ExerciseSetLogger({
       rest={sheetRest}
       setNumber={sheetSetNumber}
       exerciseName={name}
-      context={[title, prescriptionText(prescription), equipment].join(' · ')}
+      context={[title, prescriptionText(prescription, block), equipment].join(' · ')}
       draft={edit === null ? entry : edit.draft}
       onDraft={edit === null ? setDraft : setCorrection}
       referenceUnit={
@@ -441,7 +455,7 @@ export function ExerciseSetLogger({
     <BlockPanel.Movement
       title={title}
       counter={setNumber > prescribed ? `Extra set ${setNumber}` : `Set ${setNumber}/${prescribed}`}
-      detail={statesRest || prescription.target_kind === 'sequence' ? prescriptionText(prescription) : targetText(prescription)}
+      detail={statesRest || prescription.target_kind === 'sequence' ? prescriptionText(prescription, block) : targetText(prescription)}
       load={load}
       context={equipment}
     >
@@ -694,6 +708,23 @@ interface SetDraft {
   readonly chosenUnit?: WeightUnit
   /** This set's own effort answer; `null` is unanswered, never a middle choice. */
   readonly effort: SetEffort | null
+}
+
+/**
+ * What the next entry starts from: the last set actually performed, else —
+ * V4 TASK-014 — the accepted target, as the first set's editable starting
+ * weight in its own unit. Neither is an observation until the athlete presses
+ * Log set; with neither (no guidance, nothing logged) the weight starts blank.
+ * The accepted target is never written by this, and a different weight logged
+ * is that set's own actual.
+ */
+function entryPrefill(logged: readonly LoggedSet[], prescription: AcceptedTargetSource): SetPrefill | null {
+  const performed = prefillFrom(logged)
+  if (performed !== null) return performed
+  const target = acceptedTargetPrefill(prescription)
+  return target === null
+    ? null
+    : { weight: target.weight, weightUnit: target.unit, reps: null, durationSeconds: null, distance: null }
 }
 
 /**
@@ -1138,6 +1169,12 @@ export interface RoundDraft {
 export interface SupersetRoundSheetProps {
   /** The movements, in prescribed order, each with its block ordinal. */
   movements: readonly { readonly exercise: ExerciseProgress; readonly ordinal: string }[]
+  /**
+   * The superset, so each movement's line states the rounds Review does for a
+   * member with no `sets` of its own (`statedSets`). Omitted, each line reads
+   * its prescription alone.
+   */
+  block?: SetCountBlock
   round: number
   /** The entry so far, or `null` before anything was entered. */
   held: RoundDraft | null
@@ -1155,6 +1192,7 @@ export interface SupersetRoundSheetProps {
 
 export function SupersetRoundSheet({
   movements,
+  block,
   round,
   held,
   onHeld: setHeld,
@@ -1166,7 +1204,7 @@ export function SupersetRoundSheet({
 
   const parts = movements.map(({ exercise, ordinal }) => {
     const prescription = exercise.prescription
-    const prefill = prefillFrom(loggedSets(exercise.exerciseId))
+    const prefill = entryPrefill(loggedSets(exercise.exerciseId), prescription)
     const prefilledWeight = prefill !== null && prefill.weight !== null
     const unloaded = incrementFor(prescription.equipment_used, 'kg') === null
     return {
@@ -1286,7 +1324,7 @@ export function SupersetRoundSheet({
             className="clr-stack clr-stack--tight clr-round-movement"
           >
             <p style={ROUND_MOVEMENT_STYLE}>
-              {[`${part.ordinal} ${part.name}`, prescriptionText(prescription)].join(' · ')}
+              {[`${part.ordinal} ${part.name}`, prescriptionText(prescription, block)].join(' · ')}
             </p>
             <Checkbox
               label="Performed"

@@ -35,7 +35,13 @@ import {
   type AppError,
   type Result,
 } from '../state/errors.ts'
-import { Constants, type Enums, type FunctionReturns } from './database.types.ts'
+import {
+  Constants,
+  type Enums,
+  type FunctionName,
+  type FunctionReturns,
+  type Json,
+} from './database.types.ts'
 import { createSupabaseClient, type SupabaseConfig } from './supabase.ts'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -132,6 +138,12 @@ export interface CandidateRequest {
   readonly focus: SessionFocus
   /** Today's chosen workout goal; omitted/null retains the legacy profile-scoped read. */
   readonly goal?: Enums<'goal_preset'> | null
+  /**
+   * TASK-005: exactly these pools, in this order — the resolved program's
+   * (`src/state/program.ts`), never the profile's hidden toggles. Requires
+   * `goal`. Omitted keeps the goal- or profile-scoped read as it was.
+   */
+  readonly sections?: readonly SectionType[]
   /** Omitted means the user's default location (DATA-01b §4). */
   readonly locationId?: string | null
   /** The session a session-scoped constraint may belong to, if there is one. */
@@ -412,6 +424,126 @@ export function failuresOf(error: AppError): readonly SectionFailure[] {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// The program's pools (TASK-005, REQ-005)
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// The set read resolves its pools from the profile's stored `enabled_sections`
+// (every goal but active recovery's fixed three). V4 hides those toggles, so
+// they may no longer decide what a Balanced workout composes from: a profile
+// stored under the old strength preset has no conditioning pool, one stored
+// under the conditioning preset no anchor. This reads exactly the program's
+// pools instead — and does it with the very functions the set read composes,
+// so equipment, exclusions, the focus predicate and the floor are the same SQL,
+// unchanged. No migration and no new predicate.
+
+/** The reads a program retrieval makes, each `security invoker` as the caller. */
+export const CANDIDATE_SETS_FOR_GOAL_RPC = 'generation_candidate_sets_for_goal'
+export const GENERATION_EQUIPMENT_RPC = 'generation_equipment'
+export const SECTION_CANDIDATES_RPC = 'generation_candidates'
+
+/** One PostgREST RPC as the caller; the transport (browser or Edge) is the caller's. */
+export type CandidateRpc = (
+  name: string,
+  args: Record<string, unknown>,
+) => Promise<Result<unknown, AppError>>
+
+/** What the program's pools are read for. */
+export interface ProgramCandidateRequest {
+  readonly userId: string
+  /** The program's goal value: `balanced`, or `active_recovery` for Recovery. */
+  readonly goal: Enums<'goal_preset'>
+  readonly focus: SessionFocus
+  /** The pools, in order. */
+  readonly sections: readonly SectionType[]
+  readonly locationId: string | null
+  readonly sessionId: string | null
+  readonly floor?: number
+}
+
+/**
+ * The program's candidate pools, exactly `sections` and in that order.
+ *
+ * One `generation_candidate_sets_for_goal` read answers every pool the stored
+ * toggles happen to include (all of them, for a profile set up with V4's
+ * defaults). A pool it did not answer is read on its own: the place's equipment
+ * once (`generation_equipment`), then `generation_candidates` strictly and,
+ * under the floor, relaxed — the set read's own two functions and its own
+ * relaxation. A pool the program does not compose from is dropped. The hidden
+ * toggles change how many round trips this takes, never what it answers.
+ *
+ * A set read with no rows at all is a user with no profile: no pools, which the
+ * caller reports as `empty_profile`, as before. An empty pool is returned
+ * empty; refusing it stays the caller's (GR-04).
+ */
+export async function retrieveProgramCandidates(
+  rpc: CandidateRpc,
+  request: ProgramCandidateRequest,
+): Promise<Result<SectionCandidates[], AppError>> {
+  const floor = request.floor ?? CANDIDATE_FLOOR
+  const sets = await rpc(CANDIDATE_SETS_FOR_GOAL_RPC, {
+    p_user_id: request.userId,
+    p_goal: request.goal,
+    p_focus: request.focus,
+    p_location_id: request.locationId,
+    p_session_id: request.sessionId,
+    p_floor: floor,
+  })
+  if (!sets.ok) return sets
+  if (!Array.isArray(sets.value)) return err(malformed({ source: CANDIDATE_SETS_FOR_GOAL_RPC }))
+  if (sets.value.length === 0) return ok([])
+
+  const answered = new Map<SectionType, SectionCandidates>()
+  for (const row of sets.value as CandidateSetRow[]) {
+    const section = sectionFromRow(row)
+    if (!section.ok) return section
+    answered.set(section.value.section, section.value)
+  }
+
+  const missing = request.sections.filter((section) => !answered.has(section))
+  if (missing.length > 0) {
+    const equipment = await rpc(GENERATION_EQUIPMENT_RPC, {
+      p_user_id: request.userId,
+      p_location_id: request.locationId,
+    })
+    if (!equipment.ok) return equipment
+    const available = stringArray(equipment.value)
+    if (available === null) return err(malformed({ source: GENERATION_EQUIPMENT_RPC }))
+
+    const read = (section: SectionType, relax: boolean) =>
+      rpc(SECTION_CANDIDATES_RPC, {
+        p_user_id: request.userId,
+        p_focus: request.focus,
+        p_section: section,
+        p_available_equipment: available,
+        p_session_id: request.sessionId,
+        p_relax_patterns: relax,
+      })
+
+    // Strict first, every missing pool at once; relaxed only for a pool under
+    // the floor — the set read's `strict_set.found < p_floor`.
+    const strict = await Promise.all(missing.map((section) => read(section, false)))
+    const chosen = await Promise.all(
+      missing.map(async (section, index) => {
+        const rows = strict[index]
+        if (!rows.ok || !Array.isArray(rows.value) || rows.value.length >= floor) {
+          return { relaxed: false, rows }
+        }
+        return { relaxed: true, rows: await read(section, true) }
+      }),
+    )
+    for (const [index, section] of missing.entries()) {
+      const { relaxed, rows } = chosen[index]
+      if (!rows.ok) return rows
+      const parsed = sectionFromRow({ section, relaxed, candidates: rows.value as Json })
+      if (!parsed.ok) return parsed
+      answered.set(section, parsed.value)
+    }
+  }
+
+  return ok(request.sections.flatMap((section) => answered.get(section) ?? []))
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Client
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -447,17 +579,36 @@ export function createCandidatesClient(config: CandidatesClientConfig): Candidat
         p_session_id: request.sessionId ?? null,
         p_floor: request.floor ?? CANDIDATE_FLOOR,
       }
-      const result = request.goal == null
-        ? await db.rpc(CANDIDATE_SETS_RPC, args)
-        : await db.rpc('generation_candidate_sets_for_goal', { ...args, p_goal: request.goal })
-
-      if (!result.ok) return result
 
       const sections: SectionCandidates[] = []
-      for (const row of result.value) {
-        const section = sectionFromRow(row)
-        if (!section.ok) return section
-        sections.push(section.value)
+      if (request.sections !== undefined && request.goal != null) {
+        // TASK-005: the program's pools, whatever the profile's toggles say.
+        const program = await retrieveProgramCandidates(
+          (name, rpcArgs) => db.rpc(name as FunctionName, rpcArgs as never),
+          {
+            userId: request.userId,
+            goal: request.goal,
+            focus: request.focus,
+            sections: request.sections,
+            locationId: request.locationId ?? null,
+            sessionId: request.sessionId ?? null,
+            floor: request.floor,
+          },
+        )
+        if (!program.ok) return program
+        sections.push(...program.value)
+      } else {
+        const result = request.goal == null
+          ? await db.rpc(CANDIDATE_SETS_RPC, args)
+          : await db.rpc('generation_candidate_sets_for_goal', { ...args, p_goal: request.goal })
+
+        if (!result.ok) return result
+
+        for (const row of result.value) {
+          const section = sectionFromRow(row)
+          if (!section.ok) return section
+          sections.push(section.value)
+        }
       }
 
       if (sections.length === 0) {

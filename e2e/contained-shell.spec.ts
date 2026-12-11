@@ -1005,7 +1005,8 @@ test.describe('REQ-001 phone shell — signed-in screens', () => {
           await expect(page.getByText('REQ-001 shell fixture 1', { exact: true }).first()).toBeVisible()
         } else {
           await expect(page.getByRole('heading', {
-            name: ready === 'settings' ? 'Training' : 'REQ-001 shell gym', exact: true,
+            // V4 TASK-004: Settings' first card is Limitations.
+            name: ready === 'settings' ? 'Limitations' : 'REQ-001 shell gym', exact: true,
           })).toBeVisible()
         }
         const measured = await ruleMismatches(page, where)
@@ -1042,20 +1043,25 @@ test.describe('REQ-001 phone shell — signed-in screens', () => {
     await expect(resend).toBeDisabled()
     heights['OTP cooling down'] = await heightsOf(page, ['Verify', /^resend/i])
 
-    // ── Onboarding: held, answered, and stepping back ──────────────────
+    // ── Onboarding: held, reviewed, and stepping back ──────────────────
+    // V4 TASK-003: two steps, Equipment (Continue) and Review your setup
+    // (Save setup and Back); there is no longer a middle step holding Next.
     const athlete = await provisionAthlete(page, `${testInfo.project.name}-req001-onboarding`, false)
     try {
       await visit('/onboarding')
-      const next = page.getByRole('button', { name: 'Next', exact: true })
+      const next = page.getByRole('button', { name: 'Continue', exact: true })
       await expect(next).toBeDisabled()
       await page.getByRole('radio', { name: 'Home gym' }).click()
       await expect(next).toBeEnabled()
       await next.click()
       await expect(page.getByRole('button', { name: 'Back', exact: true })).toBeVisible()
-      heights['Onboarding held'] = await heightsOf(page, ['Next', 'Back'])
-      await page.locator('main [role="radio"]').first().click()
+      heights['Onboarding reviewed'] = await heightsOf(page, ['Save setup', 'Back'])
+      await page.getByRole('button', { name: 'Back', exact: true }).click()
       await expect(next).toBeEnabled()
-      heights['Onboarding answered'] = await heightsOf(page, ['Next', 'Back'])
+      heights['Onboarding stepped back'] = [
+        ...heights['Onboarding reviewed'],
+        ...(await heightsOf(page, ['Continue'])),
+      ]
       expect(await chromeMismatches(page, 'Onboarding')).toEqual([])
       expect((await ruleMismatches(page, 'Onboarding')).failures).toEqual([])
     } finally {

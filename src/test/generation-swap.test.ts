@@ -443,6 +443,42 @@ describe('a response wider than the slot is rejected', () => {
     expect(violations[0].message).toContain('is staying in this block')
   })
 
+  // Prompt 5.10.0 repair round: a scope refusal also reports a duration
+  // overrun, so the one retry is not the first to meet it. Reporting only.
+  it('reports the reply’s duration overrun beside its scope failure, keeping the verdict', () => {
+    const workout = composed(['front-squat'])
+    const section = workout.sections[0]
+    const hour = {
+      ...workout,
+      sections: [{ ...section, blocks: [{ ...section.blocks[0], structure_type: 'amrap' as const, timer_seconds: 3600 }] }],
+    }
+    const rejected = swapValidator(scope)(hour, swapPromptInput(scope, CANDIDATES, [], TODAY, REQUEST_ID))
+
+    expect(rejected.ok).toBe(false)
+    if (rejected.ok) return
+    expect(rejected.error.code).toBe('generation.malformed_prescription')
+    const lines = (rejected.error.detail ?? '').split('\n')
+    expect(lines[0]).toContain('sections[0].blocks[0].structure_type: structure_type must stay superset')
+    expect(lines.at(-1)).toContain('over the 54 min limit')
+
+    // In the slot's shape and within the limit, nothing about duration is added.
+    const fits = swapValidator(scope)(composed(['front-squat', 'deadlift']), swapPromptInput(scope, CANDIDATES, [], TODAY, REQUEST_ID))
+    expect(!fits.ok && fits.error.detail).not.toContain('min limit')
+  })
+
+  it('measures no overrun for a reply that is not in the slot’s shape (the shape message corrects it)', () => {
+    const workout = composed(['front-squat'])
+    const section = workout.sections[0]
+    const hour = { ...section, blocks: [{ ...section.blocks[0], structure_type: 'amrap' as const, timer_seconds: 3600 }] }
+    const rejected = swapValidator(scope)(
+      { ...workout, sections: [hour, hour] },
+      swapPromptInput(scope, CANDIDATES, [], TODAY, REQUEST_ID),
+    )
+
+    expect(rejected.ok).toBe(false)
+    if (!rejected.ok) expect(rejected.error.detail).not.toContain('min limit')
+  })
+
   it('costs one corrected retry rather than a typed failure', () => {
     const validate = swapValidator(scope)
     const rejected = validate(composed(['front-squat', 'deadlift']), {
@@ -706,8 +742,17 @@ describe('a swap draws from the same candidate query as generation', () => {
     expect(recorder.calls.candidates).toEqual([
       {
         userId: USER_ID,
-        focus: 'lower_body',
-        locationId: LOCATION_ID,
+        // V4 REQ-005: the session's resolved program — its legacy strength Goal
+        // composes Balanced — at its place, focus and time, for the slot's pool.
+        program: {
+          program: 'balanced',
+          recovery: false,
+          locationId: LOCATION_ID,
+          focus: 'lower_body',
+          requestedIntensity: 8,
+          durationTargetMins: 45,
+          sections: ['primary_lift'],
+        },
         // The session id is what makes a session-scoped exclusion apply to this
         // swap — the same argument generation passes (DATA-05).
         sessionId: SESSION_ID,

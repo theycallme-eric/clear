@@ -50,9 +50,13 @@
  * shape of module for HIST-01, one session later.
  */
 import type { Enums } from '../data/database.types'
+import { acceptanceIntensityEffect, intensityLabelOf } from './conditioning-intensity'
 import { formatFocus } from './history'
 import { ladderRoundReadings, type LadderRoundReading } from './ladder'
 import { prescriptionSiteKey } from './load-suggestions'
+import { acceptedTargetText } from './v4-accepted-target'
+import type { AcceptedTargetSource } from './v4-contracts'
+import { prescribedRangeText, type LoadRangeSource } from './v4-load-range'
 import { sectionTypeLabel } from './onboarding'
 import { exerciseName, prescriptionText, restText, targetText } from './prescription'
 import type {
@@ -88,7 +92,11 @@ export interface ReviewExerciseView {
   readonly roundTarget: string | null
   /** The equipment the prescription was composed for, in the user's words. */
   readonly equipment: string
-  /** `75% 1RM`, `2 RIR`, `Bodyweight` — null when the guidance says nothing. */
+  /**
+   * `75% 1RM`, `2 RIR`, `Bodyweight` — null when the guidance says nothing.
+   * V4 TASK-014: an accepted target states its own load, unit and per-hand
+   * meaning (`25 lb per hand`), in the words `/workout` and History use.
+   */
   readonly load: string | null
   /**
    * `Rest 90s`, or null. A zero rest is never rendered as one. Null for a
@@ -199,6 +207,8 @@ export interface ReviewBriefing {
    * Intensity, anchor, goal and duration, in that order and as one list — the
    * header renders four readings of the same kind, so it is given four of the
    * same shape rather than four named fields it would have to lay out itself.
+   * A V4 workout whose Intensity had no applied conditioning effect has no
+   * Intensity reading (V4 TASK-007), so the list then starts at the anchor.
    */
   readonly facts: readonly ReviewFact[]
   /**
@@ -303,6 +313,32 @@ export function loadText(
       if (loadValue === null) return null
       return weightUnit === null ? `${loadValue}` : `${loadValue} ${weightUnit}`
   }
+}
+
+/**
+ * What the ordinary target row's load slot reads for a prescription or saved
+ * row — the one reading Review, `/workout` and `/history/:id` share:
+ *
+ *   · V4 TASK-015: a conditioning range as its two bounds, unit and per-hand
+ *     meaning (`20–25 lb per hand`) — never a midpoint, and nothing for a
+ *     range this build cannot read;
+ *   · V4 TASK-014: else a target accepted with its provenance
+ *     (`25 lb per hand`);
+ *   · else the prescription's own single guidance, through `loadText`.
+ *
+ * A prescription carrying a range states no scalar load (TASK-002), so the
+ * three never compete. Read from the row alone: a later context refresh or a
+ * logged actual never changes it.
+ */
+export function targetRowLoad(
+  prescription: AcceptedTargetSource & LoadRangeSource,
+  weightUnit: BriefingWeightUnit | null,
+): string | null {
+  return (
+    prescribedRangeText(prescription) ??
+    acceptedTargetText(prescription) ??
+    (prescription.load_type === null ? null : loadText(prescription.load_type, prescription.load_value, weightUnit))
+  )
 }
 
 /** `Rest 90s between rounds`, for a block that rests between them. Zero is not rest. */
@@ -428,10 +464,18 @@ export function reviewBriefing(
     reviewSection(section, index, weightUnit),
   )
 
+  // V4 TASK-007 (REQ-007): Intensity labels the workout only where it set the
+  // demand of conditioning this workout holds, or on a legacy session whose
+  // number keeps its old meaning. A V4 workout with no conditioning carries no
+  // Intensity reading: its slider value had no applied effect.
+  const intensity = intensityLabelOf(acceptanceIntensityEffect(acceptance))
+
   return {
     title: acceptance.workout.title,
     facts: [
-      { kind: 'intensity', label: INTENSITY_LABEL, value: briefingIntensity(acceptance.effective_intensity) },
+      ...(intensity === null
+        ? []
+        : [{ kind: 'intensity', label: INTENSITY_LABEL, value: briefingIntensity(intensity) } as const]),
       { kind: 'focus', label: ANCHOR_LABEL, value: formatFocus(acceptance.session_focus) },
       {
         kind: 'goal',
@@ -554,7 +598,7 @@ function reviewExercise(
     prescription: prescriptionText(exercise),
     roundTarget: inCountedRounds ? targetText(exercise) : null,
     equipment: equipmentName(exercise.equipment),
-    load: loadText(exercise.load_type, exercise.load_value, weightUnit),
+    load: targetRowLoad(exercise, weightUnit),
     // `restText` rather than a second sentence about the same column: the rest
     // a briefing promises and the rest the workout screen runs are one fact.
     // A timed format's movement states none (C11): see `rest` above.

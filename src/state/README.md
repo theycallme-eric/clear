@@ -135,3 +135,188 @@ is `LOAD_GUIDANCE_SOURCES`.
 
 `liveMovementReadings` (`src/ui/refinements/movement-readings.ts`) reads its load through
 `prescribedLoad`. Review keeps `loadText`, so both contexts read the same words.
+
+## V4 additive contracts (workout v4 TASK-002)
+
+`schemas.ts` declares four optional, versioned documents — the saved preparation guide, the
+optional conditioning load range, accepted-recommendation provenance and the request meaning —
+plus the setup commit, the prepared training-context row and payloads, and the client capability
+(`GENERATION_V4_ACCEPT`, `generationAccept`, `shapesUnreadableBy`). `v4-contracts.ts` is how
+anything reads them: absent is the legacy shape, a known version is read, anything else is
+`unreadable` and never guessed. Two producers so far, both emitted by generation only to a 4.3.0
+reader: the Warm-up/Cooldown guide (TASK-009) and the request meaning (TASK-007); the client names
+that reader since TASK-007. Contract: `docs/specs/V4_ADDITIVE_CONTRACTS.md`.
+
+## The V4 program (workout v4 TASK-005)
+
+`program.ts` resolves the one effective program full, section and swap generation compose: always
+Balanced, and Recovery only for an explicit one-workout Recovery session (on the wire still the
+`active_recovery` goal). A stored Goal, section toggle or Experience level decides nothing — the
+candidate pools are `PROGRAM_SECTIONS` (V4's setup defaults) or Recovery's three, and Experience is
+never read or sent. `programGoalOf` is the program in the legacy `goal_preset` vocabulary that the
+request, the session snapshot, the intensity range and the advisory load rules still read;
+`programOfSession` resolves a stored or reviewed session; `requestMeaningFor` maps the program onto
+the TASK-002 `request_meaning` document, which generation emits to a 4.3.0 reader since TASK-007.
+
+## The Balanced composition policy (workout v4 TASK-009)
+
+One compact policy composes full, section and swap workouts. Its text is the system prompt's
+`BALANCED COMPOSITION` section (`supabase/functions/_shared/prompt.ts`, since prompt `5.6.0`); its code
+half is `composition-policy.ts`, pure and Deno-importable. `resolvePools` decides which empty
+candidate pool refuses a request: preparation, the anchor, the first accessory grouping and the
+cooldown are protected (`PROTECTED_POOLS`), while an empty conditioning or standalone-core pool is
+left out (`OPTIONAL_POOLS`); an explicit Recovery session keeps its three required pools.
+`compositionContextOf` reads TASK-002's compact multi-session context for composition — absent or
+unreadable is the ordinary baseline — and marks a session as substantial conditioning only when it
+was completed, measured and strictly over half its allotted time (`isSubstantialConditioning`).
+`readPreparedContext` is the one reader full and swap generation use for the optional lookup
+TASK-013 supplies; it never refuses a workout (a lookup that throws included). No score, weighting
+window or quota exists here.
+
+## The bounded generation read of the prepared context (workout v4 TASK-013)
+
+`v4-generation-context.ts` (pure, Deno-importable) is what generation reads of TASK-012's stored
+records. `preparedContextQuery` is the one bounded, user-scoped `training_contexts` read the edge
+lookup sends (the summary and the movement records of the request's candidates, in the sections the
+engine decides for, `NUMERIC_GUIDANCE_SECTIONS`); `compactTrainingContextFor` turns the rows into
+TASK-002's compact input — the summary's recent sessions and periods, and per movement this request
+can prescribe the guidance its record supports today. `preparedMovementGuidance` (moved here from
+`v4-prepared-context.ts`, which re-exports it) is the one fallback: an increase only through the
+engine's own `increase_valid_through` and never under Recovery; the held reference for a failed
+refresh, another policy version or a lapsed increase; defaults for pending, invalidated or
+number-less records. `movementGuidanceLines` is what the request states per movement: section, rep
+band and the decision's direction, never a load. `PREPARED_CONTEXT_BOUND` declares every bound,
+versioned. `v4-prepared-versions.ts` holds the two policy versions a record is read against, so the
+Edge Functions need not import the engine.
+
+## The prepared target on Review, accepted with its provenance (workout v4 TASK-014)
+
+`v4-accepted-target.ts` (pure) is Review's reading of TASK-012's stored records and the accepted
+target it becomes. `preparedTargets` finds each composed prescription's record by TASK-011's own
+context key (`targetContext` → `advisoryContextKey`: movement, equipment, section, format, the
+profile's unit, rep band; nothing outside the engine's scope) and reads it through
+`preparedMovementGuidance` on the composition's day and Recovery request — the reading generation
+uses; defaults give no entry, so the row shows no number. `acceptTargets` is what Review shows and
+Start persists: the suggestion, or the athlete's override (`load-suggestions.ts`'s `LoadOverride`),
+as the prescription's `absolute` load with TASK-002's `load_recommendation` provenance (a held
+reference is recorded as a `hold` under `PREPARED_GUIDANCE_VERSION`). `acceptedTargetText` /
+`acceptedTargetLoad` / `acceptedTargetPrefill` read the accepted target back from a saved row for
+`/workout`, History and the first set's editable starting weight; a logged weight is never read
+into it. `load-suggestions.ts` keeps only the site key, the override and the words: OVR-01c's
+anchor-only suggestion and its rep advance are gone. `training-context-queries.ts` is the read.
+
+## Old and new sessions in History, favorites and repeats (workout v4 TASK-018)
+
+`session-detail.ts` reads a record's target row through `review.ts`'s `targetRowLoad` — the range,
+the accepted target, or the row's own single guidance as saved (a legacy `60 lb`), in the profile's
+unit — and each set's numeric RPE and categorical Effort as recorded; `/history/:id` titles the
+column Effort and shows `RPE 8` as its own number. Nothing there reads a prepared record.
+`v4-comparable-work.ts` (pure, Deno-importable) states when two runs did the same work
+(`blockWork`, `prescribedWork`: structure, clock, each movement's equipment, target and load
+guidance, range included) and what load a movement was recorded at (`recordedLoad`: a single
+recorded weight, else unknown — never a range bound or midpoint). `favorite-progression.ts` draws a
+best or a delta only between readings of equal work — and on Review only for the work the settled
+composition repeats — and a ranged score only at the same recorded loads; `conditioning.ts`'s
+`likeForLike` draws no comparison for a ranged piece, whose history carries no load context.
+`v4-legacy-distance.ts` words a legacy distance repeat: kept exactly (Review's note), no replacement
+for the slot (the swap dialog's `legacy_distance` state), and the explicit reps-or-time version by
+regenerating the section. Review's swap no longer carries an accepted target's provenance or load
+to another movement (`swap.ts`); an undo restores it.
+
+## Optional conditioning load ranges, switched off (workout v4 TASK-015)
+
+`v4-load-range.ts` (pure, Deno-importable) is the one place a conditioning load range is decided,
+validated and read. `LOAD_RANGE_RULE` is TASK-036's open `LOAD-RANGE-RULE` and is null: ranges ship
+switched off (owner decision 4, 2026-12-02), so no path emits one. `conditioningRangeFor` is the gate a
+range must pass once the rule is set — loaded conditioning work on available equipment with configured
+steps, a ready record for the same movement, equipment and format resting on confirmed history, a
+stored range under the rule's source version, in the athlete's unit and the implement's per-hand
+meaning — and returns that stored range unchanged (nothing is computed). `outputRangeViolations` is
+what `validate.ts` refuses in any reply (full generation and both swap modes), through the existing
+bounded correction. `loadRangeText` / `prescribedRangeText` read a range as `20–25 lb per hand`, never
+a midpoint; `review.ts`'s `targetRowLoad` is the target row's one reading (range, accepted target, or
+`loadText`) for Review, the set and circuit loggers, and History; `prescribedLoad` carries it to the
+timed views. Review's swap carries a range only for the movement it was composed for (`swap.ts`).
+Actuals stay the logged row's one optional `weight`.
+
+## Reps/time conditioning and scheduled ladders (workout v4 TASK-010)
+
+`conditioning-modality.ts` (pure, Deno-importable) states what new work may prescribe, for every
+path that composes: reps or time (`NEW_WORK_MODALITIES`), never distance; one modality for every
+movement of a conditioning block, beside the block's own clock or cap; catalog carries
+(`TIMED_CARRY_IDS`, held to the seed's `carries` section by test) timed, never reps; and a ladder
+whose rungs an alternating EMOM cannot reach — every movement in each window — on `ladder_timing`
+`scheduled_starts`. `validate.ts` refuses a violation through the existing bounded correction (full
+generation and both swap modes); `swapModalityViolations` holds a single replacement to its block's
+modality, and Review's swap offers only movements that can take the slot's prescription
+(`takesPrescription`: no carry for a rep slot, nothing for a legacy distance slot). Nothing is
+rewritten or converted, and `distance` stays readable: its enum, readers, loggers and snapshots are
+unchanged.
+
+## Intensity is conditioning demand only (workout v4 TASK-007)
+
+`conditioning-intensity.ts` (pure, Deno-importable) is what the 1–10 slider means. Full, section and
+swap composition state one versioned compact directive (`conditioningDirectiveFor`,
+`serializeConditioningDirective`): the effective value and its lower/ordinary/higher demand, or
+`none` under an explicit Recovery session or with no conditioning pool. No lifting number reads
+intensity — `LIFTING_TARGET_RIR` is the RIR server weight filling and Review's load suggestion
+invert at when the model states none — and Home's suggestion no longer averages past prescribed
+intensity into Generate. `intensityEffectOf` reads a saved or reviewed session: a V4 meaning with
+conditioning in its composition set that demand; one without had no applied conditioning effect
+and carries no Intensity label (`intensityLabelOf`); a legacy session keeps its number. The slider
+value is a request, never measured exertion or Effort.
+
+## Confirmed observation evidence (workout v4 TASK-008)
+
+`v4-observation-evidence.ts` derives, purely, the evidence a `session_as_performed` payload holds
+(`performedEvidenceSchema` keeps the session's `is_deload`): every set log at its final confirmed
+revision (`mutation_revision`, `last_mutation_id`), every block result and MIG-B movement result,
+each with its immutable prescription, role (section), format family (the shell's ladder override
+included), units, equipment, target, date, set coverage and categorical Effort. It names TASK-030's
+16 logging contexts (`OBSERVATION_CONTEXTS`, `CONTEXT_TREATMENT`) and reads each matrix column or
+says why not (`EVIDENCE_SOURCES`). Null, zero, performed-unmeasured and absent stay four answers;
+Effort is never a number; nothing is filled from a target, range, timer or schedule; performed time
+is measured time only. Working-capacity and comparable-load eligibility keep the anchor rule set as
+named exclusions (`EvidenceExclusion`). `setEvidence` and `evidenceIdentities` feed TASK-002's
+`canonicalEvidence` / `evidenceDigest`. The bounded, user-scoped read is
+`src/data/v4-observation-reader.ts`.
+
+## Guides on Review and Workout, and section regeneration (workout v4 TASK-016)
+
+A saved Warm-up or Cooldown guide (TASK-002's `preparation_guide`, block-less) is read by
+`preparation-guide.ts` as before; its anchor rehearsal is listed as "<anchor> rehearsal"
+(`rehearsalName`). `workout-progress.ts` reads a block-less guide section as `not_started` until the
+athlete moves past it (the shell's passed set) or work after it has started — never as complete for
+having nothing to record — so `/workout` opens at the Warm-up. `swap.ts`'s `swapInComposition` moves
+every guide rehearsal linked to the replaced anchor to the new anchor (`followAnchorRehearsal`) and
+rechecks `computed_duration_mins`. `section-regeneration.ts` says which section of Review's
+composition may be regenerated (not preparation, not the anchor's section), for Review's control and
+`generate-section` alike.
+
+## Prepared training context (workout v4 TASK-012)
+
+`v4-prepared-context.ts` computes the records a saving call stores in `training_contexts`: one per
+comparable movement context (TASK-011's `advisoryContextKey`, its decision, reference, evidence
+dates and coverage; conditioning never enters one and `conditioning_range` stays `null`), plus the
+compact dated summary (seven-day attendance periods over the advisory policy's eight weeks, and each
+attended session's focus, patterns, measured conditioning share and known purposeful core; unknown
+stays `null`). A routine save writes the contexts its session touched and the summary; every
+context only for initialization or repair (no usable summary) or when a record is missing, not ready
+or from another policy version. `asCompleted`, `withObservation` and `observationBasis` describe the
+saving session as the database will hold it, for its identity check; each record names the stored
+revision it was computed against (`base_revision`). `preparedMovementGuidance` is the one fallback
+every consumer uses: a ready, current, unexpired decision; else the still-valid demonstrated
+reference (failed refresh, older policy, expired increase); else ordinary defaults (pending,
+invalidated, no number). Since TASK-013 each movement payload carries the engine's own
+`increase_valid_through`, and the fallback lives in `v4-generation-context.ts`. The refresh document's schemas are in `schemas.ts`
+(`trainingContextRefreshSchema`). The data half is `src/data/v4-prepared-context.ts`.
+
+## Compatible fallback set (workout v4 TASK-020)
+
+`v4-fallback-set.ts` names what a V4 release falls back to (`docs/specs/V4_FALLBACK_SET.md`): the
+schema kept (`RETAINED_MIGRATIONS`), the then-current functions (`THEN_CURRENT_RELEASE`: the V4 base
+commit, prompt 5.4.0, contract 4.2.0) and this client's release switch. `V4_CLIENT_RELEASE` is `'v4'`;
+a rollback commit sets it to `'fallback'`, and `v4ClientWiring` then names the 4.2.0 reader
+(`GENERATION_ERROR_ACCEPT`), computes no prepared context at Finish and reads no prepared targets on
+Review, while every V4 reader stays. `releaseClients` in `src/app/auth-client.ts` is the one place the
+switch is applied. The offline rehearsal is `src/data/v4-fallback-set.test.ts`.

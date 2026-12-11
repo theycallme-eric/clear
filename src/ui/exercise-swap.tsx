@@ -27,6 +27,7 @@ import { Button, ChevronLeft, EmptyState, RefreshCw, TextAction } from '../desig
 import { exerciseName } from '../state/prescription'
 import { useExerciseSwap, type SwapOptionsState } from '../state/swap-context'
 import type { SwapOption } from '../state/swap'
+import { LEGACY_DISTANCE_SWAP_TITLE } from '../state/v4-legacy-distance'
 import { FittedScrollRegion } from './fitted-scroll-region'
 import { ErrorView, LoadingView } from './view-state'
 import './exercise-swap.css'
@@ -263,6 +264,10 @@ function SwapOptionsView({
 
     case 'ready':
       return <SwapOptionList options={options.options} busy={busy} onChoose={onChoose} />
+
+    case 'legacy_distance':
+      // V4 TASK-018: a saved distance target, kept as saved — never converted.
+      return <EmptyState title={LEGACY_DISTANCE_SWAP_TITLE} message={options.message} />
   }
 }
 

@@ -40,14 +40,13 @@
 
 import {
   CANDIDATE_FLOOR,
-  sectionFromRow,
+  retrieveProgramCandidates,
   type SectionCandidates,
   type SectionType,
-  type SessionFocus,
 } from '../../../src/data/candidates.ts'
 import { deprioritized } from '../../../src/data/constraint-selectors.ts'
 import { fromRow as constraintFromRow, type UserConstraint } from '../../../src/data/constraints.ts'
-import type { Enums, FunctionReturns } from '../../../src/data/database.types.ts'
+import type { Enums } from '../../../src/data/database.types.ts'
 import {
   ErrorCode,
   createError,
@@ -57,14 +56,35 @@ import {
   type Result,
 } from '../../../src/state/errors.ts'
 import type { Logger } from '../../../src/state/logger.ts'
+import { readPreparedContext } from '../../../src/state/composition-policy.ts'
+import type { PreparedContextScope } from '../../../src/state/v4-generation-context.ts'
+import { createPreparedContextLookup } from './prepared-context.ts'
+import { keptModality, swapModalityViolations } from '../../../src/state/conditioning-modality.ts'
+import { CONDITIONING_DIRECTIVE_KEY } from '../../../src/state/conditioning-intensity.ts'
+import {
+  sectionRegenerationRefusal,
+  stayingExerciseIds,
+  withSection,
+} from '../../../src/state/section-regeneration.ts'
+import {
+  programGoalOf,
+  programOfSession,
+  sessionProgramContext,
+  type ProgramContext,
+} from '../../../src/state/program.ts'
 import {
   blockSwapResultSchema,
   parseBoundary,
+  sessionAcceptanceSchema,
   sessionSnapshotSchema,
   sessionTransitionSchema,
   userConstraintRowSchema,
   type BlockSwapResult,
+  type CompactTrainingContext,
   type GenerationOutput,
+  type SectionRegenerationRequest,
+  type SessionAcceptance,
+  type WorkoutSection,
   type LadderTiming,
   type Prescription,
   type SessionSnapshot,
@@ -86,7 +106,9 @@ import {
   type ComposerConfig,
   type CompositionValidator,
 } from './claude.ts'
+import { checkDuration, estimateDuration } from './duration.ts'
 import { hydrate, type CatalogReader, type HydratedExercise } from './hydrate.ts'
+import { composedWorkout } from './persist.ts'
 import {
   SYSTEM_PROMPT,
   assemblePrompt,
@@ -96,7 +118,7 @@ import {
   type PromptInput,
 } from './prompt.ts'
 import { buildTrainingHistory } from './training-history.ts'
-import { validateComposition, type Validated } from './validate.ts'
+import { validateComposition, withOverrun, type Validated } from './validate.ts'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Scope — what is being replaced, and what is staying
@@ -238,10 +260,10 @@ export function swapEffectiveRequest(scope: SwapScope, requestId: string): Effec
 
   return {
     requestId,
-    // A session composed before a goal was stored reads as `balanced`, which is
-    // the ratio set the review screen shows it under. Only the soft
-    // relationship observation depends on it.
-    goal: scope.session.goal_preset ?? 'balanced',
+    // REQ-005: the session's own program — Balanced, and Recovery only where
+    // the session was an explicit Recovery one — whatever Goal a legacy session
+    // was once composed for.
+    ...programOfSession(scope.session),
     focus: scope.session.session_focus,
     requestedIntensity: scope.session.requested_intensity,
     durationTargetMins: scope.session.effective_duration_target_mins,
@@ -265,6 +287,12 @@ export function swapPromptInput(
   constraints: readonly UserConstraint[],
   today: string,
   requestId: string,
+  /**
+   * V4 TASK-009: the same prepared multi-session context full generation is
+   * given, so a section or slot is composed under the same policy and context;
+   * absent is the ordinary baseline.
+   */
+  context: CompactTrainingContext | null = null,
 ): PromptInput {
   return {
     request: swapEffectiveRequest(scope, requestId),
@@ -283,6 +311,7 @@ export function swapPromptInput(
       notes: scope.session.generation_notes,
     },
     training: buildTrainingHistory({ anchors: [], today }),
+    context,
   }
 }
 
@@ -329,7 +358,15 @@ export function swapDirective(scope: SwapScope): string {
       : '- fit the same role in the block, and complement the exercises staying in it',
     `- keep the block's timing: ${blockContract(block)}`,
     '- be chosen from the candidates above, with equipment from that candidate',
-    `- suit intensity ${scope.session.effective_intensity}/10`,
+    // V4 TASK-009: the slot keeps its job under the shared BALANCED COMPOSITION
+    // policy, and nothing outside it is recomposed. V4 TASK-007: Intensity is
+    // conditioning demand only, stated once in the REQUEST block's versioned
+    // conditioning directive — the same line full generation is given — so only
+    // a conditioning slot is pointed at it, and no second number is restated.
+    `- keep its ${section.section_type} role under BALANCED COMPOSITION; nothing outside the slot changes`,
+    ...(section.section_type === 'conditioning'
+      ? [`- meet the REQUEST ${CONDITIONING_DIRECTIVE_KEY}`, modalityDirective(scope)]
+      : []),
     '',
     'RETURN SHAPE',
     `Return the contract object with exactly one section — ${section.section_type} — holding`,
@@ -341,6 +378,19 @@ export function swapDirective(scope: SwapScope): string {
     `title: name the replacement${unit ? ' group' : ''}. It is recorded nowhere and`,
     'the session keeps its own.',
   ].join('\n')
+}
+
+/**
+ * V4 REQ-009 (TASK-010): a conditioning slot is told the one modality its block
+ * keeps — the staying movements' for a single swap, one chosen for the whole
+ * block in a unit swap — and that carries are timed. `checkSwapShape` and the
+ * validator hold the answer to it.
+ */
+function modalityDirective(scope: SwapScope): string {
+  const kept = scope.mode === 'single' ? keptModality(scope.keptInBlock) : null
+  return kept === null
+    ? '- prescribe one modality, reps or time, for every movement of the block; carries are timed'
+    : `- prescribe ${kept}, as the movements staying in this block do; carries are timed`
 }
 
 /**
@@ -468,6 +518,16 @@ export function checkSwapShape(
     }
   })
 
+  // V4 REQ-009 (TASK-010): a single replacement joins a conditioning block
+  // whose staying movements already hold its one modality.
+  for (const { path, message } of swapModalityViolations(block.exercises, {
+    sectionType: scope.section.section_type,
+    kept: scope.keptInBlock,
+    path: 'sections[0].blocks[0]',
+  })) {
+    violations.push({ path, message })
+  }
+
   return violations
 }
 
@@ -495,12 +555,22 @@ export function swapValidator(
         violations: violations.length,
       })
 
+      // Prompt 5.10.0: an overrun is reported beside the scope failure too —
+      // check 8 on the reply, the duration this path is held to — so the one
+      // retry is not the first to meet it. Only a reply in the slot's shape
+      // (one section, one block) is measured: a whole workout returned in its
+      // place is corrected by the shape message alone. The verdict is unchanged.
+      const slotShaped = workout.sections.length === 1 && workout.sections[0].blocks.length === 1
       return err<AttemptFailure>({
         code: GenerationFailure.MALFORMED,
-        detail: violations
-          .slice(0, MAX_REPORTED_VIOLATIONS)
-          .map((violation) => `${violation.path}: ${violation.message}`)
-          .join('\n'),
+        detail: withOverrun(
+          violations
+            .slice(0, MAX_REPORTED_VIOLATIONS)
+            .map((violation) => `${violation.path}: ${violation.message}`),
+          workout,
+          input,
+          slotShaped ? {} : { overrunDetail: () => null },
+        ),
       })
     }
 
@@ -557,14 +627,24 @@ export interface BlockRevisionRequest {
 export interface SwapDatabase {
   /** `session_snapshot` — null when there is no such session, or it is not yours. */
   snapshot(sessionId: string): Promise<Result<SessionSnapshot | null, AppError>>
-  /** `constraints_in_force` — the soft half reaches the prompt; the hard half already filtered. */
-  constraints(userId: string, sessionId: string): Promise<Result<readonly UserConstraint[], AppError>>
-  /** `generation_candidate_sets` — generation's own retrieval, unmodified. */
+  /**
+   * `constraints_in_force` — the soft half reaches the prompt; the hard half
+   * already filtered. No session id for a section regenerated on Review, which
+   * has no session yet (V4 TASK-016): generation's own reading.
+   */
+  constraints(
+    userId: string,
+    sessionId: string | null,
+  ): Promise<Result<readonly UserConstraint[], AppError>>
+  /**
+   * Generation's own retrieval for the session's program, narrowed to the
+   * slot's pool (`retrieveProgramCandidates`): never the profile's stored Goal
+   * or section toggles (REQ-005).
+   */
   candidates(request: {
     readonly userId: string
-    readonly focus: SessionFocus
-    readonly locationId: string | null
-    readonly sessionId: string
+    readonly program: ProgramContext
+    readonly sessionId: string | null
   }): Promise<Result<readonly SectionCandidates[], AppError>>
   swapExercise(
     workoutExerciseId: string,
@@ -574,6 +654,13 @@ export interface SwapDatabase {
     blockId: string,
     revisions: readonly BlockRevisionRequest[],
   ): Promise<Result<BlockSwapResult, AppError>>
+  /**
+   * V4 TASK-009 / TASK-013: the same bounded prepared-context lookup generation
+   * has (`GenerationDatabase.trainingContext`, `prepared-context.ts`), scoped to
+   * the one section being composed. Without it, or when it fails, the swap
+   * composes on the ordinary baseline.
+   */
+  trainingContext?(userId: string, scope: PreparedContextScope): Promise<Result<unknown, AppError>>
 }
 
 export function createSwapDatabase(config: SwapDatabaseConfig): SwapDatabase {
@@ -655,39 +742,25 @@ export function createSwapDatabase(config: SwapDatabaseConfig): SwapDatabase {
     },
 
     async candidates(request) {
-      const payload = await call(
-        'generation_candidate_sets',
+      const { program } = request
+      if (program.focus === null) return ok([])
+
+      // `sectionFromRow` (inside the retrieval) is GEN-02a's mapping of these
+      // rows, and it validates the `jsonb` candidate by candidate. A second
+      // schema for the same payload would be a second opinion about
+      // eligibility this module has no business holding.
+      return retrieveProgramCandidates(
+        (name, args) => call(name, args, ErrorCode.PERSISTENCE_READ_FAILED),
         {
-          p_user_id: request.userId,
-          p_focus: request.focus,
-          p_location_id: request.locationId,
-          p_session_id: request.sessionId,
-          p_floor: CANDIDATE_FLOOR,
+          userId: request.userId,
+          goal: programGoalOf(program),
+          focus: program.focus,
+          sections: program.sections,
+          locationId: program.locationId,
+          sessionId: request.sessionId,
+          floor: CANDIDATE_FLOOR,
         },
-        ErrorCode.PERSISTENCE_READ_FAILED,
       )
-      if (!payload.ok) return payload
-
-      // `sectionFromRow` is GEN-02a's mapping of exactly this row, and it
-      // validates the `jsonb` candidate by candidate. A second schema for the
-      // same payload would be a second opinion about eligibility this module
-      // has no business holding, so the only check here is that rows arrived.
-      if (!Array.isArray(payload.value)) {
-        return err(
-          createError(ErrorCode.PERSISTENCE_READ_FAILED, {
-            details: { rpc: 'generation_candidate_sets' },
-          }),
-        )
-      }
-
-      const sections: SectionCandidates[] = []
-      for (const row of payload.value as CandidateSetRow[]) {
-        const section = sectionFromRow(row)
-        if (!section.ok) return section
-        sections.push(section.value)
-      }
-
-      return ok(sections)
     },
 
     async swapExercise(workoutExerciseId, prescription) {
@@ -715,11 +788,33 @@ export function createSwapDatabase(config: SwapDatabaseConfig): SwapDatabase {
         code: ErrorCode.PERSISTENCE_WRITE_FAILED,
       })
     },
+
+    // V4 TASK-013: the one bounded, authenticated, user-scoped lookup.
+    trainingContext: createPreparedContextLookup({
+      url: config.url,
+      anonKey: config.anonKey,
+      accessToken: config.accessToken,
+      fetch: config.fetch,
+    }),
   }
 }
 
-/** `generation_candidate_sets`' row, as GEN-02a's mapper reads it. */
-type CandidateSetRow = FunctionReturns<'generation_candidate_sets'>[number]
+/**
+ * V4 TASK-013: the prepared context for one section's composition — the same
+ * bounded lookup, scoped to that section's candidates, the session's Recovery
+ * and the day. Never refuses: a failure is the ordinary baseline.
+ */
+function preparedContextFor(
+  deps: SwapDependencies,
+  context: SwapContext,
+  scope: PreparedContextScope,
+): Promise<CompactTrainingContext | null> {
+  const lookup = deps.db.trainingContext
+  return readPreparedContext(
+    lookup === undefined ? undefined : () => lookup.call(deps.db, context.userId, scope),
+    { logger: context.logger, requestId: context.requestId },
+  )
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The pipeline
@@ -787,8 +882,7 @@ export async function performSwap(
 
   const retrieved = await deps.db.candidates({
     userId: context.userId,
-    focus: scope.value.session.session_focus,
-    locationId: scope.value.session.location_id,
+    program: sessionProgramContext(scope.value.session, scope.value.section.section_type),
     sessionId: request.session_id,
   })
   if (!retrieved.ok) return retrieved
@@ -808,12 +902,18 @@ export async function performSwap(
     )
   }
 
+  const today = (deps.today ?? isoDate)()
   const input = swapPromptInput(
     scope.value,
     section,
     constraints.value,
-    (deps.today ?? isoDate)(),
+    today,
     requestId,
+    await preparedContextFor(deps, context, {
+      date: today,
+      recovery: programOfSession(scope.value.session).recovery,
+      sections: [section],
+    }),
   )
 
   logger?.info('composing swap', {
@@ -954,4 +1054,361 @@ function refused(
         : ErrorCode.PERSISTENCE_WRITE_FAILED
 
   return createError(code, { requestId, details: { ...details, outcome } })
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// V4 TASK-016 — a section regenerated on Review, before the session exists
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * REQ-008 / AC-V4-008-06 (SESSION_BEHAVIOR, "Section regeneration"): replace
+ * one section of the composition Review holds with work that still belongs in
+ * the session, on the same terms a swap is composed under — the session's own
+ * program, place, focus, time and Intensity, the athlete's constraints read
+ * here, the program's candidates for that one section, the prepared context,
+ * and `SYSTEM_PROMPT`'s one BALANCED COMPOSITION policy with this path's own
+ * directive appended last. What is new is only the scope's source and the
+ * write: Review has written nothing, so the composition arrives as context and
+ * the answer is the revised composition, never a row.
+ *
+ *   · **Only work that can be recomposed.** A Warm-up or Cooldown follows the
+ *     work it prepares (its guide links the anchor), and the anchor's section
+ *     is the athlete's chosen lift: neither is regenerated here, and no
+ *     replacement may carry a `primary` prescription. The anchor changes only
+ *     through an explicit swap, whose rehearsal follows it.
+ *   · **The whole session is rechecked.** The replacement is spliced in and
+ *     GEN-06's estimate of the whole composition — preparation, cooldown,
+ *     transitions, sides and prescribed rest — is held to the existing tolerance
+ *     (`checkDuration`), unchanged. An oversized replacement is refused through
+ *     the composer's one corrected retry, then the typed failure; it is never
+ *     hidden by shrinking another section or shortening rest.
+ *   · **Surrounding work is preserved.** Every other section is returned exactly
+ *     as it was sent, and the replacement may not repeat a movement from it.
+ */
+
+/** §4's effective request for one section of the composition Review holds. */
+export function sectionEffectiveRequest(
+  acceptance: SessionAcceptance,
+  sectionIndex: number,
+  requestId: string,
+): EffectiveRequest {
+  const sections: readonly SectionType[] = [acceptance.workout.sections[sectionIndex].section_type]
+  return {
+    requestId,
+    // The composition's own program (Balanced, or its explicit Recovery), focus,
+    // time and Intensity: what the workout around the section was composed for.
+    ...programOfSession(acceptance),
+    focus: acceptance.session_focus,
+    requestedIntensity: acceptance.requested_intensity,
+    durationTargetMins: acceptance.effective_duration_target_mins,
+    enabledSections: sections,
+    effectiveIntensity: acceptance.effective_intensity,
+    effectiveSections: sections,
+  }
+}
+
+/** Everything the section's user message is assembled from, as `swapPromptInput`. */
+export function sectionPromptInput(
+  acceptance: SessionAcceptance,
+  sectionIndex: number,
+  candidates: SectionCandidates,
+  constraints: readonly UserConstraint[],
+  today: string,
+  requestId: string,
+  context: CompactTrainingContext | null = null,
+): PromptInput {
+  return {
+    request: sectionEffectiveRequest(acceptance, sectionIndex, requestId),
+    sections: [candidates],
+    history: {
+      focuses: [],
+      patterns: [],
+      exerciseIds: stayingExerciseIds(acceptance.workout, sectionIndex),
+    },
+    preferences: {
+      constraints: deprioritized(constraints),
+      notes: acceptance.generation_notes,
+    },
+    training: buildTrainingHistory({ anchors: [], today }),
+    context,
+  }
+}
+
+/** GEN-06's estimate of one section alone, in whole minutes (at least one). */
+function sectionEstimateMins(section: WorkoutSection): number {
+  const [estimate] = estimateDuration({
+    title: section.section_title,
+    overview: null,
+    sections: [section],
+    estimated_duration_mins: 1,
+  }).sections
+  return Math.max(1, Math.round(estimate.seconds / 60))
+}
+
+/** The section's directive: the swap's, widened to the whole section. */
+export function sectionDirective(acceptance: SessionAcceptance, sectionIndex: number): string {
+  const section = acceptance.workout.sections[sectionIndex]
+  const type = section.section_type
+  const outgoing = section.blocks.flatMap((block) =>
+    block.exercises.map((prescription) => prescription.exercise_id),
+  )
+  const staying = stayingExerciseIds(acceptance.workout, sectionIndex)
+
+  return [
+    'SECTION MODE: regenerate',
+    `Replace the entire ${type} section: ${outgoing.length === 0 ? 'none' : outgoing.join(', ')}.`,
+    `Elsewhere in this workout (do not duplicate): ${staying.length === 0 ? 'none' : staying.join(', ')}`,
+    '',
+    'The replacement must:',
+    `- keep its ${type} role under BALANCED COMPOSITION; nothing outside the section changes`,
+    `- fit about ${sectionEstimateMins(section)} min, so the whole session stays within its ` +
+      `${acceptance.effective_duration_target_mins} min target; never shorten prescribed rest to fit`,
+    '- be chosen from the candidates above, with equipment from that candidate',
+    '- hold no primary prescription: the anchor stays where it is',
+    ...(type === 'conditioning'
+      ? [
+          `- meet the REQUEST ${CONDITIONING_DIRECTIVE_KEY}`,
+          '- prescribe one modality, reps or time, for every movement of a block; carries are timed',
+        ]
+      : []),
+    '',
+    'RETURN SHAPE',
+    `Return the contract object with exactly one section — ${type} — holding the blocks that replace it.`,
+    'Return no other section and no exercise from elsewhere in this workout.',
+    'title: name the replacement. It is recorded nowhere and the session keeps its own.',
+  ].join('\n')
+}
+
+/** The generation prompt with the section directive appended, measured the same way. */
+export function assembleSectionPrompt(
+  input: PromptInput,
+  acceptance: SessionAcceptance,
+  sectionIndex: number,
+): AssembledPrompt {
+  const user = [assemblePrompt(input).user, sectionDirective(acceptance, sectionIndex)].join('\n\n')
+  return { system: SYSTEM_PROMPT, user, measurement: measurePrompt(user, input) }
+}
+
+/** The ways a regenerated section came back wider than the section it replaces. */
+export function checkSectionShape(
+  workout: GenerationOutput,
+  acceptance: SessionAcceptance,
+  sectionIndex: number,
+): readonly SwapViolation[] {
+  const type = acceptance.workout.sections[sectionIndex].section_type
+  if (workout.sections.length !== 1) {
+    return [
+      {
+        path: 'sections',
+        message:
+          `a section regeneration returns exactly one section (${type}); ` +
+          `this returned ${workout.sections.length}`,
+      },
+    ]
+  }
+
+  const section = workout.sections[0]
+  const violations: SwapViolation[] = []
+  if (section.section_type !== type) {
+    violations.push({
+      path: 'sections[0].section_type',
+      message: `the section keeps its ${type} role; this returned ${section.section_type}`,
+    })
+  }
+  if (section.blocks.length === 0) {
+    violations.push({
+      path: 'sections[0].blocks',
+      message: 'a regenerated section holds at least one block of work',
+    })
+  }
+
+  const staying = new Set(stayingExerciseIds(acceptance.workout, sectionIndex))
+  section.blocks.forEach((block, blockIndex) => {
+    block.exercises.forEach((prescription, index) => {
+      const path = `sections[0].blocks[${blockIndex}].exercises[${index}]`
+      if (staying.has(prescription.exercise_id)) {
+        violations.push({
+          path: `${path}.exercise_id`,
+          message: `${prescription.exercise_id} is elsewhere in this workout and cannot be repeated here`,
+        })
+      }
+      if (prescription.session_function === 'primary') {
+        violations.push({
+          path: `${path}.session_function`,
+          message: 'the anchor is not regenerated with another section; no primary prescription here',
+        })
+      }
+    })
+  })
+
+  return violations
+}
+
+/**
+ * The section's verdict: the scope check, then GEN-02c's hard checks on the
+ * section, then the whole session's duration with the replacement spliced in —
+ * the same `checkDuration` and tolerance full generation is held to.
+ */
+export function sectionValidator(
+  acceptance: SessionAcceptance,
+  sectionIndex: number,
+  options: { readonly logger?: Logger; readonly requestId?: string } = {},
+): CompositionValidator<Validated> {
+  const wholeSession = (reply: GenerationOutput) =>
+    checkDuration(
+      withSection(acceptance.workout, sectionIndex, reply.sections[0]),
+      acceptance.effective_duration_target_mins,
+    )
+  const wholeDetail = (detail: string | null) =>
+    `With this section the whole session no longer fits. ${detail ?? ''}`.trim()
+  // Prompt 5.10.0: every refusal of the section — its scope check and
+  // GEN-02c's checks — reports the whole session's overrun beside it, the
+  // duration this path is held to. Measurable only when the reply holds the
+  // one section that is spliced in; reporting only, never the verdict.
+  const overrunDetail = (reply: GenerationOutput) => {
+    if (reply.sections.length !== 1) return null
+    const whole = wholeSession(reply)
+    return whole.fits ? null : wholeDetail(whole.detail)
+  }
+
+  return (workout, input) => {
+    const violations = checkSectionShape(workout, acceptance, sectionIndex)
+    if (violations.length > 0) {
+      options.logger?.warn('section regeneration rejected', {
+        requestId: options.requestId,
+        violations: violations.length,
+      })
+      return err<AttemptFailure>({
+        code: GenerationFailure.MALFORMED,
+        detail: withOverrun(
+          violations
+            .slice(0, MAX_REPORTED_VIOLATIONS)
+            .map((violation) => `${violation.path}: ${violation.message}`),
+          workout,
+          input,
+          { overrunDetail },
+        ),
+      })
+    }
+
+    const checked = validateComposition(workout, input, { ...options, overrunDetail })
+    if (!checked.ok) return checked
+
+    const whole = wholeSession(workout)
+    if (!whole.fits) {
+      options.logger?.warn('section regeneration duration implausible', {
+        requestId: options.requestId,
+        computedDurationMins: whole.duration.minutes,
+        targetMins: whole.targetMins,
+        ceilingMins: whole.ceilingMins,
+      })
+      return err<AttemptFailure>({
+        code: GenerationFailure.DURATION_IMPLAUSIBLE,
+        detail: wholeDetail(whole.detail),
+      })
+    }
+
+    return checked
+  }
+}
+
+/**
+ * A section regenerated end to end: refuse what cannot be recomposed, read the
+ * athlete's constraints and the program's candidates for the section, compose
+ * it under the shared policy, validate it and the whole session, hydrate it,
+ * and answer the revised composition. Nothing is written.
+ */
+export async function performSectionRegeneration(
+  request: SectionRegenerationRequest,
+  context: SwapContext,
+  deps: SwapDependencies,
+): Promise<Result<{ mode: 'section'; section_index: number; acceptance: SessionAcceptance }, AppError>> {
+  const { logger, requestId } = context
+  const { acceptance, section_index: sectionIndex } = request
+
+  const refusal = sectionRegenerationRefusal(acceptance.workout, sectionIndex)
+  if (refusal !== null) {
+    return err(
+      createError(ErrorCode.GENERATION_INVALID_PARAMS, {
+        requestId,
+        details: { section_index: sectionIndex, reason: refusal },
+      }),
+    )
+  }
+  const sectionType = acceptance.workout.sections[sectionIndex].section_type
+
+  const constraints = await deps.db.constraints(context.userId, null)
+  if (!constraints.ok) return err({ ...constraints.error, requestId })
+
+  const retrieved = await deps.db.candidates({
+    userId: context.userId,
+    program: sessionProgramContext(acceptance, sectionType),
+    sessionId: null,
+  })
+  if (!retrieved.ok) return err({ ...retrieved.error, requestId })
+
+  const pool = retrieved.value.find((candidates) => candidates.section === sectionType)
+  if (!pool || pool.candidates.length === 0) {
+    return err(
+      createError(ErrorCode.GENERATION_NO_CANDIDATES, { requestId, details: { section: sectionType } }),
+    )
+  }
+
+  const today = (deps.today ?? isoDate)()
+  const input = sectionPromptInput(
+    acceptance,
+    sectionIndex,
+    pool,
+    constraints.value,
+    today,
+    requestId,
+    await preparedContextFor(deps, context, {
+      date: today,
+      recovery: programOfSession(acceptance).recovery,
+      sections: [pool],
+    }),
+  )
+
+  logger?.info('composing section', {
+    requestId,
+    // The section and counts, never an exercise.
+    section: sectionType,
+    candidates: pool.candidates.length,
+    relaxed: pool.relaxed,
+    staying: input.history.exerciseIds.length,
+  })
+
+  const composed = await deps
+    .composer({
+      assemble: (promptInput) => assembleSectionPrompt(promptInput, acceptance, sectionIndex),
+      validate: sectionValidator(acceptance, sectionIndex, { logger, requestId }),
+    })
+    .compose(input, requestId)
+  if (!composed.ok) return composed
+
+  const validated = composed.value.validation
+  if (validated === null) {
+    return err(createError(ErrorCode.GENERATION_FAILED, { requestId }))
+  }
+
+  const hydrated = await hydrate(validated, deps.catalog, { logger, requestId })
+  if (!hydrated.ok) return hydrated
+
+  const workout = withSection(acceptance.workout, sectionIndex, composedWorkout(hydrated.value).sections[0])
+  const revised = parseBoundary(
+    sessionAcceptanceSchema,
+    // The duration rechecked above, recorded as the session's computed one.
+    { ...acceptance, computed_duration_mins: estimateDuration(workout).minutes, workout },
+    { code: ErrorCode.VALIDATION_CONSTRAINT, requestId },
+  )
+  if (!revised.ok) return revised
+
+  logger?.info('section regenerated', {
+    requestId,
+    section: sectionType,
+    attempts: composed.value.attempts,
+    computedDurationMins: revised.value.computed_duration_mins,
+  })
+
+  return ok({ mode: 'section', section_index: sectionIndex, acceptance: revised.value })
 }

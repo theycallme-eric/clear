@@ -331,6 +331,7 @@ describe('the RLS namespace covers the owner-scoped schema (ENV-07)', () => {
       'block_movement_results',
       'set_observation_mutations',
       'load_anchors',
+      'training_contexts',
       'saved_workouts',
       'saved_workout_completions',
     ])

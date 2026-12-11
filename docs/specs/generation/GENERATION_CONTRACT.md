@@ -146,6 +146,60 @@ CANDIDATES — accessory
 
 Candidates are grouped by section, carry only what composition needs, and never include coaching cues or regressions — those are hydrated later and would be output tokens spent reproducing data already stored.
 
+**V4 (TASK-005, REQ-005, prompt `5.5.0`):** the illustration above predates V4. The request now
+states `program: balanced` and `recovery: true|false` in place of a Goal, carries no athlete
+Experience, and its candidate pools are the resolved program's (`src/state/program.ts`), not the
+profile's stored Goal or section toggles. The exact assembly is `PROMPT_v4.md` §3.
+
+**V4 (TASK-009, REQ-008, prompt `5.6.0`):** the request also states `PREPARED CONTEXT` — TASK-002's
+compact multi-session summary, or `none` for the ordinary baseline. An empty conditioning or
+standalone-core pool is left out of the request rather than refused; an empty preparation, anchor,
+accessory or cooldown pool still refuses it (`src/state/composition-policy.ts`). Full generation and
+the `generate-section` swap compose under the same system prompt and its one `BALANCED COMPOSITION`
+policy. The output contract is unchanged (`4.2.0`).
+
+**V4 (TASK-007, REQ-007, prompt `5.8.0`):** Intensity is conditioning work/time demand only. The
+request states the slider value (`requested_intensity`) and one versioned compact
+`conditioning_directive` (`src/state/conditioning-intensity.ts`) in place of `effective_intensity`:
+`v1 intensity <effective> <lower|ordinary|higher> demand`, or `v1 none` under an explicit Recovery
+session or with no conditioning pool. Full generation and both `generate-section` swap modes
+serialize it with the same function, so a conditioning slot meets the same line and no number is
+restated. No lifting number reads intensity: weight filling and Review's load suggestion invert at
+`LIFTING_TARGET_RIR` (3, the lighter end of LOAD GUIDANCE's RIR 2–3) unless the model stated an RIR,
+and deload/re-entry caps apply independently. A `4.3.0` reader also receives the session's
+`request_meaning` (`_shared/request-meaning.ts`), saved with it on Start; a V4 session whose saved
+composition holds no conditioning had no applied conditioning effect and is not labelled with an
+Intensity. The output contract is unchanged (`4.2.0`).
+
+**V4 (TASK-013, REQ-013, prompt `5.9.0`):** the request's `PREPARED CONTEXT` comes from one bounded,
+authenticated, user-scoped read of the stored prepared context (`_shared/prepared-context.ts`): the
+summary's recent sessions and periods, then movement guidance rows for this request's candidates —
+movement, equipment, section, rep band and the direction of the code-owned load decision, never a
+load. The block is held to the declared `PREPARED_CONTEXT_BOUND` (600 bytes,
+`v4-prepared-context-bound.1`); a failed, slow or unreadable read is the ordinary baseline. Request
+keys and the output contract are unchanged (`4.2.0`).
+
+**V4 (TASK-016, REQ-008 AC-V4-008-06):** `generate-section` also takes `mode: 'section'`
+(`sectionRegenerationRequestSchema`): one section of the unsaved composition Review holds, by
+position, with that composition as context. The function reads the athlete's constraints and the
+program's candidates for that section itself, assembles the same system prompt and request (the
+composition's own program, focus, time and Intensity, and `PREPARED CONTEXT`) with a section
+directive appended last (`sectionDirective` in `_shared/swap.ts`), and holds the reply to one section
+of the same type, no movement from elsewhere in the workout and no `primary` prescription, then to
+GEN-02c's checks and to §7 on the **whole** session with the replacement spliced in. A refusal costs
+the one corrected retry of §6, then the typed failure. Warm-up, Cooldown and the anchor's section are
+refused before any model call (`src/state/section-regeneration.ts`). It writes nothing: the answer
+is the revised composition (`sectionRegenerationSuccessSchema`), its `computed_duration_mins`
+rechecked, and Review's Start persists it as before. The output contract is unchanged (`4.2.0`).
+
+**V4 (pre-release prompt/check agreement, prompt `5.10.0`):** the request states the duration limit
+beside the target (`effective_duration_target_mins: 45 (limit 54)`, `durationCeilingMins` in
+`_shared/duration.ts`), and when the core group is offered beside an accessory or conditioning group
+its heading names those groups (`CANDIDATES — core (also usable in accessory and conditioning)`). The
+output contract text offers `modality` `reps|time` and asks for `distance_unit`, `overview` and every
+`section_notes` as `null`; the parsed shape — keys, enums and the zod schema — is unchanged, so the
+contract stays `4.2.0` and a legacy `distance` prescription still reads (`PROMPT_v4.md`).
+
 ---
 
 ## 5. What Claude returns
@@ -176,7 +230,7 @@ Candidates are grouped by section, carry only what composition needs, and never 
         "session_function": "conditioning", // prep|primary|accessory|balance|core|conditioning|recovery
         "anchor_relationship": "complementary", // direct|complementary|neutral
 
-        "modality": "reps",             // reps|time|distance  — NOT rounds
+        "modality": "reps",             // reps|time|distance  — NOT rounds; new work reps|time (V4 §6)
         "sets": null,                   // null inside open-ended blocks
         "target_kind": "fixed",         // fixed|range|sequence
         "target_value": 15,             // fixed
@@ -313,6 +367,36 @@ malformed because Workout intentionally reads the block's shared rest, even if R
 member value. This is not a new database constraint or rest minimum: zero/null shared rest remains
 allowed. Validation rejects rather than silently relocating fields; existing stored rows are unchanged.
 
+**V4 (TASK-010, REQ-009, prompt `5.7.0`).** Generated new work is also refused, through the same
+bounded correction, when it prescribes `distance` (new work is `reps` or `time`; there is no calorie
+modality), when a conditioning-section block mixes modalities (one modality for every movement; the
+block's clock or cap is separate), when a catalog carry is not timed, or when a plain EMOM holds a
+ladder that its minute-by-minute alternation cannot reach — every movement belonging in each window
+— instead of `ladder_timing` `scheduled_starts`. A single swap's replacement also takes the modality
+its block's staying movements hold. The verdict refuses and never rewrites: metres are never
+relabelled as seconds. Rules: `src/state/conditioning-modality.ts`. Storage, the output contract's
+vocabulary and every reader still accept and display a legacy `distance` prescription.
+
+**V4 (TASK-015, REQ-015).** A reply that carries a `load_range` is refused through the same bounded
+correction, then the typed failure (check 7, `LOAD_RANGE_CHECK`): a conditioning range is the
+reviewed range source's alone, never the composition's, and ranges ship switched off until the owner
+sets `LOAD-RANGE-RULE` (`src/state/v4-load-range.ts`). Malformed bounds (non-finite, non-positive,
+unordered, an unknown unit, an unstated per-hand meaning, a range beside a scalar load) are refused
+earlier by `generationOutputSchema`, on the same path. Nothing is rewritten. Prompt and output
+contract unchanged.
+
+**V4 (prompt `5.10.0`).** Check 1's set for an accessory or conditioning section also holds the core
+group's candidates when the request offers both groups — purposeful core is integrated into accessory
+or conditioning work (REQ-008), and most core movements are offered only in the core group. Check 2
+then reads that core candidate's usable equipment, and the conditioning rules still apply to the
+block. A section regeneration or swap is offered its one group and gains nothing. Every refusal of
+a parsed answer — GEN-02c's checks and the swap and section scope checks alike (`withOverrun`) —
+also reports a check-8 overrun on a final line beside the other failures. A section regeneration
+reports the whole session's when its reply holds one section, and a swap reports its reply's when
+the reply holds one section and one block. The failure code, the one corrected retry and the typed
+failure are unchanged. `src/data/v4-prompt-rule-coverage.test.ts` holds every rule that can refuse
+an answer to the prompt text that states it.
+
 ### Soft — record, never reject
 
 Relationship ratios against goal · warmup component coverage · variety (component overlap within a section) · pattern repetition against recent history.
@@ -353,6 +437,10 @@ per workout:
 constants:  WORK_PER_SET ≈ 30–45s      TRANSITION ≈ small fixed allowance
 tolerance:  ~15–20%
 ```
+
+As built (`GEN-06`): 40 s per set, twice for a `per_side` prescription (V4 TASK-009), 30 s per
+exercise and per section, and a 20% tolerance rounded to whole minutes. Since prompt `5.10.0` the
+model is told these numbers and the request's limit.
 
 Shared rest is counted once per round because it lives on the block. That is the normalization fix doing real work — under the old shape, rest duplicated across three circuit members could be summed three times.
 

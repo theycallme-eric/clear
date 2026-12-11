@@ -51,11 +51,11 @@ import {
   type Logger,
 } from '../../../src/state/logger.ts'
 import {
+  generationAccept,
   generationFailureSchema,
-  GENERATION_ERROR_ACCEPT,
-  GENERATION_SINGLE_ATTEMPT_ACCEPT,
   parseBoundary,
   requestIdSchema,
+  shapesUnreadableBy,
   type ErrorResponse,
   type GenerationFailure,
   type SchemaIssue,
@@ -107,6 +107,14 @@ export interface EnvelopeContext<TBody> {
   readonly logger: Logger
   /** Only the workout route negotiates this lower-only provider call budget. */
   readonly generationAttemptLimit?: 1
+  /**
+   * V4 (TASK-002, AC-V4-002-04): the newest composed contract the client said
+   * it reads. A producer emits a guide, range, recommendation or request
+   * meaning only when this is 4.3.0; for any other reader it composes the
+   * 4.2.0 shape. The envelope refuses, rather than sends, anything that slips
+   * through.
+   */
+  readonly readerContract: string
 }
 
 /**
@@ -300,9 +308,10 @@ export function createEdgeFunction<TBody>(
   return async function handleRequest(request: Request): Promise<Response> {
     const startedAt = now()
     const requestId = resolveRequestId(request)
-    const accept = request.headers.get('accept')
-    const singleAttempt = options.route === 'generate-workout'
-      && accept === GENERATION_SINGLE_ATTEMPT_ACCEPT
+    // Exact capability values only (`generationAccept`), as before; the V4
+    // reader capability is one more exact value beside the two older ones.
+    const capability = generationAccept(request.headers.get('accept'))
+    const singleAttempt = options.route === 'generate-workout' && capability.singleAttempt
 
     const respond = (body: JsonObject | null, status: number): Response => {
       logEdgeRequest(
@@ -331,11 +340,7 @@ export function createEdgeFunction<TBody>(
       // this request is already in the response the caller is holding.
       logger.warn('request refused', { requestId, code: error.code, status })
 
-      return respond(errorBody(
-        error,
-        requestId,
-        accept === GENERATION_ERROR_ACCEPT || accept === GENERATION_SINGLE_ATTEMPT_ACCEPT,
-      ), status)
+      return respond(errorBody(error, requestId, capability.errorsV2), status)
     }
 
     // A preflight carries no credential and reaches no handler, so it is
@@ -389,6 +394,7 @@ export function createEdgeFunction<TBody>(
         body: parsed.value,
         accessToken: token,
         logger: logger.child('handler', { requestId }),
+        readerContract: capability.readerContract,
         ...(singleAttempt ? { generationAttemptLimit: 1 as const } : {}),
       })
     } catch (thrown) {
@@ -397,6 +403,20 @@ export function createEdgeFunction<TBody>(
 
     if (isErr(result)) {
       return refuse({ ...result.error, requestId })
+    }
+
+    // V4 gate (AC-V4-002-04). A composed workout carrying a shape the client
+    // did not say it reads is never sent to it: an older client parses the
+    // acceptance strictly and would refuse the whole workout. Rows (a swap's
+    // revisions) are read non-strictly by every client and are not gated.
+    const unreadable = shapesUnreadableBy(result.value.acceptance, capability.readerContract)
+    if (unreadable.length > 0) {
+      return refuse(
+        createError(ErrorCode.GENERATION_FAILED, {
+          requestId,
+          details: { reason: 'reader_contract', shapes: unreadable },
+        }),
+      )
     }
 
     // Last, so a handler's payload can never spoof the id it is answering.

@@ -735,8 +735,11 @@ describe('explicit ladder timing survives hydration (REQ-018)', () => {
 
   it('infers no timing for a legacy block, ladder or not', () => {
     // A ladder with its sequence and clock but no key is a pre-REQ-018 block.
-    // Hydration must not read a schedule out of it.
-    const legacyLadder = makeCatalogLadderTimingBlock('scheduled_starts', { rounds: 5, intervalSeconds: 60 })
+    // Hydration must not read a schedule out of it. V4 TASK-010 (REQ-009): the
+    // plain EMOM is ten minutes, so its alternation reaches all five rungs — a
+    // five-minute one (every movement in each minute) is now refused by §6 and
+    // must be composed with scheduled_starts.
+    const legacyLadder = makeCatalogLadderTimingBlock('scheduled_starts', { rounds: 5, intervalSeconds: 120 })
     delete legacyLadder.ladder_timing
 
     const workout = hydratedWith(legacyLadder)

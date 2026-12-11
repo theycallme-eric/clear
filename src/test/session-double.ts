@@ -24,15 +24,35 @@
  * assertion is about the order and not about the clock.
  */
 
-import type {
-  BlockResultRow,
-  ExerciseSetLogRow,
-  ReconstructionKind,
-  WorkoutBlockRow,
-  WorkoutExerciseRow,
-  WorkoutSectionRow,
-  WorkoutSessionRow,
+import {
+  loadRangeSchema,
+  loadRecommendationSchema,
+  preparationGuideSchema,
+  requestMeaningSchema,
+  type BlockResultRow,
+  type ExerciseSetLogRow,
+  type ReconstructionKind,
+  type WorkoutBlockRow,
+  type WorkoutExerciseRow,
+  type WorkoutSectionRow,
+  type WorkoutSessionRow,
 } from '../state/schemas'
+
+/**
+ * V4 (migration 20261203000031): a jsonb document stored as sent —
+ * `nullif(p -> key, 'null')`, so absent and null are both NULL — and held to
+ * the shape CHECK the zod schema mirrors. Only a stored document adds the key,
+ * so a legacy payload builds exactly the row it always did.
+ */
+function v4Document(
+  key: 'request_meaning' | 'preparation_guide' | 'load_range' | 'load_recommendation',
+  value: unknown,
+  schema: { safeParse(input: unknown): { success: boolean } },
+): Record<string, unknown> {
+  if (value === undefined || value === null) return {}
+  if (!schema.safeParse(value).success) throw new CheckViolation(`${key} shape`)
+  return { [key]: value }
+}
 
 export interface SessionDoubleOptions {
   /** The project URL the client is configured with. */
@@ -289,6 +309,17 @@ export function createSessionDouble(options: SessionDoubleOptions): SessionDoubl
       throw new CheckViolation('workout_exercises_equipment_not_blank')
     }
 
+    // V4 TASK-014: the accepted target and its provenance, stored as sent and
+    // held to `workout_exercises_load_recommendation_matches_target` (an
+    // accepted target is the row's own absolute load_value) — and the range
+    // beside it, for completeness. A legacy payload adds neither key.
+    const recommendation = v4Document('load_recommendation', prescription.load_recommendation, loadRecommendationSchema)
+    const accepted = (recommendation.load_recommendation as { accepted?: { load: { value: number } } | null } | undefined)?.accepted
+    if (accepted !== undefined && accepted !== null &&
+      (prescription.load_type !== 'absolute' || prescription.load_value !== accepted.load.value)) {
+      throw new CheckViolation('workout_exercises_load_recommendation_matches_target')
+    }
+
     return {
       id: id('e'),
       block_id: lineage.block_id,
@@ -309,6 +340,8 @@ export function createSessionDouble(options: SessionDoubleOptions): SessionDoubl
       load_type: (prescription.load_type ?? null) as WorkoutExerciseRow['load_type'],
       load_value: (prescription.load_value ?? null) as number | null,
       equipment_used: equipment,
+      ...v4Document('load_range', prescription.load_range, loadRangeSchema),
+      ...recommendation,
       is_interval_exercise: prescription.is_interval_exercise === true,
       slot_id: lineage.slot_id,
       replaces_id: lineage.replaces_id,
@@ -365,6 +398,8 @@ export function createSessionDouble(options: SessionDoubleOptions): SessionDoubl
       mood: null,
       session_notes: null,
       counts_for_streak: true,
+      // V4 TASK-007's producer: what the request meant, saved with the session.
+      ...v4Document('request_meaning', payload.request_meaning, requestMeaningSchema),
     }
 
     workout.sections.forEach((entry, sectionIndex) => {
@@ -379,6 +414,8 @@ export function createSessionDouble(options: SessionDoubleOptions): SessionDoubl
         order_index: sectionIndex,
         section_title: source.section_title as string,
         section_notes: (source.section_notes ?? null) as string | null,
+        // V4 TASK-009's guide section: the saved guide, and no blocks.
+        ...v4Document('preparation_guide', source.preparation_guide, preparationGuideSchema),
       }
       stagedSections.push(section)
 

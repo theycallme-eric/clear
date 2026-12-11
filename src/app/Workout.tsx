@@ -52,6 +52,7 @@ import { useSectionCompletion } from '../state/block-completion'
 import { useFlushSetLogs } from '../state/set-logging'
 import { BlockCompletionProvider } from '../state/block-completion-provider'
 import { conditioningHistoryQueryKey } from '../state/conditioning-queries'
+import { trainingContextsQueryKey } from '../state/training-context-queries'
 import { PreparationClockProvider } from '../state/preparation-clock-provider'
 import { isPreparationSection, persistedPreparationReading } from '../state/preparation-guide'
 import { RestTimerProvider } from '../state/rest-provider'
@@ -73,6 +74,7 @@ import {
 import { elapsedMinutes, useElapsedSeconds } from '../state/workout-clock'
 import {
   defaultShellStorage,
+  restoredPassedSections,
   restoredSectionIndex,
   usePersistedSection,
   type ShellStorage,
@@ -236,18 +238,34 @@ function WorkoutShell({
   const rememberBlock = useCallback((blockId: string) => {
     setRecordedBlocks((current) => current.has(blockId) ? current : new Set([...current, blockId]))
   }, [])
-  const progress = useMemo(() => sessionProgress(snapshot, recordedBlocks), [snapshot, recordedBlocks])
   const sessionId = snapshot.session.id
+  const shellStorage = storage === undefined ? defaultShellStorage() : storage
+  // V4 TASK-016: a saved Warm-up or Cooldown guide writes nothing, so moving
+  // on from it is what says it was passed. It never advances on its own.
+  // V4 TASK-017 (JOURNEY-010): kept in the shell record beside the open
+  // section, so a reload reads the same progress it showed before; otherwise a
+  // guide reads passed once the work after it has started.
+  const [passedGuides, setPassedGuides] = useState<ReadonlySet<string>>(
+    () => restoredPassedSections(shellStorage, sessionId),
+  )
+  const passGuide = useCallback((sectionId: string) => {
+    setPassedGuides((current) => current.has(sectionId) ? current : new Set([...current, sectionId]))
+  }, [])
+  const progress = useMemo(
+    () => sessionProgress(snapshot, recordedBlocks, passedGuides),
+    [snapshot, recordedBlocks, passedGuides],
+  )
 
   // Where to start: the section the shell had open when the tab was closed,
   // and otherwise the first one the rows say is unfinished. The restored value
   // is read once — it is where the user *was*, not a second source of truth.
-  const shellStorage = storage === undefined ? defaultShellStorage() : storage
   const [restored] = useState(() => restoredSectionIndex(shellStorage, sessionId))
   const section = usePersistedSection(
     sessionId,
     clampSectionIndex(restored ?? startingSectionIndex(progress), progress),
     shellStorage,
+    undefined,
+    passedGuides,
   )
   const index = clampSectionIndex(section.index, progress)
   const current: SectionProgress | undefined = progress.sections[index]
@@ -421,6 +439,10 @@ function WorkoutShell({
       // The blocks just scored are the next repeat's previous attempt, and
       // the density read generation takes next.
       cache.invalidate(conditioningHistoryQueryKey(user.id))
+      // V4 TASK-014: the completion refreshed the prepared records in its own
+      // saving call (TASK-012); the next Review reads them afresh. This
+      // session's accepted targets are its own rows and are not re-read.
+      cache.invalidate(trainingContextsQueryKey(user.id))
     }
     onSessionEnded(null)
     depart(COMPLETION_ROUTE)
@@ -501,7 +523,10 @@ function WorkoutShell({
                     canGoBack={canGoBack}
                     canGoForward={canGoForward}
                     onPrevious={() => goTo(index - 1)}
-                    onContinue={() => goTo(index + 1)}
+                    onContinue={() => {
+                      if (current !== undefined && current.blocks.length === 0) passGuide(current.sectionId)
+                      goTo(index + 1)
+                    }}
                     onFinish={() => void finish()}
                     ending={ending}
                     advancing={advancing}
