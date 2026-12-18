@@ -150,8 +150,15 @@ import {
  * section_notes (the parsed shape is unchanged, so `CONTRACT_VERSION` stays
  * 4.2.0). Minor: rules were stated, none added to the verdict, which only
  * widened for core.
+ * 5.11.0 is the compact answer (2026-12-18): the answer is written without
+ * indentation, `overview`, `section_notes` and `distance_unit` are no longer
+ * asked for, and the keys marked "omit when null" (`OMITTABLE_KEYS` in
+ * `claude.ts`) are left out when they have no value. `parseCompletion` writes
+ * them back as null before the strict schema, so the parsed shape is unchanged
+ * and `CONTRACT_VERSION` stays 4.2.0; a full answer still parses. Minor: fewer
+ * output tokens for the same workout, no rule added or removed.
  */
-export const PROMPT_VERSION = '5.10.0'
+export const PROMPT_VERSION = '5.11.0'
 
 export { CONTRACT_VERSION }
 
@@ -341,8 +348,8 @@ Return one JSON object matching the supplied schema and no other text. Select on
 values present in the candidate group for that section. Select equipment only from that
 candidate's usable_equipment. Return structure and prescription fields only; do not return exercise
 names, equipment display strings, coaching cues, regressions, or factual catalog content.
-Return overview and every section_notes as null; write no workout overview or section introduction.
-Use block_notes only for necessary execution instructions; otherwise null. No effort-category slogans,
+Write no workout overview or section introduction.
+Use block_notes only for necessary execution instructions; otherwise omit it. No effort-category slogans,
 editorial commentary or adjustment explanations.
 
 PRIORITY
@@ -464,24 +471,23 @@ const alternatives = (values: readonly string[]) => values.join('|')
  * CORE-03 rejects on, and spelling them out as `oneOf` branches would cost
  * several hundred tokens to say something the validator says anyway.
  */
-export const OUTPUT_CONTRACT = `Return exactly this JSON object. Every key is present on every
-object; a key with no value is null.
+export const OUTPUT_CONTRACT = `Return exactly this JSON object as compact JSON: no indentation, no line
+breaks. A key marked omit is left out when it has no value; every other key is always present, and
+null when it has no value.
 
 {
   "title": "string",
-  "overview": "null",
   "sections": [{
     "section_type": "${alternatives(enums.section_type)} — only an enabled section",
     "section_title": "string",
-    "section_notes": "null",
     "blocks": [{
       "structure_type": "${alternatives(enums.structure_type)}",
       "rounds": "int > 0 | null — required for circuit, null when open-ended",
       "timer_type": "${alternatives(enums.timer_contract)}",
-      "timer_seconds": "int > 0 | null — required for emom, amrap, for_time",
+      "timer_seconds": "int > 0 | omit — required for emom, amrap, for_time",
       "round_rest_seconds": "int >= 0 | null — shared rest between rounds",
       "rep_scheme": "${alternatives(enums.rep_scheme)}",
-      "block_notes": "string | null",
+      "block_notes": "string | omit",
       "ladder_timing": "null | {mode: ${alternatives(LADDER_TIMING_MODES)}, rounds, interval_seconds, cap_seconds}",
       "exercises": [{
         "exercise_id": "an id from this section's candidate group",
@@ -491,16 +497,15 @@ object; a key with no value is null.
         "modality": "${alternatives(NEW_WORK_MODALITIES)}",
         "sets": "int > 0 | null — null inside an open-ended block",
         "target_kind": "${alternatives(enums.target_kind)}",
-        "target_value": "int > 0 when target_kind is fixed, else null",
-        "target_min": "int > 0 when target_kind is range, else null",
-        "target_max": "int > target_min when target_kind is range, else null",
-        "target_sequence": "[int > 0, …] of two or more when target_kind is sequence, else null",
+        "target_value": "int > 0 when target_kind is fixed, else omit",
+        "target_min": "int > 0 when target_kind is range, else omit",
+        "target_max": "int > target_min when target_kind is range, else omit",
+        "target_sequence": "[int > 0, …] of two or more when target_kind is sequence, else omit",
         "per_side": "boolean",
-        "distance_unit": "null",
         "rest_seconds": "int >= 0 | null",
-        "tempo": "string | null",
+        "tempo": "string | omit",
         "load_type": "${alternatives(enums.load_guidance)}",
-        "load_value": "number | null — required unless load_type is bodyweight, prior_session or none",
+        "load_value": "number | omit — required unless load_type is bodyweight, prior_session or none",
         "is_interval_exercise": "boolean"
       }]
     }]

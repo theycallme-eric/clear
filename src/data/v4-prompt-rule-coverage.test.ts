@@ -29,6 +29,7 @@ import {
   WORK_PER_SET_SECONDS,
   durationCeilingMins,
 } from '../../supabase/functions/_shared/duration.ts'
+import { OMITTABLE_KEYS } from '../../supabase/functions/_shared/claude.ts'
 import {
   CORE_HOST_SECTIONS,
   OUTPUT_CONTRACT,
@@ -90,19 +91,21 @@ const STATED: Readonly<Record<string, readonly string[]>> = {
     `enabled_sections: [${PROGRAM_SECTIONS.join(',')}]`,
   ],
   'hard:4': [
-    '"target_value": "int > 0 when target_kind is fixed, else null"',
-    '"target_min": "int > 0 when target_kind is range, else null"',
-    '"target_max": "int > target_min when target_kind is range, else null"',
-    '"target_sequence": "[int > 0, …] of two or more when target_kind is sequence, else null"',
+    '"target_value": "int > 0 when target_kind is fixed, else omit"',
+    '"target_min": "int > 0 when target_kind is range, else omit"',
+    '"target_max": "int > target_min when target_kind is range, else omit"',
+    '"target_sequence": "[int > 0, …] of two or more when target_kind is sequence, else omit"',
   ],
-  // New work never prescribes distance (modality:distance), so the unit is null.
-  'hard:5': ['"distance_unit": "null"'],
+  // New work never prescribes distance (modality:distance), so the unit is never
+  // needed. Since 5.11.0 the contract does not list it and the server writes it
+  // as null (OMITTABLE_KEYS).
+  'hard:5': ['Never distance or calories.', `"modality": "${NEW_WORK_MODALITIES.join('|')}",`],
   'hard:6': [
-    '"timer_seconds": "int > 0 | null — required for emom, amrap, for_time"',
+    '"timer_seconds": "int > 0 | omit — required for emom, amrap, for_time"',
     '"rounds": "int > 0 | null — required for circuit, null when open-ended"',
     'timed structures have clocks,\ncircuits have rounds',
   ],
-  'hard:7': ['"load_value": "number | null — required unless load_type is bodyweight, prior_session or none"'],
+  'hard:7': ['"load_value": "number | omit — required unless load_type is bodyweight, prior_session or none"'],
   'duration:8': [
     `effective_duration_target_mins: ${RISKY_MINUTES} (limit ${LIMIT})`,
     `Code counts ${WORK_PER_SET_SECONDS}s per set or round of each movement (twice\nif per_side)`,
@@ -126,10 +129,12 @@ const STATED: Readonly<Record<string, readonly string[]>> = {
   ],
   'load_range:7': [
     "Use only the contract's load_type/load_value representation.",
-    'Return exactly this JSON object.',
+    'Return exactly this JSON object as compact JSON',
   ],
   'schema:json_only': ['Return one JSON object matching the supplied schema and no other text.', 'Return JSON only.'],
-  'schema:strict_keys': ['Return exactly this JSON object. Every key is present on every\nobject; a key with no value is null.'],
+  'schema:strict_keys': [
+    'A key marked omit is left out when it has no value; every other key is always present, and\nnull when it has no value.',
+  ],
   'schema:modality_enum': [`"modality": "${NEW_WORK_MODALITIES.join('|')}",`],
   'schema:ladder_timing': [
     'rounds = each\ntarget_sequence length; block rounds null or equal.',
@@ -193,9 +198,10 @@ describe('the prompt states the checks in their own numbers', () => {
   it('names carries the way the checker finds them, and offers new work only reps or time', () => {
     for (const id of TIMED_CARRY_IDS) expect(id).toMatch(/carry$/)
     expect(NEW_WORK_MODALITIES).toEqual(['reps', 'time'])
-    // The key stays (strict schema) and asks for null; no distance value is offered.
-    expect(OUTPUT_CONTRACT.match(/distance/g)).toEqual(['distance'])
-    expect(OUTPUT_CONTRACT).toContain('"distance_unit": "null",')
+    // No distance value or key is offered. The key stays in the strict schema;
+    // since 5.11.0 the server writes it as null before parsing.
+    expect(OUTPUT_CONTRACT).not.toMatch(/distance/)
+    expect(OMITTABLE_KEYS.exercise).toContain('distance_unit')
   })
 
   it('pairs no rep-friendly high-demand movement with a time-only one in the same list', () => {

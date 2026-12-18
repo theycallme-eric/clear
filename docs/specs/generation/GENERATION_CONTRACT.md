@@ -200,6 +200,14 @@ output contract text offers `modality` `reps|time` and asks for `distance_unit`,
 `section_notes` as `null`; the parsed shape — keys, enums and the zod schema — is unchanged, so the
 contract stays `4.2.0` and a legacy `distance` prescription still reads (`PROMPT_v4.md`).
 
+**Compact answer (prompt `5.11.0`, 2026-12-18):** the output contract asks for compact JSON, no
+longer lists `overview`, `section_notes` or `distance_unit`, and lets the model leave out
+`timer_seconds`, `block_notes`, the four target fields, `tempo` and `load_value` when they have no
+value. `parseCompletion` writes them back as `null` before the schema (`OMITTABLE_KEYS`,
+`_shared/claude.ts`), so §5's shape is what every check, hydration and the saved session read, and the
+contract stays `4.2.0`. Counts, rest and the two booleans are still required: leaving one out is
+refused, because reading it as empty would change the workout.
+
 ---
 
 ## 5. What Claude returns
@@ -251,6 +259,10 @@ contract stays `4.2.0` and a legacy `distance` prescription still reads (`PROMPT
   "estimated_duration_mins": 46         // DIAGNOSTIC ONLY — never validated against
 }
 ```
+
+Since prompt `5.11.0` the model may leave out `overview`, `section_notes`, `distance_unit`,
+`timer_seconds`, `block_notes`, the four target fields, `tempo` and `load_value` when they are null;
+`parseCompletion` restores them as `null` before parsing, so the parsed object is always this shape.
 
 **Removed from v4.0:** `name` · `regression` · `effort_percent` (folded into `load_type`/`load_value`) · free-form `reps` string.
 
@@ -493,6 +505,10 @@ The output shape gained a key, so the contract moves; the prompt gained a compos
 moves too. The change is additive — a `4.1.0` payload is a valid `4.2.0` payload — so both versions
 stay registered in `SNAPSHOT_SCHEMAS` and earlier sessions and favorites stay restorable.
 
+Prompt `5.11.0` (compact answer): the model may leave the null-able keys listed in §5 out, and the
+server writes them back as `null` before parsing. The parsed and stored shape does not change, so the
+contract stays `4.2.0`.
+
 ---
 
 ## 11. Requirement mapping
@@ -528,7 +544,8 @@ reversing the seams below rather than rebuilding a contract.
 
 **Contract compatibility.** `overview` and `section_notes` remain required keys on every object
 and remain `string | null` in `generationOutputSchema`, the session/section row schemas and the
-saved-workout snapshot schema (`src/state/schemas.ts`). A legacy string still parses; null is what
+saved-workout snapshot schema (`src/state/schemas.ts`). Since prompt `5.11.0` the model is no longer asked
+for either; the server writes both as `null` before parsing (§5). A legacy string still parses; null is what
 prompt `5.2.0` asks for. A response that writes an introduction anyway is otherwise valid: it is
 **accepted without a model retry** and the prose is suppressed at hydration. No hard check (§6),
 retry boundary (§9) or numerical deload/re-entry rule depends on either field.

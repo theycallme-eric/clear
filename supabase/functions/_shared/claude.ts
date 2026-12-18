@@ -251,6 +251,77 @@ export function stripCodeFence(text: string): string {
 }
 
 /**
+ * The keys a compact answer (prompt 5.11.0) may leave out when they have no
+ * value. Each is either never asked for (`overview`, `section_notes`,
+ * `distance_unit`: always null since 5.2.0 and 5.10.0), free text where null
+ * means "nothing to say" (`block_notes`, `tempo`), or one the schema still
+ * demands wherever it matters — the target fields by `target_kind`,
+ * `timer_seconds` for an emom, amrap or for_time block, `load_value` by
+ * `load_type` — so a value that should be there is refused whether it was left
+ * out or written as null.
+ *
+ * Nothing else is filled. Counts (`sets`, `rounds`), rest and the two booleans
+ * would change the workout if an absent one were read as empty, rather than
+ * refuse it, so leaving one out is still a missing key. (`ladder_timing` was
+ * already optional in the schema, for legacy blocks; that is unchanged.)
+ */
+export const OMITTABLE_KEYS = {
+  workout: ['overview'],
+  section: ['section_notes'],
+  block: ['timer_seconds', 'block_notes'],
+  exercise: [
+    'target_value',
+    'target_min',
+    'target_max',
+    'target_sequence',
+    'distance_unit',
+    'tempo',
+    'load_value',
+  ],
+} as const satisfies Record<string, readonly string[]>
+
+type JsonRecord = Record<string, unknown>
+
+function isRecord(value: unknown): value is JsonRecord {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** `record` with each absent key in `keys` written as null. Present values, null included, are kept. */
+function withNulls(record: JsonRecord, keys: readonly string[]): JsonRecord {
+  const filled: JsonRecord = { ...record }
+  for (const key of keys) {
+    if (!Object.hasOwn(filled, key)) filled[key] = null
+  }
+  return filled
+}
+
+/** Maps the records of an array under `key`, leaving anything else for the schema to refuse. */
+function eachRecord(record: JsonRecord, key: string, map: (item: JsonRecord) => JsonRecord): JsonRecord {
+  const items = record[key]
+  if (!Array.isArray(items)) return record
+  return { ...record, [key]: items.map((item) => (isRecord(item) ? map(item) : item)) }
+}
+
+/**
+ * A parsed answer with every left-out `OMITTABLE_KEYS` key written back as
+ * null, so the strict schema, the checks, hydration, the saved session and the
+ * app see the object a full answer gives. A full answer passes through
+ * unchanged. A cut-off answer never reaches here: `stop_reason: max_tokens` is
+ * refused in `callClaude` and unterminated JSON by `JSON.parse`.
+ */
+export function restoreOmittedNulls(payload: unknown): unknown {
+  if (!isRecord(payload)) return payload
+
+  return eachRecord(withNulls(payload, OMITTABLE_KEYS.workout), 'sections', (section) =>
+    eachRecord(withNulls(section, OMITTABLE_KEYS.section), 'blocks', (block) =>
+      eachRecord(withNulls(block, OMITTABLE_KEYS.block), 'exercises', (exercise) =>
+        withNulls(exercise, OMITTABLE_KEYS.exercise),
+      ),
+    ),
+  )
+}
+
+/**
  * Text → a contract-4.1.0 workout, or the typed failure a retry is told about.
  *
  * Unparseable text and a well-formed object that breaks the contract are one
@@ -272,7 +343,7 @@ export function parseCompletion(
     })
   }
 
-  const parsed = generationOutputSchema.safeParse(payload)
+  const parsed = generationOutputSchema.safeParse(restoreOmittedNulls(payload))
   if (!parsed.success) {
     const issues = schemaIssues(parsed.error)
 

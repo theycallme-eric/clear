@@ -28,7 +28,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { GenerationFailure, MAX_ATTEMPTS } from '../../supabase/functions/_shared/claude.ts'
+import { GenerationFailure, MAX_ATTEMPTS, OMITTABLE_KEYS } from '../../supabase/functions/_shared/claude.ts'
 import { factsFromRows, type CatalogReader } from '../../supabase/functions/_shared/hydrate.ts'
 import {
   BALANCED_COMPOSITION,
@@ -583,13 +583,13 @@ describe('AC-V4-009-02 reps or time only for new work on every path; legacy dist
     }, 'for_time')
     expect(metres.ok && metres.value).toMatchObject({ actual_distance: 380, actual_distance_unit: 'm', actual_duration_seconds: null })
     // Prompt 5.10.0: the output contract the model is asked to fill offers only
-    // new work's reps or time and a null distance_unit — the key stays, as the
-    // strict schema requires — while the enum, every reader above and the
-    // parsed schema keep distance for legacy rows. The client still sends the
-    // same Accept.
+    // new work's reps or time; since 5.11.0 it no longer lists distance_unit,
+    // which the server writes as null before the strict schema that still
+    // requires it — while the enum, every reader above and the parsed schema
+    // keep distance for legacy rows. The client still sends the same Accept.
     expect(OUTPUT_CONTRACT).toContain(`"modality": "${NEW_WORK_MODALITIES.join('|')}",`)
-    expect(OUTPUT_CONTRACT).toContain('"distance_unit": "null",')
-    expect(OUTPUT_CONTRACT).not.toContain('distance —')
+    expect(OUTPUT_CONTRACT).not.toMatch(/distance/)
+    expect(OMITTABLE_KEYS.exercise).toContain('distance_unit')
     expect(generationOutputSchema.safeParse(legacy.workout).success).toBe(true)
     expect(GENERATION_ERROR_ACCEPT).toBeTruthy()
   })
@@ -834,7 +834,7 @@ describe('AC-V4-009-05 V3 conditioning guidance preserved; loaded conditioning w
   it('refuses through validation what the prompt asks for, with the prompt and contracts versioned', () => {
     // 5.7.0 was this task's; V4 TASK-007 (REQ-007) moved the request block to 5.8.0,
     // V4 TASK-013 (REQ-013) to 5.9.0 and the prompt/check agreement fix to 5.10.0.
-    expect(PROMPT_VERSION).toBe('5.10.0')
+    expect(PROMPT_VERSION).toBe('5.11.0')
     expect(CONTRACT_VERSION).toBe('4.2.0')
     const workout = mixedModalityWorkout()
     expect(rulesOf(workout)).toEqual(['timed_carry', 'one_modality', 'scheduled_ladder'])

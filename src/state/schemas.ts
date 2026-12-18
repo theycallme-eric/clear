@@ -420,10 +420,11 @@ export function shapesUnreadableBy(payload: unknown, readerVersion: string): V4S
 
 /**
  * Every field of a prescription except the target, which is discriminated
- * below. Optionality mirrors the contract literally: a key the contract always
- * writes is required here, and writes `null` when it has no value, because a
- * missing key in a model response is a truncated response rather than a
- * defaulted one.
+ * below. Every contract key is required here, and is `null` when it has no
+ * value. Since prompt 5.11.0 the model may leave out a few null keys and
+ * `restoreOmittedNulls` (`supabase/functions/_shared/claude.ts`) writes them
+ * back before this schema runs; anything else missing is still refused. A
+ * truncated response is refused before that, by its stop reason or its JSON.
  */
 const prescriptionCommon = {
   // Validated against *that section's candidate set* in GEN-02c — check 1 is a

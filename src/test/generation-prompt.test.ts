@@ -17,6 +17,7 @@ import {
   type PromptInput,
   type RequestedSession,
 } from '../../supabase/functions/_shared/prompt.ts'
+import { OMITTABLE_KEYS } from '../../supabase/functions/_shared/claude.ts'
 import {
   ACTIVE_RECOVERY_SECTIONS,
   SESSION_FOCUSES,
@@ -148,14 +149,12 @@ describe('the system prompt against PROMPT_v4.md §2', () => {
 
   it('requests null introductions without moving the contract (REQ-010)', () => {
     expect(LEGACY_CONTRACT_VERSION).toBe('4.1.0')
-    expect(SYSTEM_PROMPT).toContain(
-      'Return overview and every section_notes as null; write no workout overview or section introduction.',
-    )
-    // Prompt 5.10.0: the contract asks for the two as null without restating
-    // the system prompt's sentence above.
-    expect(OUTPUT_CONTRACT).toContain('"overview": "null",')
-    expect(OUTPUT_CONTRACT).toContain('"section_notes": "null",')
-    expect(OUTPUT_CONTRACT).not.toMatch(/"(overview|section_notes)": "string/)
+    expect(SYSTEM_PROMPT).toContain('Write no workout overview or section introduction.')
+    // Prompt 5.11.0: the contract no longer lists either key; the server writes
+    // both as null before the strict schema, which still requires them.
+    expect(OUTPUT_CONTRACT).not.toMatch(/overview|section_notes/)
+    expect(OMITTABLE_KEYS.workout).toContain('overview')
+    expect(OMITTABLE_KEYS.section).toContain('section_notes')
     // The removed clauses, gone from source and (byte-for-byte above) from the spec.
     expect(SYSTEM_PROMPT).not.toMatch(/in\s+overview or section_notes/)
     expect(SYSTEM_PROMPT).not.toMatch(/RPE ceiling/)
@@ -163,8 +162,8 @@ describe('the system prompt against PROMPT_v4.md §2', () => {
     expect(read(SPEC)).toContain('**5.2.0 (REQ-010, U31):**')
   })
 
-  it('stamps the prompt/check agreement fix as 5.10.0 over V4 REQ-013, REQ-007, REQ-009, REQ-008 and REQ-005, with unchanged contract 4.2.0 and readable 4.1.0', () => {
-    expect(PROMPT_VERSION).toBe('5.10.0')
+  it('stamps the compact answer as 5.11.0 over the prompt/check agreement fix and V4 REQ-013, REQ-007, REQ-009, REQ-008 and REQ-005, with unchanged contract 4.2.0 and readable 4.1.0', () => {
+    expect(PROMPT_VERSION).toBe('5.11.0')
     expect(CONTRACT_VERSION).toBe('4.2.0')
     expect(read(SPEC)).toContain('**5.3.0 (REQ-018, E03):**')
     expect(read(SPEC)).toContain('**5.4.0 (reviewed V3):**')
@@ -174,6 +173,7 @@ describe('the system prompt against PROMPT_v4.md §2', () => {
     expect(read(SPEC)).toContain('**5.8.0 (V4 TASK-007, REQ-007):**')
     expect(read(SPEC)).toContain('**5.9.0 (V4 TASK-013, REQ-013):**')
     expect(read(SPEC)).toContain('**5.10.0 (V4 pre-release prompt/check agreement, 2026-12-09):**')
+    expect(read(SPEC)).toContain('**5.11.0 (compact answer, 2026-12-18):**')
     // Additive: sessions and favorites stamped before the key still restore.
     // 4.3.0 is TASK-002's V4 reader (optional keys only): the prompt still
     // stamps 4.2.0, and every older stamp reads through the same schema.

@@ -1,6 +1,6 @@
 # CLEAR composition prompt — contract 4.2
 
-> **Prompt version:** `5.10.0`\
+> **Prompt version:** `5.11.0`\
 > **Contract version:** `4.2.0`\
 > **Status:** implementation-ready baseline  
 > **Why the filename says v4:** it marks the v4 architecture checkpoint. The prompt itself is
@@ -117,6 +117,16 @@ and structures only; code validates, hydrates facts, and persists.
 > contract's `estimated_duration_mins` line, and `recovery favors gentle mobility` by `BALANCED
 > COMPOSITION`'s recovery line.
 
+> **5.11.0 (compact answer, 2026-12-18):** the answer is shorter for the same workout. The output
+> contract asks for compact JSON (no indentation or line breaks), no longer lists `overview`,
+> `section_notes` or `distance_unit`, and marks `omit` the keys that are left out when they have no
+> value: `timer_seconds`, `block_notes`, the four target fields, `tempo` and `load_value`. Every other
+> key is still always present. `parseCompletion` (`claude.ts`, `OMITTABLE_KEYS`) writes the left-out
+> keys back as `null` before the strict schema, so the parsed shape is unchanged, a full answer still
+> parses, and the contract version stays `4.2.0`. A value the schema requires is refused whether it
+> was left out or written as null. The system prompt says `Write no workout overview or section
+> introduction.` and `otherwise omit it` for `block_notes`.
+
 ## 1. Inputs and ownership
 
 The caller supplies:
@@ -155,8 +165,8 @@ Return one JSON object matching the supplied schema and no other text. Select on
 values present in the candidate group for that section. Select equipment only from that
 candidate's usable_equipment. Return structure and prescription fields only; do not return exercise
 names, equipment display strings, coaching cues, regressions, or factual catalog content.
-Return overview and every section_notes as null; write no workout overview or section introduction.
-Use block_notes only for necessary execution instructions; otherwise null. No effort-category slogans,
+Write no workout overview or section introduction.
+Use block_notes only for necessary execution instructions; otherwise omit it. No effort-category slogans,
 editorial commentary or adjustment explanations.
 
 PRIORITY

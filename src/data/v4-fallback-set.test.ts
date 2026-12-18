@@ -34,6 +34,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { GenerationInput } from './generation'
 import { releaseClients } from '../app/auth-client'
 import { createEdgeFunction, type VerifyToken } from '../../supabase/functions/_shared/envelope.ts'
+import { OMITTABLE_KEYS } from '../../supabase/functions/_shared/claude.ts'
 import { OUTPUT_CONTRACT } from '../../supabase/functions/_shared/prompt.ts'
 import { readSchema } from '../../scripts/gen-types/schema.mjs'
 import { ErrorCode, createError, err, ok } from '../state/errors'
@@ -581,14 +582,19 @@ describe('AC-V4-020-01 disabling new composition and derivations restores the co
     // same keys in the same order, and every value V4's offers is one the
     // then-current contract offers. (It was the same bytes until prompt 5.10.0
     // narrowed V4's wording: modality reps|time; distance_unit, overview and
-    // section_notes null.)
+    // section_notes null.) Since 5.11.0 V4 no longer lists keys that the
+    // server writes back as null before parsing (OMITTABLE_KEYS), and marks
+    // others omit: those read as the null they become, and only an omittable
+    // key may be missing from V4's list.
+    const omittable = new Set<string>(Object.values(OMITTABLE_KEYS).flat())
     const lines = (contract: string) =>
       [...contract.matchAll(/^\s*"(\w+)": "([^"]*)"/gm)].map(([, key, value]) => ({
         key,
-        offered: value.split(' — ')[0].split('|').map((alternative) => alternative.trim()),
+        offered: value.replace(/\bomit\b/g, 'null').split(' — ')[0].split('|').map((alternative) => alternative.trim()),
       }))
     const v4Lines = lines(OUTPUT_CONTRACT)
-    const thenLines = lines(then.prompt.OUTPUT_CONTRACT)
+    const v4Keys = new Set(v4Lines.map((line) => line.key))
+    const thenLines = lines(then.prompt.OUTPUT_CONTRACT).filter(({ key }) => v4Keys.has(key) || !omittable.has(key))
     expect(v4Lines.map((line) => line.key)).toEqual(thenLines.map((line) => line.key))
     v4Lines.forEach(({ key, offered }, index) => {
       for (const value of offered) expect(thenLines[index].offered, key).toContain(value)
