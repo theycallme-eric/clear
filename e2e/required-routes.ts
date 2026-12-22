@@ -101,8 +101,8 @@ export interface RequiredScreen {
   readonly pendingOwner?: string
 }
 
-/** Every screen IA.md §4 heads, in document order. */
-export const REQUIRED_SCREENS: readonly RequiredScreen[] = [
+/** Original 0.14.3 design audit scope. Its immutable captures predate HYROX. */
+export const DESIGN_0143_SCREENS: readonly RequiredScreen[] = [
   {
     screen: 'Welcome',
     route: '/welcome',
@@ -205,6 +205,19 @@ export const REQUIRED_SCREENS: readonly RequiredScreen[] = [
     route: '*',
     path: '/does-not-exist',
     guard: 'none',
+    journeys: [],
+  },
+]
+
+/** The live IA §4 inventory includes the protected planner and its own fallback. */
+export const REQUIRED_SCREENS: readonly RequiredScreen[] = [
+  ...DESIGN_0143_SCREENS,
+  {
+    screen: 'HYROX',
+    route: '/hyrox',
+    path: '/hyrox',
+    subPaths: ['/hyrox/setup', '/hyrox/day/2032-02-29', '/hyrox/workout/unknown', '/hyrox/unknown'],
+    guard: 'protected',
     journeys: [],
   },
 ]

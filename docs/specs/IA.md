@@ -316,6 +316,14 @@ Development alias for the shared registry and renderer. The public library has a
 **Motion:** `.route-enter-fade` with `.clr-materialize` on the EmptyState; the home CTA keeps only its baked interaction motion.
 **Requirements:** ENV-01 · `AppLayout` › `EmptyState` + `CTAButton` home.
 
+### HYROX — `/hyrox`
+**Guard:** protected, including setup, day, workout and unknown subpaths · **Requirements:** HYROX REQ-008
+**In:** Home or direct link · **Out:** Home, `/hyrox/setup`, `/hyrox/day/:date`, `/hyrox/workout/:id`
+**Composition:** Screen header with return, preparation card and attached Plan, Workouts and Progress tabs.
+**States:** checking account · reading plan · setup invitation · restricted or failed read · saved track · unknown page with return.
+**Navigation:** Open on Plan, Month and today in the track time zone. Keep explicit date, view and tab in the URL.
+**Motion:** Shared forward/back route arrival and TabPanel selection. Reduced motion shows the selected panel immediately.
+
 ---
 
 ## 5. Cross-cutting
