@@ -2593,3 +2593,57 @@ export const hyroxTrackSchema = z.object({
   revision: z.int().positive(), plan: hyroxPreparedPlanSchema,
 })
 export type HyroxTrack = z.infer<typeof hyroxTrackSchema>
+
+const hyroxObservations = z.strictObject({
+  elapsedSeconds: z.number().positive().optional(),
+  distance: z.number().positive().optional(), distanceUnit: z.enum(['km', 'mi']).optional(),
+  // User-entered seconds per named distance. Never persist a derived pace.
+  paceSeconds: z.number().positive().optional(), paceUnit: z.enum(['km', 'mi']).optional(),
+  hr: z.int().positive().optional(), purpose: hyroxText.optional(), note: hyroxText.optional(),
+  loads: z.array(z.strictObject({
+    exercise: hyroxText, unit: z.enum(['lb', 'kg']), load: z.number().positive(),
+  })).optional(),
+}).refine(o => (o.distance === undefined) === (o.distanceUnit === undefined), 'Include the distance unit')
+  .refine(o => (o.paceSeconds === undefined) === (o.paceUnit === undefined), 'Include the pace unit')
+
+export const hyroxActualSchema = z.strictObject({
+  title: hyroxText, date: hyroxCivilDateSchema,
+  modality: z.enum(['run', 'strength', 'hybrid', 'external', 'race', 'other']),
+  observations: hyroxObservations,
+}).refine(({ modality, observations: o }) => modality === 'run' ||
+  [o.distance, o.paceSeconds, o.hr, o.purpose].every(value => value === undefined), 'Running observations require a run')
+export type HyroxActual = z.infer<typeof hyroxActualSchema>
+
+const hyroxSource = z.enum(['planned', 'outside'])
+const hyroxVersion = { id: z.uuid(), revision: z.int().positive() }
+const hyroxMutation = { mutationId: z.uuid(), userId: z.uuid() }
+const hyroxScheduleHead = { trackId: z.uuid(), trackRevision: z.int().positive() }
+export const hyroxActivityMutationSchema = z.discriminatedUnion('action', [
+  z.strictObject({
+    ...hyroxMutation, action: z.literal('record'), id: z.uuid(), actual: hyroxActualSchema,
+    link: z.strictObject({ ...hyroxScheduleHead, componentId: hyroxId, source: hyroxSource }).optional(),
+  }),
+  z.strictObject({ ...hyroxMutation, ...hyroxVersion, action: z.literal('correct'), actual: hyroxActualSchema }),
+  z.strictObject({ ...hyroxMutation, ...hyroxVersion, action: z.literal('void') }),
+  z.strictObject({ ...hyroxMutation, ...hyroxVersion, action: z.literal('restore') }),
+  z.strictObject({
+    ...hyroxMutation, ...hyroxScheduleHead, action: z.literal('edit'),
+    plan: hyroxPreparedPlanSchema, voids: z.array(z.strictObject(hyroxVersion)),
+  }),
+])
+export type HyroxActivityMutation = z.infer<typeof hyroxActivityMutationSchema>
+export const hyroxActivityAckSchema = z.strictObject({ mutationId: z.uuid(), replayed: z.boolean() })
+
+export const hyroxActivitySchema = z.object({
+  ...hyroxVersion, user_id: z.uuid(), voided: z.boolean(), actual: hyroxActualSchema,
+  track_id: z.uuid().nullable(), component_id: hyroxId.nullable(),
+  planned: z.strictObject({
+    source: hyroxSource, date: hyroxCivilDateSchema,
+    component: hyroxPreparedPlanSchema.shape.days.element.shape.components.element,
+    contentRevision: hyroxId, contentId: hyroxId.optional(),
+    doseOverrides: hyroxStrength.shape.doseOverrides,
+  }).nullable(),
+}).refine(row => row.planned
+  ? row.track_id !== null && row.component_id === row.planned.component.id
+  : row.track_id === null && row.component_id === null, 'Inconsistent activity link')
+export type HyroxActivity = z.infer<typeof hyroxActivitySchema>

@@ -205,6 +205,8 @@ export function rowSelector(table, slot, userId) {
       return { workout_exercise_id: `eq.${FIXTURE_IDS.workoutExercise[slot]}` }
     case 'load_anchors':
       return { user_id: `eq.${userId}` }
+    case 'hyrox_activities':
+    case 'hyrox_activity_mutations':
     case 'hyrox_tracks':
     case 'training_contexts':
       return { user_id: `eq.${userId}` }
@@ -324,6 +326,8 @@ export function forgedRow(table, slot, userId) {
       last_session_date: '2026-01-01',
     },
     hyrox_tracks: { user_id: userId },
+    hyrox_activities: { user_id: userId, id: userId },
+    hyrox_activity_mutations: { user_id: userId, mutation_id: userId },
     training_contexts: {
       user_id: userId,
       kind: 'session_summary',

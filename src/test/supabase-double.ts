@@ -78,6 +78,8 @@ export function createSupabaseDouble(options: SupabaseDoubleOptions = {}) {
       ? `${String(row.location_id)}:${String(row.equipment_id)}`
       : table === 'load_anchors'
         ? `${String(row.user_id)}:${String(row.exercise_id)}:${String(row.equipment_used)}`
+      : table === 'hyrox_activity_mutations'
+        ? `${String(row.user_id)}:${String(row.mutation_id)}`
       : table === 'set_observation_mutations'
         ? String(row.mutation_id)
       : String(row.id)

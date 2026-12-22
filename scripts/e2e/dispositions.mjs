@@ -196,6 +196,23 @@ export const TABLE_DISPOSITIONS = [
     why: 'the activated plan and every nested occurrence belong to one athlete',
   },
 
+  {
+    table: 'hyrox_activities',
+    standing: 'cross-user',
+    ownerColumn: 'user_id',
+    seeded: true,
+    ownerWrite: 'read-only',
+    why: 'actuals and credit snapshots are private and writable only through the activity mutation RPC',
+  },
+  {
+    table: 'hyrox_activity_mutations',
+    standing: 'cross-user',
+    ownerColumn: 'user_id',
+    seeded: true,
+    ownerWrite: 'read-only',
+    why: 'immutable private activity requests retain corrections and protect retries',
+  },
+
   // The catalog. Shared, read-only to `authenticated`, written by the seeding
   // task with the service role — no `user_id` exists to cross.
   {

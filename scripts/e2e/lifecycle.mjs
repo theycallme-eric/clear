@@ -286,6 +286,14 @@ export async function seed(client) {
       },
     }])
 
+    const actual = { title: 'Standing fixture', date: today, modality: 'other', observations: {} }
+    await client.insertRows('hyrox_activities', [{ user_id: user.id, id: user.id, actual }])
+    await client.insertRows('hyrox_activity_mutations', [{
+      user_id: user.id,
+      mutation_id: user.id,
+      request_values: { action: 'record', userId: user.id, mutationId: user.id, id: user.id, actual },
+    }])
+
     await client.insertRows('saved_workouts', [
       {
         id: FIXTURE_IDS.savedWorkout[slot],
