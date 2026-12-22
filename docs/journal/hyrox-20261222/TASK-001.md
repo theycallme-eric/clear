@@ -44,3 +44,26 @@ passed 28/28 on unchanged rerun after one public-gallery navigation timeout
 (27/28 first run, timing flake). Controller still owns committed index diff,
 full checks, canonical SHA recording and independent review. Owner visual UAT
 remains separate. No backend or downstream journey was verified here.
+
+## Repair round 1
+
+Controller verification at 11f4b23cc08e294c17eb9570dd494c65aa85b471
+found four guards missed by the initial focused checks. The day form, cancel,
+save and calendar Today action now rely on native focus for scrolling. Run
+facts and anchors use the current data font role. The folder bleed selects
+its own attached body without targeting the vendor Card class. The frame,
+angle and clip geometry are unchanged. Replaced every direct browser
+navigation in the gallery spec with the project's axe-scanning visit fixture.
+
+`npm test -- src/test/design-system-0.9.7.test.tsx src/test/design-system-097-deprecations.test.ts src/test/e2e-harness.test.ts`
+passed all 68 checks. Typecheck, lint:ds, index --check (82) and git diff --check
+passed. First locked browser retry timed out acquiring the host lock before
+running tests.
+
+The acquired lock run passed 6/7. Axe found duplicate Choose focus landmarks
+when both workout library states rendered together. Changed the related
+choice sets to named control groups, retaining labels, controls and layout.
+Locked `npm run e2e -- --grep @hx-gallery` passed 7/7 with all visit scans
+after that correction. Typecheck, guards and lint:ds above preceded the
+grouping change. Controller to repeat full verification and pin the repaired
+commit (the earlier add-only journal lookup identifies initial adoption only).

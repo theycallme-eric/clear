@@ -1,7 +1,7 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 
 for (const width of [390, 320]) for (const skin of ['clear', 'mono']) {
-  test(`@hx-gallery attached tabs at ${width} in ${skin}`, async ({ page }) => {
+  test(`@hx-gallery attached tabs at ${width} in ${skin}`, async ({ page, visit }) => {
     await page.setViewportSize({ width, height: width === 320 ? 520 : 844 })
     await page.addInitScript(() => {
       const observer = new MutationObserver(() => {
@@ -13,7 +13,7 @@ for (const width of [390, 320]) for (const skin of ['clear', 'mono']) {
       })
       observer.observe(document, { childList: true })
     })
-    await page.goto('/gallery/app?component=FolderTabCard')
+    await visit('/gallery/app?component=FolderTabCard')
     await page.locator('.clr-dev-gallery__chrome').getByRole('radio', { name: skin, exact: true }).tap()
     await expect(page.locator('.folder-tabs__label').first()).toHaveCSS('font-size', '16px')
     for (const size of [2, 3, 4, 'long']) for (const layout of ['Inset', 'Full bleed']) {
@@ -56,9 +56,9 @@ for (const width of [390, 320]) for (const skin of ['clear', 'mono']) {
 }
 
 for (const reducedMotion of ['reduce', 'no-preference'] as const) {
-  test(`@hx-gallery day dialogs and prescriptions ${reducedMotion}`, async ({ page }) => {
+  test(`@hx-gallery day dialogs and prescriptions ${reducedMotion}`, async ({ page, visit }) => {
     await page.emulateMedia({ reducedMotion })
-    await page.goto('/gallery/app?component=FlexiblePlan')
+    await visit('/gallery/app?component=FlexiblePlan')
     await expect(page.locator('.hx-run-facts')).toContainText('5 km')
     await expect(page.locator('.hx-workout-overview')).toBeVisible()
     for (const name of [/Choose day:/, /Edit plan/]) {
@@ -83,15 +83,15 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
   })
 }
 
-test('@hx-gallery connected calendar, workout library and progress', async ({ page }) => {
-  await page.goto('/gallery/app?component=PlanCalendar')
+test('@hx-gallery connected calendar, workout library and progress', async ({ page, visit }) => {
+  await visit('/gallery/app?component=PlanCalendar')
   await page.getByRole('button', { name: /December 25/ }).tap()
   await expect(page.getByRole('button', { name: /Choose day:/ })).toBeVisible()
-  await page.goto('/gallery/app?component=WorkoutLibrary')
+  await visit('/gallery/app?component=WorkoutLibrary')
   for (const name of ['Upper body', 'Variation A', 'Upper body A 45 minutes'])
     await page.getByLabel(name, { exact: true }).or(page.getByText(name, { exact: true })).first().tap()
   await expect(page.locator('.clr-dev-gallery__stage').first().locator('.hx-workout-overview')).toContainText('Anchor')
-  await page.goto('/gallery/app?component=TrainingProgress')
+  await visit('/gallery/app?component=TrainingProgress')
   await expect(page.getByText('Running pace', { exact: true }).first()).toBeVisible()
   await expect(page.locator('.hy-progress-chart').first()).toBeVisible()
 })
