@@ -507,10 +507,24 @@ do $$
 declare
   actual integer;
 begin
-  select count(*) into actual from public.exercise_muscle_groups;
+  select count(*) into actual from public.exercise_muscle_groups
+     where exercise_id <> 'supported-calf-raise';
   if actual <> 488 then
     raise exception
-      'DATA-02: public.exercise_muscle_groups holds % rows, expected 488', actual;
+      'DATA-02: public.exercise_muscle_groups (exercise_id <> ''supported-calf-raise'') holds % rows, expected 488', actual;
+  end if;
+end;
+$$;
+
+-- Plus the calf mapping seeded with its definition.
+do $$
+declare
+  actual integer;
+begin
+  select count(*) into actual from public.exercise_muscle_groups;
+  if actual <> 489 then
+    raise exception
+      'DATA-02: public.exercise_muscle_groups holds % rows, expected 489', actual;
   end if;
 end;
 $$;

@@ -40,6 +40,7 @@
  *   supabase/migrations/20261110000030_block_movement_results.sql
  *   supabase/migrations/20261203000031_v4_additive_contracts.sql
  *   supabase/migrations/20261207000032_prepared_context_refresh.sql
+ *   supabase/migrations/20261222000033_hyrox_movements.sql
  */
 
 export type Json =

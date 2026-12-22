@@ -344,10 +344,14 @@ describe('AC-V4-020-01 the documented set names the then-current release, not V1
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('AC-V4-020-01 schema compatibility: migrations 31 and 32 stay, and everything the then-current release uses is unchanged', () => {
-  it('appends exactly the two retained migrations and edits no earlier one', () => {
+  it('appends the two retained V4 migrations then the HYROX catalog extension and edits no earlier one', () => {
     const base = git('ls-tree', '--name-only', `${THEN_CURRENT_RELEASE.commit}:supabase/migrations`).split('\n')
     const current = readdirSync(resolve(REPO_ROOT, 'supabase/migrations')).filter((file) => file.endsWith('.sql')).sort()
-    expect(current).toEqual([...base.filter((file) => file.endsWith('.sql')), ...RETAINED_MIGRATIONS])
+    expect(current).toEqual([
+      ...base.filter((file) => file.endsWith('.sql')),
+      ...RETAINED_MIGRATIONS,
+      '20261222000033_hyrox_movements.sql',
+    ])
     for (const file of base.filter((name) => name.endsWith('.sql'))) {
       expect(sha256(read(`supabase/migrations/${file}`)), file).toBe(
         sha256(gitShow(THEN_CURRENT_RELEASE.commit, `supabase/migrations/${file}`).toString('utf8')),
