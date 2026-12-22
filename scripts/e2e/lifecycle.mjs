@@ -268,6 +268,24 @@ export async function seed(client) {
       },
     ])
 
+    // The profile cascade owns cleanup. A new PR namespace gets its own users.
+    const start = new Date()
+    const today = start.toISOString().slice(0, 10)
+    const raceDate = new Date(start.getTime() + 86400000).toISOString().slice(0, 10)
+    await client.insertRows('hyrox_tracks', [{
+      id: user.id,
+      user_id: user.id,
+      time_zone: 'UTC',
+      activation_date: today,
+      plan: {
+        version: 1, contentRevision: 'standing-synthetic', preparedForStartDate: today, raceDate,
+        days: [
+          { date: today, components: [] },
+          { date: raceDate, components: [{ id: 'race', kind: 'workout', sessionKind: 'race' }] },
+        ],
+      },
+    }])
+
     await client.insertRows('saved_workouts', [
       {
         id: FIXTURE_IDS.savedWorkout[slot],

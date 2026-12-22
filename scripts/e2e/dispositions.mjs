@@ -188,6 +188,14 @@ export const TABLE_DISPOSITIONS = [
     why: 'inherits ownership through its seeded saved workout',
   },
 
+  {
+    table: 'hyrox_tracks',
+    standing: 'cross-user',
+    ownerColumn: 'user_id',
+    seeded: true,
+    why: 'the activated plan and every nested occurrence belong to one athlete',
+  },
+
   // The catalog. Shared, read-only to `authenticated`, written by the seeding
   // task with the service role — no `user_id` exists to cross.
   {

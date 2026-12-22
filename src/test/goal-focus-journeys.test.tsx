@@ -601,6 +601,7 @@ describe('REQ-015 — the recovery stayed inside its scope', () => {
       '20261203000031_v4_additive_contracts.sql',
       '20261207000032_prepared_context_refresh.sql',
       '20261222000033_hyrox_movements.sql',
+      '20261222000034_hyrox_track.sql',
     ])
   })
 })

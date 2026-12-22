@@ -41,6 +41,7 @@
  *   supabase/migrations/20261203000031_v4_additive_contracts.sql
  *   supabase/migrations/20261207000032_prepared_context_refresh.sql
  *   supabase/migrations/20261222000033_hyrox_movements.sql
+ *   supabase/migrations/20261222000034_hyrox_track.sql
  */
 
 export type Json =
@@ -308,6 +309,38 @@ export type Database = {
         Update: {
           session_focus?: Database['public']['Enums']['session_focus']
           movement_pattern?: Database['public']['Enums']['movement_pattern']
+        }
+      }
+      hyrox_tracks: {
+        Row: {
+          id: string
+          user_id: string
+          time_zone: string
+          activation_date: string
+          paused: boolean
+          revision: number
+          plan: Json
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id?: string
+          time_zone: string
+          activation_date: string
+          paused?: boolean
+          revision?: number
+          plan: Json
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          time_zone?: string
+          activation_date?: string
+          paused?: boolean
+          revision?: number
+          plan?: Json
+          created_at?: string
         }
       }
       load_anchors: {
