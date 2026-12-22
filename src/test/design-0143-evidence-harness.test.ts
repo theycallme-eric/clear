@@ -33,7 +33,7 @@ import {
   readBaselinePackages,
   VIEWPORT_OF_PROJECT,
 } from '../../e2e/design-0143/state-inventory'
-import { REQUIRED_SCREENS } from '../../e2e/required-routes'
+import { DESIGN_0143_SCREENS } from '../../e2e/required-routes'
 import { createGenerationBudget, MODEL_ROUTE } from '../../e2e/support/generation-budget'
 import { MOBILE_VIEWPORT, TABLET_VIEWPORT } from '../../playwright.config'
 import { SKINS } from '../design-system/skin'
@@ -325,7 +325,7 @@ describe('the capture schema binds a screenshot to what it shows', () => {
   it('retains historical geometry and limits current captures to four skins on phones', () => {
     const inventory = readBaselineInventory(root)
 
-    for (const { screen, route } of REQUIRED_SCREENS) {
+    for (const { screen, route } of DESIGN_0143_SCREENS) {
       expect(baselineEntry(inventory, screen, route)?.states.length, screen).toBeGreaterThan(1)
     }
     expect(baselineEntry(inventory, 'Settings', '/settings/locations')?.ownerTask).toBe('TASK-024')

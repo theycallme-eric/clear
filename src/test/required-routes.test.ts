@@ -190,6 +190,19 @@ describe('removing a required route from the router fails (REQ-010)', () => {
     },
   )
 
+  it.each([
+    ['/hyrox', '/hyrox'],
+    ['/hyrox/setup', '/hyrox/setup'],
+    ['/hyrox/day/2032-02-29', '/hyrox/day/:date'],
+    ['/hyrox/workout/unknown', '/hyrox/workout/:id'],
+    ['/hyrox/unknown', '/hyrox/:unknown/*'],
+  ])('serves %s through its own guarded HYROX route', (url, pattern) => {
+    const entry = REQUIRED_SCREENS.find(item => item.screen === 'HYROX')
+    expect(entry?.guard).toBe('protected')
+    expect([entry?.path, ...(entry?.subPaths ?? [])]).toContain(url)
+    expect(matchRoutes(routes, url)?.at(-1)?.route.path).toBe(pattern)
+  })
+
   it('fails when a fixture router drops a Settings sub-view', () => {
     const failures = unservedRequiredRoutes(
       withoutRouteFor(routes, '/settings/locations'),

@@ -62,6 +62,7 @@ import {
 import {
   useHref,
   useLinkClickHandler,
+  useLocation,
   useNavigate,
   useSearchParams,
   type To,
@@ -335,9 +336,9 @@ function ArrivingStack({ children }: { children: ReactNode }) {
  * the router's own click handling so it navigates in place and a modified
  * click still opens a tab.
  */
-function RouteAction({ to, children }: { to: To; children: ReactNode }) {
+function RouteAction({ to, children, state }: { to: To; children: ReactNode; state?: unknown }) {
   const href = useHref(to)
-  const follow = useLinkClickHandler<HTMLAnchorElement>(to)
+  const follow = useLinkClickHandler<HTMLAnchorElement>(to, { state })
 
   return (
     <TextAction
@@ -372,6 +373,7 @@ function TrainingWeek({
   week: readonly WeekDay[]
 }) {
   const trained = daysTrained(week)
+  const { search } = useLocation()
 
   const state: ViewState<readonly WeekDay[]> =
     query.state.status === 'loading' || restDays.state.status === 'loading'
@@ -385,7 +387,10 @@ function TrainingWeek({
           : viewReady(week)
 
   return (
-    <Card heading={WEEK_STRIP_LABEL}>
+    <Card
+      heading={WEEK_STRIP_LABEL}
+      meta={<RouteAction to="/hyrox" state={{ homeSearch: search }}>Open HYROX</RouteAction>}
+    >
       <div className="clr-stack clr-stack--tight">
         <StreakCount />
         <ViewStateSwitch

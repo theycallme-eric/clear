@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { REQUIRED_SCREENS } from '../../e2e/required-routes'
+import { DESIGN_0143_SCREENS } from '../../e2e/required-routes'
 
 /**
  * TASK-001 (#347) — the 0.14.3 intake baseline is a record of the before-state.
@@ -243,10 +243,10 @@ describe('0.14.3 intake baseline', () => {
     const inventory = read('route-state-inventory.json')
 
     expect(inventory.screens.map((entry: { screen: string }) => entry.screen)).toEqual(
-      REQUIRED_SCREENS.map((entry) => entry.screen),
+      DESIGN_0143_SCREENS.map((entry) => entry.screen),
     )
     for (const entry of inventory.screens) {
-      const required = REQUIRED_SCREENS.find((screen) => screen.screen === entry.screen)
+      const required = DESIGN_0143_SCREENS.find((screen) => screen.screen === entry.screen)
       expect(entry.route, entry.screen).toBe(required?.route)
       expect(entry.guard, entry.screen).toBe(required?.guard)
       for (const path of [entry.source, entry.unit, ...entry.browser]) {
