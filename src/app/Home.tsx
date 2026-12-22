@@ -7,7 +7,7 @@
  * IA's own line — `AppLayout › PageHeader + Card(Train Today/active) +
  * Card(This Week/rest) + TabbedPanel` — so the shell and its atmosphere are
  * `RootLayout`'s, `PageHeader` is `AppHeader` with the page title, semantic daily
- * regions use Cards, and collections use the system tab band and list frame.
+ * regions use Cards, and collections use the shared folder tabs and list frame.
  *
  * **One read answers three questions.** The week strip, the recent three and
  * the next-workout entry are all derivations of HIST-01's first page
@@ -76,8 +76,6 @@ import {
   Rest,
   Sliders,
   Streak as StreakGlyph,
-  TabBar,
-  TabPanel,
   TextAction,
   Zap,
 } from '../design-system/index'
@@ -140,13 +138,13 @@ import {
   ActionRow,
   ListMessage,
   PhoneFooter,
-  TabBand,
 } from '../ui/composition'
 import {
   FavoriteList,
   REMOVE_FAVORITE_FAILED,
   RemoveFavoriteDialog,
 } from '../ui/favorite-list'
+import { FolderTabCard, TabPanel } from '../ui/folder-tabs'
 import { HeadingSection } from '../ui/Heading'
 import { HistoryList } from '../ui/history-list'
 import { useArrivalStagger } from '../ui/motion'
@@ -705,8 +703,8 @@ function NextWorkoutEntry({
  * Tabs rather than two stacked cards because the two answer the same question
  * from different sides — what happened lately, and what the user chose to keep
  * — and a phone screen that showed both at once would bury the second. The
- * tablist is the export's `TabBar`, so the ARIA tabs pattern, its keyboard
- * behaviour and its overflow are the design system's rather than this screen's.
+ * shared folder owns wrapping and keyboard navigation. Its Card turns the
+ * panel Cards into ruled heading groups within a single frame.
  *
  * The panels do **not** share a query. Recents are a derivation of HIST-01's
  * page, which Home already read; favorites are their own read, for the same
@@ -739,22 +737,19 @@ function WorkoutTabs({
   }
 
   return (
-    <div className="clr-stack clr-stack--tight">
-      <TabBand>
-        <TabBar
-          tabs={[RECENT_WORKOUTS_LABEL, FAVORITES_LABEL]}
-          active={active}
-          onChange={select}
-          idBase={idBase}
-        />
-      </TabBand>
-        <TabPanel idBase={idBase} index={0} active={active}>
-          <RecentWorkouts query={query} entries={entries} />
-        </TabPanel>
-        <TabPanel idBase={idBase} index={1} active={active}>
-          <FavoriteWorkouts />
-        </TabPanel>
-    </div>
+    <FolderTabCard
+      tabs={[RECENT_WORKOUTS_LABEL, FAVORITES_LABEL]}
+      active={active}
+      onChange={select}
+      idBase={idBase}
+    >
+      <TabPanel idBase={idBase} index={0} active={active}>
+        <RecentWorkouts query={query} entries={entries} />
+      </TabPanel>
+      <TabPanel idBase={idBase} index={1} active={active}>
+        <FavoriteWorkouts />
+      </TabPanel>
+    </FolderTabCard>
   )
 }
 

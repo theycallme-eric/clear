@@ -42,6 +42,7 @@ import {
 } from './Home'
 import { createTestRouter } from './router'
 import { REMOVE_FAVORITE_CONFIRM, REMOVE_FAVORITE_LABEL } from '../ui/favorite-list'
+import * as folderTabs from '../ui/folder-tabs'
 import { WorkoutExperiencePresentationProvider } from '../ui/workout-experience-presentation'
 import type { RestDayClient } from '../data/rest-days'
 import type { RestDayMark } from '../state/schemas'
@@ -57,7 +58,7 @@ describe('Home', () => {
     expect(screen.getByRole('button', { name: 'Generate workout' }).closest('.clr-footer')).not.toBeNull()
     expect(screen.queryByRole('button', { name: 'Quick start' })).not.toBeInTheDocument()
     expect(await screen.findByText('No workouts yet')).toBeInTheDocument()
-    expect(screen.getByRole('tablist').closest('.clr-band')).not.toBeNull()
+    expect(screen.getByRole('tablist').closest('.folder-tab-card')).not.toBeNull()
     expect(screen.getByRole('list', { name: 'This week' }).children).toHaveLength(7)
 
     const trainToday = screen.getByRole('heading', { name: 'Train today' }).closest('.clr-card')
@@ -732,6 +733,28 @@ describe('Home on the 0.14.3 hierarchy (REQ-018, REQ-009)', () => {
     expect(within(cardOf('Train today')).queryAllByRole('button')).toHaveLength(0)
   })
 
+  it('keeps Recent selected when a disabled Favorites tab is clicked or reached by arrow', async () => {
+    // Both destinations currently ship enabled. Supply the disabled item only
+    // at the shared owner boundary, retaining the real tab and Home router.
+    const Attached = folderTabs.FolderTabCard
+    vi.spyOn(folderTabs, 'FolderTabCard').mockImplementation(({ tabs = [], ...props }) => (
+      <Attached {...props} tabs={[tabs[0], { label: 'Favorites', disabled: true }]} />
+    ))
+    const user = userEvent.setup()
+    await populatedHome()
+    const recent = screen.getByRole('tab', { name: 'Recent workouts' })
+    const favorites = screen.getByRole('tab', { name: 'Favorites' })
+    expect(favorites).toBeDisabled()
+    expect(favorites).toHaveAttribute('aria-disabled', 'true')
+    await user.click(favorites)
+    expect(recent).toHaveAttribute('aria-selected', 'true')
+    recent.focus()
+    await user.keyboard('{ArrowRight}')
+    expect(recent).toHaveFocus()
+    expect(recent).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Recent workouts')
+  })
+
   it('keeps the tabs, and adds nothing from the package’s worked example', async () => {
     await populatedHome()
 
@@ -739,8 +762,11 @@ describe('Home on the 0.14.3 hierarchy (REQ-018, REQ-009)', () => {
       'Recent workouts',
       'Favorites',
     ])
-    expect(screen.getByRole('tablist').closest('.clr-band')).not.toBeNull()
-    expect(screen.getByRole('tablist').closest('.clr-card')).toBeNull()
+    expect(screen.getByRole('tablist').closest('.folder-tab-card')).not.toBeNull()
+    const frame = cardOf('Recent workouts')
+    expect(frame).toContainElement(screen.getByRole('tablist'))
+    expect(frame).toContainElement(screen.getByRole('tabpanel'))
+    expect(frame.querySelectorAll('.clr-card')).toHaveLength(0)
 
     for (const placeholder of [
       /view all/i,
