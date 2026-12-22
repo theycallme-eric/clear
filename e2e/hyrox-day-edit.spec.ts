@@ -89,8 +89,12 @@ test('@hx-day-edit split previews, blocked dates, cancellation, keyboard and sta
   await page.keyboard.press('Tab')
   await expect(button(page, 'Review latest')).toBeFocused()
   await expect(target).toHaveValue(date(today, 1))
+  const resume = await holdRefresh(page)
   await save.tap()
+  await expect(edit).toHaveCount(0)
+  resume()
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(edit).toBeFocused()
   expect(attempts).toEqual([attempts[0], attempts[0]])
   expect(row.plan.days[0].components).toMatchObject([{ ...strength, focus: 'lower', variant: 'B',
     chosenMinutes: 45, strengthId: 'HXS-LOWER-B-45' }])
@@ -246,3 +250,47 @@ test('@hx-day-edit shared edits apply to one occurrence and respect away dates',
   expect(row.plan.days[0].components).toEqual([run])
   expect(row.plan.days[1].components).toEqual([{ ...strength, originalScheduledDate: today }])
 })
+
+
+// Keep the actual query loading state visible until the old trigger unmounts.
+async function holdRefresh(page: Page) {
+  let resume!: () => void
+  const pending = new Promise<void>(resolve => { resume = resolve })
+  await page.route(/\/rest\/v1\/hyrox_tracks\?/, async route => {
+    if (route.request().method() === 'GET') await pending
+    await route.fallback()
+  })
+  return resume
+}
+
+for (const leave of [false, true]) {
+  test('@hx-day-edit review dismissal ' + (leave ? 'respects navigation' : 'returns focus after refresh'), async ({
+    page, visit, baseURL,
+  }) => {
+    const { attempts } = await fixture(page, baseURL!)
+    await visit(path)
+    const edit = button(page, 'Edit plan')
+    await edit.tap()
+    await button(page, 'Split day').tap()
+    await button(page, 'Save changes').tap()
+    await button(page, 'Review latest').tap()
+    await expect(page.getByRole('dialog')).toContainText('Review your draft')
+    const resume = await holdRefresh(page)
+    await button(page, 'Cancel').tap()
+    await expect(edit).toHaveCount(0)
+    if (leave) {
+      await button(page, 'Back to HYROX').tap()
+      await expect(page).toHaveURL(/\/hyrox\?/)
+    }
+    resume()
+    if (leave) {
+      await page.goBack()
+      await expect(page).toHaveURL(new RegExp(path))
+      await expect(edit).toBeVisible()
+      await expect(edit).not.toBeFocused()
+    } else {
+      await expect(edit).toBeFocused()
+    }
+    expect(attempts).toHaveLength(1)
+  })
+}

@@ -10,12 +10,14 @@ import { loadTrack } from './access'
 import { loadActivities, withActivities } from './activity-access'
 import type { DaySlotProps } from './DaySlots'
 import { credit, prepare, split, type Draft, type Entry } from './edit-plan'
+import { useEditReturn } from './edit-plan-focus'
 import { EditPlanStrength } from './EditPlanStrength'
 
 export function EditSlot(props: DaySlotProps) {
   const [editing, setEditing] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const { day, track, state, readOnly } = props
+  const requestReturn = useEditReturn(track.id, trigger)
   const outside = props.activities.some(a => !a.track_id && !a.voided && a.actual.date === day)
   if (!outside && (readOnly || day >= track.plan.raceDate || !state.knownDates.includes(day))) return null
   return <>
@@ -23,11 +25,11 @@ export function EditSlot(props: DaySlotProps) {
       onClick={() => setEditing(true)} />
     {editing && <Editor {...props} finish={refresh => {
       setEditing(false)
-      trigger.current?.focus()
       if (refresh) {
+        requestReturn()
         props.reloadActivities()
         props.reload()
-      }
+      } else trigger.current?.focus()
     }} />}
   </>
 }
