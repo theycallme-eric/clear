@@ -55,32 +55,60 @@ for (const width of [390, 320]) for (const skin of ['clear', 'mono']) {
   })
 }
 
-for (const reducedMotion of ['reduce', 'no-preference'] as const) {
-  test(`@hx-gallery day dialogs and prescriptions ${reducedMotion}`, async ({ page, visit }) => {
-    await page.emulateMedia({ reducedMotion })
+for (const mode of ['reduce', 'no-preference', 'animation events'] as const) {
+  test(`@hx-gallery day dialogs and prescriptions ${mode}`, async ({ page, visit }) => {
+    // Dialog closes on a 200 ms JS timer. A slow compositor can deliver no
+    // animationstart before teardown. Run the same Escape with the timer
+    // paused as well, so the browser must also dispatch both CSS events.
+    const now = Date.now()
+    if (mode === 'animation events') await page.clock.install({ time: now - 60_000 })
+    await page.emulateMedia({ reducedMotion: mode === 'reduce' ? 'reduce' : 'no-preference' })
     await visit('/gallery/app?component=FlexiblePlan')
     await expect(page.locator('.hx-run-facts')).toContainText('5 km')
     await expect(page.locator('.hx-workout-overview')).toBeVisible()
+    if (mode === 'animation events') await page.clock.pauseAt(now)
+    await page.evaluate(() => {
+      document.addEventListener('animationstart', event => {
+        if (event.target instanceof Element && event.target.matches('dialog > .clr-bleed'))
+          document.body.dataset.motion = event.animationName
+      })
+    })
+    const body = page.locator('body')
     for (const name of [/Choose day:/, /Edit plan/]) {
       const opener = page.locator('.clr-dev-gallery__stage').first().getByRole('button', { name })
-      await page.evaluate(() => {
-        document.body.dataset.motion = ''
-        document.addEventListener('animationstart', event => {
-          if (event.target instanceof Element && event.target.matches('dialog > .clr-bleed'))
-            document.body.dataset.motion += event.animationName
-        })
-      })
+      await body.evaluate(el => { el.dataset.motion = '' })
       await opener.focus()
       await page.keyboard.press('Enter')
       const dialog = page.locator('dialog:modal')
       await expect(dialog).toBeVisible()
       await expect(dialog.getByRole('heading', { level: 2 })).toHaveCount(1)
       await expect(dialog.getByRole('heading', { level: 3 }).first()).toBeVisible()
-      if (reducedMotion === 'no-preference') await expect(page.locator('body')).toHaveAttribute('data-motion', /clr-phosphor-in/)
+      if (mode !== 'reduce') await expect(body).toHaveAttribute('data-motion', 'clr-phosphor-in')
+      else await expect(dialog.locator('> .clr-bleed')).toHaveCSS('animation-name', 'none')
+      if (mode === 'no-preference') {
+        // Capture the live CSS animation on the real, unpaused dismissal.
+        await dialog.evaluate(el => {
+          document.body.dataset.exit = ''
+          const observer = new MutationObserver(() => {
+            if (!el.classList.contains('clr-dialog--closing')) return
+            const animations = el.querySelector(':scope > .clr-bleed')!.getAnimations()
+            document.body.dataset.exit = animations
+              .flatMap(a => a instanceof CSSAnimation && a.playState === 'running' ? [a.animationName] : []).join()
+          })
+          observer.observe(el, { attributeFilter: ['class'] })
+          el.addEventListener('close', () => observer.disconnect(), { once: true })
+        })
+      }
       await page.keyboard.press('Escape')
+      if (mode === 'animation events') {
+        await expect(body).toHaveAttribute('data-motion', 'clr-phosphor-out')
+        await expect(dialog).toBeVisible()
+        await page.clock.runFor(200)
+      }
       await expect(dialog).toHaveCount(0)
       await expect(opener).toBeFocused()
-      await expect(page.locator('body')).toHaveAttribute('data-motion', reducedMotion === 'reduce' ? /^$/ : /clr-phosphor-out/)
+      if (mode === 'no-preference') await expect(body).toHaveAttribute('data-exit', 'clr-phosphor-out')
+      if (mode === 'reduce') await expect(body).toHaveAttribute('data-motion', '')
     }
   })
 }

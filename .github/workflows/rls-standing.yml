@@ -11,7 +11,7 @@ name: Standing RLS
 #   * each pull request gets its own namespace, so concurrent runs cannot
 #     delete each other's users;
 #   * it resets before and after, including failure, and sweeps namespaces
-#     abandoned by cancelled runs.
+#     abandoned by cancelled runs outside the HYROX integration branch.
 #
 # This is separate from `e2e.yml` so a pull-request event cannot emit skipped
 # rows for the required deployment-triggered Preview E2E context.
@@ -54,9 +54,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      # Select a secret NAME first. A missing HYROX value cannot fall back to
+      # the default backend. Only this integration branch uses the test project.
+      SUPABASE_URL: ${{ secrets[github.base_ref == 'build/hyrox-2026-12-22' && 'HYROX_SUPABASE_URL' || 'SUPABASE_URL'] }}
+      SUPABASE_ANON_KEY: ${{ secrets[github.base_ref == 'build/hyrox-2026-12-22' && 'HYROX_SUPABASE_ANON_KEY' || 'SUPABASE_ANON_KEY'] }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets[github.base_ref == 'build/hyrox-2026-12-22' && 'HYROX_SUPABASE_SERVICE_ROLE_KEY' || 'SUPABASE_SERVICE_ROLE_KEY'] }}
       # Its own users and its own primary keys, derived from this number. Two
       # pull requests can be tested at the same moment without either one's
       # seed deleting the other's users mid-run.
@@ -73,17 +75,49 @@ jobs:
 
       - run: npx playwright install --with-deps chromium
 
-      # `--stale` also removes harness users abandoned by namespaces that will
-      # never run again — a cancelled job's pull request number does not come
-      # round twice, so nothing else knows their addresses.
-      - name: Start from a clean namespace, and clear abandoned ones
-        run: npm run e2e:reset -- --stale
+      - name: Verify the isolated HYROX target before any fixture operation
+        id: target
+        run: |
+          if [[ "$GITHUB_BASE_REF" == 'build/hyrox-2026-12-22' ]]; then
+            node --input-type=module <<'JS'
+          import { createHash } from 'node:crypto'
+          import { requireE2eEnv } from './scripts/e2e/env.mjs'
+          const { SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY } = process.env
+          const { url, anonKey, serviceRoleKey } = requireE2eEnv()
+          const digest = createHash('sha256').update(url).digest('hex')
+          if (url !== SUPABASE_URL || anonKey !== SUPABASE_ANON_KEY ||
+              serviceRoleKey !== SUPABASE_SERVICE_ROLE_KEY || anonKey === serviceRoleKey ||
+              digest !== 'ac385a8e338f2f2b2564a3d8a07db976cf897870a79ac4b31cf8f9e1705f704b') {
+            throw new Error('Refusing to run HYROX fixtures outside the designated test project')
+          }
+          for (const [key, role] of [[anonKey, 'anon'], [serviceRoleKey, 'service_role']]) {
+            let claims
+            try {
+              claims = JSON.parse(Buffer.from(key.split('.')[1], 'base64url').toString())
+            } catch {
+              throw new Error('Invalid HYROX test credential format')
+            }
+            if (claims?.role !== role || claims?.ref !== new URL(url).hostname.split('.')[0]) {
+              throw new Error('Mismatched HYROX test credential')
+            }
+          }
+          JS
+            echo 'Verified isolated HYROX project and role bindings'
+          fi
+
+      - name: Start with a clean PR namespace
+        run: |
+          if [[ "$GITHUB_BASE_REF" == 'build/hyrox-2026-12-22' ]]; then
+            npm run e2e:reset
+          else
+            npm run e2e:reset -- --stale
+          fi
 
       - name: Prove cross-user read and write denial on every user table
         run: npx playwright test e2e/rls.spec.ts --project=mobile
 
       - name: Leave no persistent test data behind
-        if: always()
+        if: always() && steps.target.outcome == 'success'
         run: npm run e2e:reset
 
       - uses: actions/upload-artifact@v4
