@@ -1,0 +1,167 @@
+{
+  "version": 1,
+  "contentRevision": "synthetic",
+  "preparedForStartDate": "2028-02-25",
+  "raceDate": "2028-03-08",
+  "goal": "Synthetic validation example",
+  "lateEntryDates": [
+    "2028-03-03"
+  ],
+  "anchors": [
+    {
+      "componentId": "shared-0",
+      "date": "2028-02-25"
+    },
+    {
+      "componentId": "shared-4",
+      "date": "2028-02-29"
+    },
+    {
+      "componentId": "shared-7",
+      "date": "2028-03-03"
+    },
+    {
+      "componentId": "shared-11",
+      "date": "2028-03-07"
+    }
+  ],
+  "days": [
+    {
+      "date": "2028-02-25",
+      "components": [
+        {
+          "id": "shared-0",
+          "kind": "run",
+          "purpose": "long-easy",
+          "group": true,
+          "targetKm": 4,
+          "effort": "Easy",
+          "display": {
+            "zone": "Easy"
+          },
+          "instructions": [
+            "Keep it conversational."
+          ]
+        }
+      ],
+      "shared": true
+    },
+    {
+      "date": "2028-02-26",
+      "components": [],
+      "away": true,
+      "availableFor": [
+        "run"
+      ]
+    },
+    {
+      "date": "2028-02-27",
+      "components": [
+        {
+          "id": "strength",
+          "kind": "workout",
+          "sessionKind": "strength",
+          "strengthId": "lift",
+          "focus": "upper",
+          "variant": "A",
+          "chosenMinutes": 30,
+          "originalScheduledDate": "2028-02-26",
+          "doseOverrides": {
+            "mainSetsCap": 2,
+            "omitOptionalPractice": true
+          }
+        }
+      ]
+    },
+    {
+      "date": "2028-02-28",
+      "components": []
+    },
+    {
+      "date": "2028-02-29",
+      "components": [
+        {
+          "id": "shared-4",
+          "kind": "workout",
+          "sessionKind": "hybrid",
+          "hybridId": "practice",
+          "roundsOrSegments": 2,
+          "embeddedRunning": true
+        }
+      ],
+      "shared": true
+    },
+    {
+      "date": "2028-03-01",
+      "components": [
+        {
+          "id": "optional",
+          "kind": "run",
+          "optional": true,
+          "purpose": "easy",
+          "targetMinutes": 10
+        }
+      ]
+    },
+    {
+      "date": "2028-03-02",
+      "components": []
+    },
+    {
+      "date": "2028-03-03",
+      "components": [
+        {
+          "id": "shared-7",
+          "kind": "run",
+          "purpose": "long-easy",
+          "group": true,
+          "targetKm": 4,
+          "effort": "Easy",
+          "display": {
+            "zone": "Easy"
+          },
+          "instructions": [
+            "Keep it conversational."
+          ]
+        }
+      ],
+      "shared": true
+    },
+    {
+      "date": "2028-03-04",
+      "components": []
+    },
+    {
+      "date": "2028-03-05",
+      "components": []
+    },
+    {
+      "date": "2028-03-06",
+      "components": []
+    },
+    {
+      "date": "2028-03-07",
+      "components": [
+        {
+          "id": "shared-11",
+          "kind": "workout",
+          "sessionKind": "hybrid",
+          "hybridId": "practice",
+          "roundsOrSegments": 2,
+          "embeddedRunning": true
+        }
+      ],
+      "shared": true
+    },
+    {
+      "date": "2028-03-08",
+      "components": [
+        {
+          "id": "race",
+          "kind": "workout",
+          "sessionKind": "race"
+        }
+      ]
+    }
+  ]
+}

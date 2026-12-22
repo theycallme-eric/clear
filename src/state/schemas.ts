@@ -2535,3 +2535,54 @@ export type ObservationIdentity = z.infer<typeof observationIdentitySchema>
 export type PreparedContextRecord = z.infer<typeof preparedContextRecordSchema>
 export type TrainingContextRefresh = z.infer<typeof trainingContextRefreshSchema>
 export type TrainingContextOutcome = z.infer<typeof trainingContextOutcomeSchema>
+
+// HYROX v1 file vocabulary belongs to the authored import format, independent of SQL enums.
+export const hyroxCivilDateSchema = z.iso.date().refine(date => !date.startsWith('0000'))
+const hyroxText = z.string().max(20000).refine(value => value.trim().length > 0)
+const hyroxId = hyroxText.refine(value => value.trim() === value)
+const hyroxDuration = z.union([z.literal(30), z.literal(45), z.literal(60)])
+const hyroxCommon = {
+  id: hyroxId, originalScheduledDate: hyroxCivilDateSchema.optional(), title: hyroxText.optional(),
+  instructions: z.array(hyroxText).optional(), optional: z.boolean().optional(),
+}
+const hyroxRun = z.strictObject({
+  ...hyroxCommon, kind: z.literal('run'), purpose: hyroxText, group: z.boolean().optional(),
+  targetKm: z.number().positive().optional(), targetMinutes: z.number().positive().optional(),
+  effort: hyroxText.optional(), shorten: hyroxText.optional(), note: hyroxText.optional(),
+  includesWarmupCooldown: z.boolean().optional(),
+  display: z.strictObject({
+    zone: hyroxText, intervals: hyroxText, recovery: hyroxText, warmup: hyroxText, cooldown: hyroxText, pace: hyroxText,
+  }).partial().optional(),
+}).refine(c => c.targetKm !== undefined || c.targetMinutes !== undefined, 'Missing run target')
+const hyroxWorkout = { ...hyroxCommon, kind: z.literal('workout') }
+const hyroxStrength = z.strictObject({
+  ...hyroxWorkout, sessionKind: z.literal('strength'), strengthId: hyroxId,
+  focus: z.enum(['upper', 'lower', 'full_body']), variant: z.enum(['A', 'B', 'C']),
+  chosenMinutes: hyroxDuration, suggestedMinutes: hyroxDuration.optional(),
+  doseOverrides: z.strictObject({
+    mainSetsCap: z.int().positive().optional(), omitOptionalPractice: z.boolean().optional(),
+  }).optional(),
+})
+const hyroxHybrid = z.strictObject({
+  ...hyroxWorkout, sessionKind: z.literal('hybrid'), hybridId: hyroxId,
+  roundsOrSegments: z.int().positive(), modifier: hyroxText.optional(), embeddedRunning: z.boolean(),
+})
+const hyroxExternal = z.strictObject({
+  ...hyroxWorkout, sessionKind: z.literal('external'), title: hyroxText, lifting: z.boolean(),
+  chosenMinutes: z.number().positive().optional(),
+})
+const hyroxRace = z.strictObject({
+  ...hyroxWorkout, sessionKind: z.literal('race'), optional: z.literal(false).optional(),
+})
+export const hyroxPreparedPlanSchema = z.strictObject({
+  version: z.literal(1), contentRevision: hyroxId, preparedForStartDate: hyroxCivilDateSchema, raceDate: hyroxCivilDateSchema,
+  goal: hyroxText.optional(), lateEntryDates: z.array(hyroxCivilDateSchema).optional(),
+  anchors: z.array(z.strictObject({ componentId: hyroxId, date: hyroxCivilDateSchema })).optional(),
+  days: z.array(z.strictObject({
+    date: hyroxCivilDateSchema, away: z.boolean().optional(), shared: z.boolean().optional(),
+    availableFor: z.array(z.enum(['run', 'workout'])).optional(),
+    components: z.array(z.union([hyroxRun, hyroxStrength, hyroxHybrid, hyroxExternal, hyroxRace])).max(2),
+  })).nonempty(),
+})
+
+export type HyroxPreparedPlan = z.infer<typeof hyroxPreparedPlanSchema>
