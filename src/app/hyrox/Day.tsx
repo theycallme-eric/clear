@@ -30,7 +30,7 @@ function DayContent(props: DaySlotProps) {
   return (
     <div className="hy-stack hyrox-calendar-route" style={{ overflowWrap: 'anywhere' }}>
       {readOnly && <p className="hy-note">{track.paused && props.today <= track.plan.raceDate
-        ? 'Track paused. Resume in track settings to record changes.'
+        ? 'Track paused. Resume in track settings to record new sessions.'
         : 'Preparation ended. Saved instructions and history remain available.'}</p>}
       <div ref={picker} className="hx-day-navigation">
         <DayPicker date={day} state={state} onDate={openDay} />
@@ -55,7 +55,8 @@ function DayContent(props: DaySlotProps) {
           </Card>
         )
       })}
-      {!sessions.length && <Card heading={scheduled ? 'Rest' : 'Outside plan'} />}
+      {!sessions.length && <Card heading={scheduled ? 'Rest'
+        : day >= track.activation_date && day < track.plan.raceDate ? 'Unplanned' : 'Outside plan'} />}
       <OutsideActivitySlot {...props} />
     </div>
   )

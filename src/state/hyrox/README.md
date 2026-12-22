@@ -66,3 +66,12 @@ A class occupying a workout slot uses `sessionKind: "external"`, a title, a
 boolean lifting flag and optionally positive chosenMinutes. Use `sessionKind: "race"`
 alone on the final day, with no duration, strength or hybrid fields. For strength
 use an exact [current recipe](recipes.ts) and matching focus, variant and minutes.
+
+## Lifecycle and coverage
+
+Setup omits empty `availableFor` arrays on imported rest days. In the persisted
+plan, a day with both `components: []` and `availableFor: []` is unplanned.
+A later race date needs these consecutive empty dates to satisfy v1 coverage.
+Keep them out of the calendar's known dates and split suggestions. Never derive
+work, rest or a taper from the extension. Changing an anchor marks or unmarks
+the whole dated session day. It does not move a session or create a series.

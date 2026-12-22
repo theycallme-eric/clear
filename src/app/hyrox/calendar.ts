@@ -30,7 +30,8 @@ export function calendarState(track: HyroxTrack, records: readonly HyroxActivity
   const days = projectSchedule(track.plan, track.activation_date)
   return {
     next: 1,
-    knownDates: days.map(day => day.date),
+    // Empty availability on an empty day is reserved for a race extension.
+    knownDates: days.filter(day => day.components.length || day.availableFor?.length !== 0).map(day => day.date),
     sessions: days.flatMap(day => day.components.map(c => session(c, day.date, day.shared))),
     activities: records.flatMap(row => {
       if (row.user_id !== track.user_id || row.track_id !== track.id || !row.component_id || row.voided) return []
