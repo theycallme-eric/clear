@@ -1,0 +1,24 @@
+/* New shared folder composition, using CLEAR's cut and filled-ring recipe.
+   The local gap adapter is necessary because TabBar's inline gap is not exposed. */
+/* Smaller native label role; visible wrapped rows replace overflow scrolling. */
+.folder-tabs{position:relative;min-width:0;width:100%;--folder-cut:var(--folder-bottom-cut,var(--chamfer-lg));--label-sm-size:var(--folder-label-size);--label-xs-size:var(--folder-label-size);--label-sm-line-height:var(--label-xs-line-height)}
+.folder-tabs [role=tablist]{gap:0!important;width:100%!important;flex-wrap:wrap}
+.folder-tabs [role=tab]{flex:1 0 auto!important;min-width:0;max-width:100%}
+.folder-tabs--rows [role=tab]{flex-basis:50%!important;box-sizing:border-box}
+.folder-tabs__measure{position:absolute;inset-inline:0;top:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none;display:flex}
+.folder-tabs__probe{flex:0 0 auto;font-family:var(--font-data);font-size:var(--folder-label-size);font-weight:var(--font-weight-bold);letter-spacing:var(--tracking-data);text-transform:uppercase;white-space:nowrap;padding-inline:var(--spacing-300);box-sizing:border-box}
+.folder-tabs .clr-rail__scroller{overflow:visible}
+.folder-tabs .clr-rail__cue{display:none!important}
+.folder-tabs__label{display:block;max-width:100%;padding-inline:var(--spacing-300);white-space:normal;overflow-wrap:anywhere;text-align:center;box-sizing:border-box;font-size:var(--label-xs-size);line-height:var(--label-xs-line-height)}
+.folder-tabs__contour{position:absolute;inset:0;pointer-events:none;overflow:visible;filter:drop-shadow(0 0 var(--emit-near) rgb(from var(--border-card) r g b / .8)) drop-shadow(0 0 var(--emit-far) rgb(from var(--border-card) r g b / .35))}
+.folder-tabs__paint{fill:var(--border-card);stroke:none}
+.folder-tabs__behavior{position:relative}
+.folder-tab-card-owner{--folder-diagonal-ratio:1;--folder-bottom-cut:var(--chamfer-lg);--folder-cut:var(--folder-bottom-cut);--folder-cut-x:calc(var(--folder-cut)*var(--folder-diagonal-ratio));--folder-cut-y:var(--folder-cut);min-width:0}
+.folder-tab-card-owner:has(.folder-tab-card.clr-chamfer--sm){--folder-bottom-cut:var(--chamfer-sm)}
+.folder-tab-card-owner:has(.folder-tab-card.clr-chamfer--md){--folder-bottom-cut:var(--chamfer-md)}
+.folder-tab-card-owner:has(.folder-tab-card.clr-chamfer--lg){--folder-bottom-cut:var(--chamfer-lg)}
+.clr-card__body.folder-tab-card{clip-path:polygon(0 0,calc(100% - var(--folder-cut-x)) 0,100% var(--folder-cut-y),100% calc(100% - var(--folder-cut-y)),calc(100% - var(--folder-cut-x)) 100%,0 100%)}
+.clr-card__body.folder-tab-card::before{clip-path:polygon(0 0,calc(100% - calc(var(--folder-cut-x) - var(--border-width) * .414)) 0,100% calc(var(--folder-cut-y) - var(--border-width) * .414),100% calc(100% - calc(var(--folder-cut-y) - var(--border-width) * .414)),calc(100% - calc(var(--folder-cut-x) - var(--border-width) * .414)) 100%,0 100%)}
+.clr-card__body.folder-tab-card::after{clip-path:polygon(evenodd,0 0,calc(100% - var(--folder-cut-x)) 0,100% var(--folder-cut-y),100% calc(100% - var(--folder-cut-y)),calc(100% - var(--folder-cut-x)) 100%,0 100%,0 0,var(--border-width) var(--border-width),var(--border-width) calc(100% - var(--border-width)),calc(100% - var(--border-width) - calc(var(--folder-cut-x) - var(--border-width) * .414)) calc(100% - var(--border-width)),calc(100% - var(--border-width)) calc(100% - var(--border-width) - calc(var(--folder-cut-y) - var(--border-width) * .414)),calc(100% - var(--border-width)) calc(var(--border-width) + calc(var(--folder-cut-y) - var(--border-width) * .414)),calc(100% - var(--border-width) - calc(var(--folder-cut-x) - var(--border-width) * .414)) var(--border-width),var(--border-width) var(--border-width))}
+.folder-tab-card-owner .clr-bleed:has(.folder-tab-card)::before{background:var(--border-card);clip-path:polygon(evenodd,0 0,calc(100% - var(--folder-cut-x)) 0,100% var(--folder-cut-y),100% calc(100% - var(--folder-cut-y)),calc(100% - var(--folder-cut-x)) 100%,0 100%,0 0,var(--border-width) var(--border-width),var(--border-width) calc(100% - var(--border-width)),calc(100% - var(--border-width) - calc(var(--folder-cut-x) - var(--border-width) * .414)) calc(100% - var(--border-width)),calc(100% - var(--border-width)) calc(100% - var(--border-width) - calc(var(--folder-cut-y) - var(--border-width) * .414)),calc(100% - var(--border-width)) calc(var(--border-width) + calc(var(--folder-cut-y) - var(--border-width) * .414)),calc(100% - var(--border-width) - calc(var(--folder-cut-x) - var(--border-width) * .414)) var(--border-width),var(--border-width) var(--border-width))}
+.folder-tab-card__content{padding:var(--spacing-400);padding-bottom:max(var(--spacing-400),calc(var(--folder-cut) + var(--spacing-400)*.414));min-width:0}

@@ -1,0 +1,30 @@
+import {Heading,HeadingLevelProvider} from '../Heading';
+import {useState} from 'react';
+import {Button,Chip,Input} from '../../design-system/index';
+import {AppDialog} from '../app-dialog';
+import {CollapsibleSection} from '../collapsible-section';
+import {addDays,addSession,changeWorkout,FOCUS_LABELS,isDone,moveSession,onDate,shortDate,undoActivity,validatePlan,type FlexState,type Focus,type Kind,type Session} from './flexible-plan-model';
+
+export function DayEditDialog({open,date,state,commit,onClose}:{open:boolean;date:string;state:FlexState;commit:(op:(s:FlexState)=>FlexState,message:string)=>Promise<void>;onClose:()=>void}){
+ const [draft,setDraft]=useState(state),[error,setError]=useState(''),[saving,setSaving]=useState(false),[base,setBase]=useState(()=>JSON.stringify(state));
+ const [add,setAdd]=useState({kind:'run' as Kind,date,title:'Easy run',minutes:'20',focus:'upper' as Focus,variant:'A'});
+ const [editing,setEditing]=useState(open ? date : null);
+ if(editing !== (open ? date : null)){
+   setEditing(open ? date : null);
+   if(open){
+     setDraft(state);setBase(JSON.stringify(state));setError('');
+     setAdd({kind:'run',date,title:'Easy run',minutes:'20',focus:'upper',variant:'A'});
+   }
+ }
+ function stage(op:(s:FlexState)=>FlexState){try{const next=op(draft);validatePlan(next);setDraft(next);setError('')}catch(e){setError((e as Error).message)}}
+ function workout(c:Session,change:Partial<{focus:Focus;variant:string;minutes:number}>){stage(s=>changeWorkout(s,c.id,{focus:c.focus||'full_body',variant:c.variant||'A',minutes:c.minutes||45,...change}))}
+ async function save(){setSaving(true);try{await commit(current=>{if(JSON.stringify(current)!==base)throw Error('The plan changed while editing. Cancel and reopen to use the latest plan.');return validatePlan(draft)},'Plan changes saved.');onClose()}catch(e){setError((e as Error).message)}finally{setSaving(false)}}
+ const sessions=onDate(state,date),pending=sessions.filter(c=>!isDone(draft,c.id));
+ return <AppDialog open={open} title="Edit day" onClose={()=>{if(!saving)onClose()}} actions={<><Button disabled={saving} onClick={onClose}>Cancel</Button><Button variant="primary" loading={saving} onClick={save}>Save changes</Button></>}><HeadingLevelProvider level={3}><div className="hy-stack hx-day-editor">
+  {sessions.length===2&&pending.length>0&&<Button disabled={saving} onClick={()=>stage(s=>{const c=pending.find(c=>c.kind==='run')||pending[0];const target=Array.from({length:7},(_,i)=>addDays(date,i+1)).find(d=>!s.sessions.some(other=>other.kind===c.kind&&other.date===d));if(!target)throw Error('Choose a free destination using the session date.');return moveSession(s,c.id,target)})}>Split day</Button>}
+  {sessions.map(original=>{const c=draft.sessions.find(c=>c.id===original.id)!;return <section key={c.id} className="hx-edit-session" aria-label={'Edit '+c.title}><Heading className="hy-label">{c.title}</Heading>{c.shared&&<span className="hy-review-small">Shared session · this occurrence only</span>}{isDone(draft,c.id)?<Button disabled={saving} onClick={()=>{const a=draft.activities.find(a=>a.componentId===c.id&&!a.voided);if(a)stage(s=>undoActivity(s,a.id))}}>Undo completion</Button>:<><Input label={'Scheduled date for '+c.title} type="date" value={c.date} onChange={to=>stage(s=>moveSession(s,c.id,to))}/>{c.kind==='workout'&&c.focus&&<><span className="hy-label">Focus</span><div className="hy-choices">{Object.entries(FOCUS_LABELS).map(([value,label])=><Chip key={value} disabled={saving} selected={c.focus===value} onClick={()=>workout(c,{focus:value as Focus})}>{label}</Chip>)}</div><span className="hy-label">Variation</span><div className="hy-choices">{['A','B','C'].map(variant=><Chip key={variant} disabled={saving} selected={c.variant===variant} aria-label={c.title+' variation '+variant} onClick={()=>workout(c,{variant})}>{variant}</Chip>)}</div><span className="hy-label">Duration</span><div className="hy-choices">{[30,45,60].map(minutes=><Chip key={minutes} disabled={saving} selected={c.minutes===minutes} onClick={()=>workout(c,{minutes})}>{minutes} min</Chip>)}</div></>}</>}</section>})}
+  <CollapsibleSection label="Add session"><div className="hy-stack-tight"><div className="hy-choices"><Chip selected={add.kind==='run'} onClick={()=>setAdd({...add,kind:'run',minutes:'20'})}>Run</Chip><Chip selected={add.kind==='workout'} onClick={()=>setAdd({...add,kind:'workout',minutes:'30'})}>Strength</Chip></div><Input label="New session date" type="date" value={add.date} onChange={value=>setAdd({...add,date:value})}/>{add.kind==='run'?<><Input label="Run name" value={add.title} onChange={title=>setAdd({...add,title})}/><Input label="Planned minutes" type="number" value={add.minutes} onChange={minutes=>setAdd({...add,minutes})}/></>:<><div className="hy-choices">{Object.entries(FOCUS_LABELS).map(([value,label])=><Chip key={value} selected={add.focus===value} onClick={()=>setAdd({...add,focus:value as Focus})}>{label}</Chip>)}</div><div className="hy-choices">{['A','B','C'].map(variant=><Chip key={variant} selected={add.variant===variant} aria-label={'New variation '+variant} onClick={()=>setAdd({...add,variant})}>{variant}</Chip>)}</div><div className="hy-choices">{[30,45,60].map(minutes=><Chip key={minutes} selected={add.minutes===String(minutes)} onClick={()=>setAdd({...add,minutes:String(minutes)})}>{minutes} min</Chip>)}</div></>}<Button disabled={saving} onClick={()=>stage(s=>addSession(s,{kind:add.kind,date:add.date,title:add.kind==='run'?add.title:FOCUS_LABELS[add.focus]+' · '+add.variant,minutes:Number(add.minutes),...(add.kind==='workout'?{focus:add.focus,variant:add.variant}:{})}))}>Add to draft</Button>{draft.sessions.filter(c=>!state.sessions.some(o=>o.id===c.id)).map(c=><p className="hy-review-small" key={c.id}>{shortDate(c.date)} · {c.title}</p>)}</div></CollapsibleSection>
+  {draft.activities.filter(a=>a.date===date&&!a.voided&&!a.componentId).map(a=><Button key={a.id} onClick={()=>stage(s=>undoActivity(s,a.id))}>Undo {a.title}</Button>)}
+  {error&&<p role="alert" className="hy-feedback">{error}</p>}
+ </div></HeadingLevelProvider></AppDialog>;
+}

@@ -1,0 +1,13 @@
+.clr-dev-gallery__specimen:has(.hx-gallery) {
+  width: 100%;
+  box-sizing: border-box;
+  border: 0;
+}
+.clr-dev-gallery__stage:has(> .hx-gallery) {
+  padding: 0;
+  border: 0;
+}
+.hx-gallery-bleed {
+  margin-inline: calc(-1 * var(--spacing-400));
+  min-width: 0;
+}

@@ -1,3 +1,4 @@
+import * as hyrox from './gallery-hyrox'
 /**
  * DS-07 — the app-composed half of the gallery, part by part and state by
  * state.
@@ -1998,6 +1999,126 @@ function SharedCountdownExample() {
 }
 
 export const GALLERY_ENTRIES: readonly GalleryEntry[] = [
+  {
+    component: 'FolderTabCard',
+    requirement: 'REQ-001',
+    module: 'src/ui/folder-tabs.tsx',
+    summary: 'Inset and full bleed, short and long labels.',
+    specimens: [
+      { state: 'Short labels', Render: hyrox.AttachedExamples },
+      { state: 'Long labels and disabled tab', Render: hyrox.LongTabs },
+    ],
+  },
+  {
+    component: 'FolderTabs',
+    requirement: 'REQ-001',
+    module: 'src/ui/folder-tabs.tsx',
+    summary: 'Keyboard navigation and disabled destinations.',
+    specimens: [
+      { state: 'Disabled destination', Render: hyrox.LongTabs },
+      { state: 'Two to four destinations', Render: hyrox.AttachedExamples },
+    ],
+  },
+  {
+    component: 'PlanCalendar',
+    requirement: 'REQ-001',
+    module: 'src/ui/hyrox/PlanCalendar.tsx',
+    summary: 'Month and week with day access.',
+    specimens: [
+      { state: 'Scheduled month', Render: hyrox.CalendarExample },
+      { state: 'Week view', Render: hyrox.WeekExample },
+    ],
+  },
+  {
+    component: 'MonthCalendar',
+    requirement: 'REQ-001',
+    module: 'src/ui/hyrox/MonthCalendar.tsx',
+    summary: 'Seven columns with type and completion marks.',
+    specimens: [
+      { state: 'Assigned dates', Render: hyrox.CalendarExample },
+      { state: 'Outside the plan', Render: hyrox.OutsideMonth },
+    ],
+  },
+  {
+    component: 'SessionRow',
+    requirement: 'REQ-001',
+    module: 'src/ui/hyrox/PlanCalendar.tsx',
+    summary: 'Open a day from the weekly schedule.',
+    specimens: [
+      { state: 'Scheduled sessions', Render: hyrox.WeekExample },
+      { state: 'Outside the plan', Render: hyrox.OutsideWeek },
+    ],
+  },
+  {
+    component: 'FlexiblePlan',
+    requirement: 'REQ-001',
+    module: 'src/ui/hyrox/FlexiblePlan.tsx',
+    summary: 'Day with assigned prescriptions and editing.',
+    specimens: [
+      { state: 'Two sessions', Render: hyrox.DayExample },
+      { state: 'Rest day', Render: hyrox.RestExample },
+    ],
+  },
+  {
+    component: 'DayPicker',
+    requirement: 'REQ-001',
+    module: 'src/ui/hyrox/DayPicker.tsx',
+    summary: 'Choose a day from the date button.',
+    specimens: [
+      { state: 'Choose a date', Render: hyrox.PickerExample },
+      { state: 'From a rest day', Render: hyrox.RestExample },
+    ],
+  },
+  {
+    component: 'DayEditDialog',
+    requirement: 'REQ-001',
+    module: 'src/ui/hyrox/DayEditDialog.tsx',
+    summary: 'Stage day changes with Edit plan.',
+    specimens: [
+      { state: 'Edit assigned sessions', Render: hyrox.DayExample },
+      { state: 'Add to a rest day', Render: hyrox.RestExample },
+    ],
+  },
+  {
+    component: 'RunPrescription',
+    requirement: 'REQ-001',
+    module: 'src/ui/hyrox/RunPrescription.tsx',
+    summary: 'Authored distance and zone.',
+    specimens: [
+      { state: 'Distance and zone', Render: hyrox.RunExample },
+      { state: 'Intervals and recovery', Render: hyrox.IntervalRun },
+    ],
+  },
+  {
+    component: 'WrittenWorkout',
+    requirement: 'REQ-001',
+    module: 'src/ui/hyrox/WrittenWorkout.tsx',
+    summary: 'Strength movements and doses.',
+    specimens: [
+      { state: 'Standard duration', Render: hyrox.StrengthExample },
+      { state: 'Short duration', Render: hyrox.ShortStrength },
+    ],
+  },
+  {
+    component: 'WorkoutLibrary',
+    requirement: 'REQ-001',
+    module: 'src/ui/hyrox/WorkoutLibrary.tsx',
+    summary: 'Choose a focus, variation and duration.',
+    specimens: [
+      { state: 'Start with focus', Render: hyrox.LibraryExample },
+      { state: 'Selected recipe', Render: hyrox.SelectedLibrary },
+    ],
+  },
+  {
+    component: 'TrainingProgress',
+    requirement: 'REQ-001',
+    module: 'src/ui/hyrox/TrainingProgress.tsx',
+    summary: 'Weekly completion and comparable observations.',
+    specimens: [
+      { state: 'Logged run', Render: hyrox.ProgressExample },
+      { state: 'No activities', Render: hyrox.EmptyProgress },
+    ],
+  },
   { component: 'QuantitySelector', requirement: 'R5 / R79, R83', module: 'src/ui/quantity-selector.tsx', summary: 'Proposed single framed quantity input. Blank differs from an explicit zero; shared by timed-work results. Roomier proportions and framed actions are selected; compact remains a retained specimen.', specimens: [
     { state: 'unanswered, roomier', Render: () => <GalleryQuantity /> },
     { state: 'recorded zero', Render: () => <GalleryQuantity initial={0} /> },
