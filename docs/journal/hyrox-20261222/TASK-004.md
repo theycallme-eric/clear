@@ -20,3 +20,13 @@ Final worker checks passed. `npm run lint` returned 0 errors and 172 warnings.
 7,108 unrelated tests filtered out. No existing tests changed. No external writes.
 Next action is controller verification of the full suite and build. The pure boundary
 does not perform UI rendering, activation, catalog loading or persistence.
+
+## Repair round 1
+
+Controller verification exposed a CORE-03 failure at schemas.test.ts:950. The schedule
+module declared Zod schemas outside the canonical boundary. Under the amended scope,
+moved the date and file schemas and inferred plan type to src/state/schemas.ts,
+updated the migration link and kept projection and catalog checks in schedule.ts.
+No gate or test changes. `npm test -- src/state/schemas.test.ts src/state/hyrox/schedule.test.ts`
+passed all 138 tests across both files including the 26 schedule cases and CORE-03.
+`npm run typecheck` exited 0. Next action is controller verification of the repaired tree.

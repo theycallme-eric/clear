@@ -4,7 +4,7 @@
 are defined in [schedule.test.ts](schedule.test.ts). Never offer it as a training plan.
 
 Call `parsePreparedPlan(json, catalog)` with the trusted catalog for the exact content revision.
-The strict [file schema](schedule.ts) rejects unknown fields and throws on invalid input. Catch errors
+The strict [file schema](../schemas.ts) rejects unknown fields and throws on invalid input. Catch errors
 at the review boundary. Render strings as text nodes. A successful parse permits preview only.
 Use `localToday(instant, trackTimeZone)` and `projectSchedule(plan, activationDate)` at review
 and recheck at confirmation. Persist the actual activation date separately. Reuse that date when

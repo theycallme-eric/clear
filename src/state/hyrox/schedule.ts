@@ -1,61 +1,13 @@
-import { z } from 'zod'
+import { hyroxCivilDateSchema, hyroxPreparedPlanSchema, type HyroxPreparedPlan as PreparedPlan } from '../schemas'
 
-const civil = z.iso.date().refine(date => !date.startsWith('0000'))
-const text = z.string().max(20000).refine(value => value.trim().length > 0)
-const id = text.refine(value => value.trim() === value)
-const duration = z.union([z.literal(30), z.literal(45), z.literal(60)])
-const common = {
-  id, originalScheduledDate: civil.optional(), title: text.optional(),
-  instructions: z.array(text).optional(), optional: z.boolean().optional(),
-}
-const run = z.strictObject({
-  ...common, kind: z.literal('run'), purpose: text, group: z.boolean().optional(),
-  targetKm: z.number().positive().optional(), targetMinutes: z.number().positive().optional(),
-  effort: text.optional(), shorten: text.optional(), note: text.optional(),
-  includesWarmupCooldown: z.boolean().optional(),
-  display: z.strictObject({
-    zone: text, intervals: text, recovery: text, warmup: text, cooldown: text, pace: text,
-  }).partial().optional(),
-}).refine(c => c.targetKm !== undefined || c.targetMinutes !== undefined, 'Missing run target')
-const workout = { ...common, kind: z.literal('workout') }
-const strength = z.strictObject({
-  ...workout, sessionKind: z.literal('strength'), strengthId: id,
-  focus: z.enum(['upper', 'lower', 'full_body']), variant: z.enum(['A', 'B', 'C']),
-  chosenMinutes: duration, suggestedMinutes: duration.optional(),
-  doseOverrides: z.strictObject({
-    mainSetsCap: z.int().positive().optional(), omitOptionalPractice: z.boolean().optional(),
-  }).optional(),
-})
-const hybrid = z.strictObject({
-  ...workout, sessionKind: z.literal('hybrid'), hybridId: id,
-  roundsOrSegments: z.int().positive(), modifier: text.optional(), embeddedRunning: z.boolean(),
-})
-const external = z.strictObject({
-  ...workout, sessionKind: z.literal('external'), title: text, lifting: z.boolean(),
-  chosenMinutes: z.number().positive().optional(),
-})
-const race = z.strictObject({
-  ...workout, sessionKind: z.literal('race'), optional: z.literal(false).optional(),
-})
-const file = z.strictObject({
-  version: z.literal(1), contentRevision: id, preparedForStartDate: civil, raceDate: civil,
-  goal: text.optional(), lateEntryDates: z.array(civil).optional(),
-  anchors: z.array(z.strictObject({ componentId: id, date: civil })).optional(),
-  days: z.array(z.strictObject({
-    date: civil, away: z.boolean().optional(), shared: z.boolean().optional(),
-    availableFor: z.array(z.enum(['run', 'workout'])).optional(),
-    components: z.array(z.union([run, strength, hybrid, external, race])).max(2),
-  })).nonempty(),
-})
-
-export type PreparedPlan = z.infer<typeof file>
+export type { PreparedPlan }
 type Day = PreparedPlan['days'][number]
 type Component = Day['components'][number]
 
 // Supplied by the trusted catalog reader, never by the uploaded file.
 export interface ScheduleCatalog {
   revision: string
-  strength: readonly (Pick<z.infer<typeof strength>, 'focus' | 'variant'> & {
+  strength: readonly (Pick<Extract<Component, { sessionKind: 'strength' }>, 'focus' | 'variant'> & {
     id: string, minutes: number, maxSets: number
   })[]
   hybrid: readonly { id: string, maxRounds: number, lifting: boolean }[]
@@ -66,12 +18,12 @@ export function localToday(instant: Date, timeZone: string): string {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
   }).formatToParts(instant)
-  return civil.parse(['year', 'month', 'day'].map(k => parts.find(p => p.type === k)?.value).join('-'))
+  return hyroxCivilDateSchema.parse(['year', 'month', 'day'].map(k => parts.find(p => p.type === k)?.value).join('-'))
 }
 
 // ISO date-only strings use UTC midnight as a day index, independent of local clock changes.
 function ordinal(date: string) {
-  return Date.parse(civil.parse(date)) / 86400000
+  return Date.parse(hyroxCivilDateSchema.parse(date)) / 86400000
 }
 
 export function countdown(today: string, raceDate: string) {
@@ -96,7 +48,7 @@ function validatePrescription(c: Component, away: boolean, catalog: ScheduleCata
 
 /** Parse for review only. Imported strings are plain text for text nodes. */
 export function parsePreparedPlan(json: string, catalog: ScheduleCatalog): PreparedPlan {
-  const plan = file.parse(JSON.parse(json))
+  const plan = hyroxPreparedPlanSchema.parse(JSON.parse(json))
   if (plan.contentRevision !== catalog.revision) throw Error('Unknown content revision')
   const { preparedForStartDate: start, raceDate, days } = plan
   if (days.length !== countdown(start, raceDate) + 1) throw Error('Incomplete schedule')
