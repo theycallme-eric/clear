@@ -134,6 +134,7 @@ test.describe('row-level security', () => {
   }
 
   const timestampPatch = (table: string, value: unknown) => {
+    if (table === 'hyrox_tracks') return { revision: 3, paused: false }
     if (table === 'exercise_set_logs') return { actual_reps: value }
     // TASK-015: MIG-B grants the authenticated role no `created_at` update, so
     // the owner's real UPDATE restates the load it already holds.
@@ -221,6 +222,14 @@ test.describe('row-level security', () => {
             request_values: mutation.values,
           })])
           await expectDirectOwnerWritesDenied(table, after)
+          return
+        }
+
+        if (table === 'hyrox_tracks') {
+          const response = await client.updateAs(table, rowSelector(table, 'b', users.b.id),
+            { revision: 2, paused: true }, tokens.b)
+          expect(response.status).toBe(200)
+          expect(await ownedRow(table)).toEqual([{ ...before, revision: 2, paused: true }])
           return
         }
 

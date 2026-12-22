@@ -2586,3 +2586,10 @@ export const hyroxPreparedPlanSchema = z.strictObject({
 })
 
 export type HyroxPreparedPlan = z.infer<typeof hyroxPreparedPlanSchema>
+
+export const hyroxTrackSchema = z.object({
+  id: z.uuid(), user_id: z.uuid(), time_zone: hyroxId,
+  activation_date: hyroxCivilDateSchema, paused: z.boolean(),
+  revision: z.int().positive(), plan: hyroxPreparedPlanSchema,
+})
+export type HyroxTrack = z.infer<typeof hyroxTrackSchema>

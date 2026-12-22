@@ -351,6 +351,7 @@ describe('AC-V4-020-01 schema compatibility: migrations 31 and 32 stay, and ever
       ...base.filter((file) => file.endsWith('.sql')),
       ...RETAINED_MIGRATIONS,
       '20261222000033_hyrox_movements.sql',
+      '20261222000034_hyrox_track.sql',
     ])
     for (const file of base.filter((name) => name.endsWith('.sql'))) {
       expect(sha256(read(`supabase/migrations/${file}`)), file).toBe(
@@ -394,12 +395,13 @@ describe('AC-V4-020-01 schema compatibility: migrations 31 and 32 stay, and ever
     const functions = byName(after.functions)
     for (const fn of before.functions) expect(functions.get(fn.name), `function ${fn.name}`).toEqual(fn)
     const known = new Set(before.tables.map((table) => table.name))
-    expect(after.tables.map((table) => table.name).filter((name) => !known.has(name))).toEqual(['training_contexts'])
+    expect(after.tables.map((table) => table.name).filter((name) => !known.has(name))).toEqual(['hyrox_tracks', 'training_contexts'])
     const knownFunctions = new Set(before.functions.map((fn) => fn.name))
     expect(after.functions.map((fn) => fn.name).filter((name) => !knownFunctions.has(name)).sort()).toEqual([
       'apply_training_context_refresh',
       'complete_session_with_context',
       'complete_setup',
+      'guard_hyrox_track',
       'mutate_set_observation_with_context',
     ])
   })
