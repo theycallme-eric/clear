@@ -1,0 +1,686 @@
+[
+  {
+    "id": "HXS-UPPER-A-30",
+    "contentRevision": "draft-2026-12-21-bench",
+    "family": "upper",
+    "variant": "A",
+    "title": "Horizontal push and pull",
+    "targetMinutes": 30,
+    "status": "Review draft",
+    "preparation": {"minutes": 4, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Barbell bench press", "reps": "5", "equipment": "barbell, bench", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 2, "rest": "2–3 minutes, longer if needed", "kind": "direct", "exercise_id": "bench-press", "equipmentOptions": ["barbell"], "requiresBench": true, "catalogName": "Bench Press", "authoredName": "Barbell bench press"},
+      {"name": "Cable row", "reps": "8–12", "equipment": "cable machine", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed", "kind": "direct", "exercise_id": "cable-rows", "equipmentOptions": ["cable_machine"], "catalogName": "Cable Rows", "authoredName": "Cable row"}
+    ],
+    "accessories": [
+      {"name": "Standing dumbbell strict press", "reps": "8–12", "equipment": "dumbbells", "note": "", "sets": 1, "rest": "45–75 seconds, longer if needed", "kind": "direct", "exercise_id": "strict-press", "equipmentOptions": ["dumbbells"], "catalogName": "Strict Press", "authoredName": "Standing dumbbell shoulder press"},
+      {"name": "Kneeling high-cable lat pulldown", "reps": "8–12", "equipment": "cable machine", "note": "High-pulley setup must be available; otherwise use a reviewed cable-row alternative.", "sets": 1, "rest": "45–75 seconds, longer if needed", "kind": "modified", "exercise_id": "lat-pulldown", "equipmentOptions": ["cable_machine"], "modifier": "kneeling-high-cable", "catalogName": "Lat Pulldown", "authoredName": "Kneeling high-cable pulldown"}
+    ],
+    "arms": [],
+    "core": {"name": "Dead bug", "reps": "6–8 per side", "equipment": "mat", "note": "", "sets": 1, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "dead-bugs", "equipmentOptions": ["bodyweight"], "catalogName": "Dead Bugs", "authoredName": "Dead bug"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 2, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-UPPER-A-45",
+    "contentRevision": "draft-2026-12-21-bench",
+    "family": "upper",
+    "variant": "A",
+    "title": "Horizontal push and pull",
+    "targetMinutes": 45,
+    "status": "Review draft",
+    "preparation": {"minutes": 5, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Barbell bench press", "reps": "5", "equipment": "barbell, bench", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed", "kind": "direct", "exercise_id": "bench-press", "equipmentOptions": ["barbell"], "requiresBench": true, "catalogName": "Bench Press", "authoredName": "Barbell bench press"},
+      {"name": "Cable row", "reps": "8–12", "equipment": "cable machine", "note": "", "sets": 3, "rest": "90–120 seconds, longer if needed", "kind": "direct", "exercise_id": "cable-rows", "equipmentOptions": ["cable_machine"], "catalogName": "Cable Rows", "authoredName": "Cable row"}
+    ],
+    "accessories": [
+      {"name": "Standing dumbbell strict press", "reps": "8–12", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "45–75 seconds, longer if needed", "kind": "direct", "exercise_id": "strict-press", "equipmentOptions": ["dumbbells"], "catalogName": "Strict Press", "authoredName": "Standing dumbbell shoulder press"},
+      {"name": "Kneeling high-cable lat pulldown", "reps": "8–12", "equipment": "cable machine", "note": "High-pulley setup must be available; otherwise use a reviewed cable-row alternative.", "sets": 2, "rest": "45–75 seconds, longer if needed", "kind": "modified", "exercise_id": "lat-pulldown", "equipmentOptions": ["cable_machine"], "modifier": "kneeling-high-cable", "catalogName": "Lat Pulldown", "authoredName": "Kneeling high-cable pulldown"}
+    ],
+    "arms": [
+      {"name": "Dumbbell curl", "reps": "10–15", "equipment": "dumbbells", "note": "", "sets": 1, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "bicep-curls", "equipmentOptions": ["dumbbells"], "catalogName": "Bicep Curls", "authoredName": "Dumbbell curl"},
+      {"name": "Cable pressdown", "reps": "10–15", "equipment": "cable machine", "note": "", "sets": 1, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "tricep-cable-pulldowns", "equipmentOptions": ["cable_machine"], "catalogName": "Tricep Cable Pulldowns", "authoredName": "Cable pressdown"}
+    ],
+    "core": {"name": "Dead bug", "reps": "6–8 per side", "equipment": "mat", "note": "", "sets": 2, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "dead-bugs", "equipmentOptions": ["bodyweight"], "catalogName": "Dead Bugs", "authoredName": "Dead bug"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 3, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-UPPER-A-60",
+    "contentRevision": "draft-2026-12-21-bench",
+    "family": "upper",
+    "variant": "A",
+    "title": "Horizontal push and pull",
+    "targetMinutes": 60,
+    "status": "Review draft",
+    "preparation": {"minutes": 7, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Barbell bench press", "reps": "5", "equipment": "barbell, bench", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed", "kind": "direct", "exercise_id": "bench-press", "equipmentOptions": ["barbell"], "requiresBench": true, "catalogName": "Bench Press", "authoredName": "Barbell bench press"},
+      {"name": "Cable row", "reps": "8–12", "equipment": "cable machine", "note": "", "sets": 3, "rest": "90–120 seconds, longer if needed", "kind": "direct", "exercise_id": "cable-rows", "equipmentOptions": ["cable_machine"], "catalogName": "Cable Rows", "authoredName": "Cable row"}
+    ],
+    "accessories": [
+      {"name": "Standing dumbbell strict press", "reps": "8–12", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "45–75 seconds, longer if needed", "kind": "direct", "exercise_id": "strict-press", "equipmentOptions": ["dumbbells"], "catalogName": "Strict Press", "authoredName": "Standing dumbbell shoulder press"},
+      {"name": "Kneeling high-cable lat pulldown", "reps": "8–12", "equipment": "cable machine", "note": "High-pulley setup must be available; otherwise use a reviewed cable-row alternative.", "sets": 2, "rest": "45–75 seconds, longer if needed", "kind": "modified", "exercise_id": "lat-pulldown", "equipmentOptions": ["cable_machine"], "modifier": "kneeling-high-cable", "catalogName": "Lat Pulldown", "authoredName": "Kneeling high-cable pulldown"}
+    ],
+    "arms": [
+      {"name": "Dumbbell curl", "reps": "10–15", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "bicep-curls", "equipmentOptions": ["dumbbells"], "catalogName": "Bicep Curls", "authoredName": "Dumbbell curl"},
+      {"name": "Cable pressdown", "reps": "10–15", "equipment": "cable machine", "note": "", "sets": 2, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "tricep-cable-pulldowns", "equipmentOptions": ["cable_machine"], "catalogName": "Tricep Cable Pulldowns", "authoredName": "Cable pressdown"}
+    ],
+    "core": {"name": "Dead bug", "reps": "6–8 per side", "equipment": "mat", "note": "", "sets": 2, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "dead-bugs", "equipmentOptions": ["bodyweight"], "catalogName": "Dead Bugs", "authoredName": "Dead bug"},
+    "optionalPractice": {"name": "Easy carry or unloaded shoulder/row technique", "prescription": "Up to 5 minutes, easy practice", "optional": true, "note": "Uses spare time for skill/recovery; no mandatory hard finisher. Adjust or omit according to the week's running and Sunday demand.", "kind": "practice", "exercise_id": null, "equipmentOptions": []},
+    "cooldown": {"minutes": 4, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-UPPER-B-30",
+    "contentRevision": "draft-2026-12-21-bench",
+    "family": "upper",
+    "variant": "B",
+    "title": "Vertical emphasis with balanced pressing",
+    "targetMinutes": 30,
+    "status": "Review draft",
+    "preparation": {"minutes": 4, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Standing barbell strict press", "reps": "5", "equipment": "barbell, squat rack", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 2, "rest": "2–3 minutes, longer if needed", "kind": "direct", "exercise_id": "strict-press", "equipmentOptions": ["barbell"], "catalogName": "Strict Press", "authoredName": "Standing barbell overhead press"},
+      {"name": "Kneeling high-cable lat pulldown", "reps": "8–12", "equipment": "cable machine", "note": "Confirm pulley setup; otherwise use a reviewed cable-row alternative.", "sets": 2, "rest": "90–120 seconds, longer if needed", "kind": "modified", "exercise_id": "lat-pulldown", "equipmentOptions": ["cable_machine"], "modifier": "kneeling-high-cable", "catalogName": "Lat Pulldown", "authoredName": "Kneeling high-cable pulldown"}
+    ],
+    "accessories": [
+      {"name": "Neutral-grip dumbbell bench press", "reps": "8–12", "equipment": "dumbbells, bench", "note": "", "sets": 1, "rest": "45–75 seconds, longer if needed", "kind": "modified", "exercise_id": "bench-press", "equipmentOptions": ["dumbbells"], "requiresBench": true, "modifier": "neutral-grip", "catalogName": "Bench Press", "authoredName": "Neutral-grip dumbbell bench press"},
+      {"name": "Three-point dumbbell row", "reps": "8–12 per side", "equipment": "dumbbells, bench", "note": "Bench-supported three-point row. Work each side.", "sets": 1, "rest": "45–75 seconds, longer if needed", "kind": "direct", "exercise_id": "three-point-row", "equipmentOptions": ["dumbbells"], "requiresBench": true, "catalogName": "3-Point Row", "authoredName": "Three-point dumbbell row"}
+    ],
+    "arms": [],
+    "core": {"name": "Pallof press", "reps": "8–10 per side", "equipment": "cable machine", "note": "", "sets": 1, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "pallof-press", "equipmentOptions": ["cable_machine"], "catalogName": "Pallof Press", "authoredName": "Pallof press"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 2, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-UPPER-B-45",
+    "contentRevision": "draft-2026-12-21-bench",
+    "family": "upper",
+    "variant": "B",
+    "title": "Vertical emphasis with balanced pressing",
+    "targetMinutes": 45,
+    "status": "Review draft",
+    "preparation": {"minutes": 5, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Standing barbell strict press", "reps": "5", "equipment": "barbell, squat rack", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed", "kind": "direct", "exercise_id": "strict-press", "equipmentOptions": ["barbell"], "catalogName": "Strict Press", "authoredName": "Standing barbell overhead press"},
+      {"name": "Kneeling high-cable lat pulldown", "reps": "8–12", "equipment": "cable machine", "note": "Confirm pulley setup; otherwise use a reviewed cable-row alternative.", "sets": 3, "rest": "90–120 seconds, longer if needed", "kind": "modified", "exercise_id": "lat-pulldown", "equipmentOptions": ["cable_machine"], "modifier": "kneeling-high-cable", "catalogName": "Lat Pulldown", "authoredName": "Kneeling high-cable pulldown"}
+    ],
+    "accessories": [
+      {"name": "Neutral-grip dumbbell bench press", "reps": "8–12", "equipment": "dumbbells, bench", "note": "", "sets": 2, "rest": "45–75 seconds, longer if needed", "kind": "modified", "exercise_id": "bench-press", "equipmentOptions": ["dumbbells"], "requiresBench": true, "modifier": "neutral-grip", "catalogName": "Bench Press", "authoredName": "Neutral-grip dumbbell bench press"},
+      {"name": "Three-point dumbbell row", "reps": "8–12 per side", "equipment": "dumbbells, bench", "note": "Bench-supported three-point row. Work each side.", "sets": 2, "rest": "45–75 seconds, longer if needed", "kind": "direct", "exercise_id": "three-point-row", "equipmentOptions": ["dumbbells"], "requiresBench": true, "catalogName": "3-Point Row", "authoredName": "Three-point dumbbell row"}
+    ],
+    "arms": [
+      {"name": "Hammer curl", "reps": "10–15", "equipment": "dumbbells", "note": "", "sets": 1, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "hammer-curls", "equipmentOptions": ["dumbbells"], "catalogName": "Hammer Curls", "authoredName": "Hammer curl"},
+      {"name": "Cable pressdown", "reps": "10–15", "equipment": "cable machine", "note": "", "sets": 1, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "tricep-cable-pulldowns", "equipmentOptions": ["cable_machine"], "catalogName": "Tricep Cable Pulldowns", "authoredName": "Cable pressdown"}
+    ],
+    "core": {"name": "Pallof press", "reps": "8–10 per side", "equipment": "cable machine", "note": "", "sets": 2, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "pallof-press", "equipmentOptions": ["cable_machine"], "catalogName": "Pallof Press", "authoredName": "Pallof press"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 3, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-UPPER-B-60",
+    "contentRevision": "draft-2026-12-21-bench",
+    "family": "upper",
+    "variant": "B",
+    "title": "Vertical emphasis with balanced pressing",
+    "targetMinutes": 60,
+    "status": "Review draft",
+    "preparation": {"minutes": 7, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Standing barbell strict press", "reps": "5", "equipment": "barbell, squat rack", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed", "kind": "direct", "exercise_id": "strict-press", "equipmentOptions": ["barbell"], "catalogName": "Strict Press", "authoredName": "Standing barbell overhead press"},
+      {"name": "Kneeling high-cable lat pulldown", "reps": "8–12", "equipment": "cable machine", "note": "Confirm pulley setup; otherwise use a reviewed cable-row alternative.", "sets": 3, "rest": "90–120 seconds, longer if needed", "kind": "modified", "exercise_id": "lat-pulldown", "equipmentOptions": ["cable_machine"], "modifier": "kneeling-high-cable", "catalogName": "Lat Pulldown", "authoredName": "Kneeling high-cable pulldown"}
+    ],
+    "accessories": [
+      {"name": "Neutral-grip dumbbell bench press", "reps": "8–12", "equipment": "dumbbells, bench", "note": "", "sets": 2, "rest": "45–75 seconds, longer if needed", "kind": "modified", "exercise_id": "bench-press", "equipmentOptions": ["dumbbells"], "requiresBench": true, "modifier": "neutral-grip", "catalogName": "Bench Press", "authoredName": "Neutral-grip dumbbell bench press"},
+      {"name": "Three-point dumbbell row", "reps": "8–12 per side", "equipment": "dumbbells, bench", "note": "Bench-supported three-point row. Work each side.", "sets": 2, "rest": "45–75 seconds, longer if needed", "kind": "direct", "exercise_id": "three-point-row", "equipmentOptions": ["dumbbells"], "requiresBench": true, "catalogName": "3-Point Row", "authoredName": "Three-point dumbbell row"}
+    ],
+    "arms": [
+      {"name": "Hammer curl", "reps": "10–15", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "hammer-curls", "equipmentOptions": ["dumbbells"], "catalogName": "Hammer Curls", "authoredName": "Hammer curl"},
+      {"name": "Cable pressdown", "reps": "10–15", "equipment": "cable machine", "note": "", "sets": 2, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "tricep-cable-pulldowns", "equipmentOptions": ["cable_machine"], "catalogName": "Tricep Cable Pulldowns", "authoredName": "Cable pressdown"}
+    ],
+    "core": {"name": "Pallof press", "reps": "8–10 per side", "equipment": "cable machine", "note": "", "sets": 2, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "pallof-press", "equipmentOptions": ["cable_machine"], "catalogName": "Pallof Press", "authoredName": "Pallof press"},
+    "optionalPractice": {"name": "Easy carry or unloaded shoulder/row technique", "prescription": "Up to 5 minutes, easy practice", "optional": true, "note": "Uses spare time for skill/recovery; no mandatory hard finisher. Adjust or omit according to the week's running and Sunday demand.", "kind": "practice", "exercise_id": null, "equipmentOptions": []},
+    "cooldown": {"minutes": 4, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-UPPER-C-30",
+    "contentRevision": "draft-2026-12-21-bench",
+    "family": "upper",
+    "variant": "C",
+    "title": "Bent-over row and bench press",
+    "targetMinutes": 30,
+    "status": "Review draft",
+    "preparation": {"minutes": 4, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Bent-over barbell row", "reps": "6–8", "equipment": "barbell", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 2, "rest": "2–3 minutes, longer if needed", "kind": "direct", "exercise_id": "barbell-row", "equipmentOptions": ["barbell"], "catalogName": "Barbell Row (Bent Over)", "authoredName": "Barbell row"},
+      {"name": "Dumbbell bench press", "reps": "8–12", "equipment": "dumbbells, bench", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed", "kind": "direct", "exercise_id": "bench-press", "equipmentOptions": ["dumbbells"], "requiresBench": true, "catalogName": "Bench Press", "authoredName": "Dumbbell bench press"}
+    ],
+    "accessories": [
+      {"name": "Standing dumbbell strict press", "reps": "8–12", "equipment": "dumbbells", "note": "", "sets": 1, "rest": "45–75 seconds, longer if needed", "kind": "direct", "exercise_id": "strict-press", "equipmentOptions": ["dumbbells"], "catalogName": "Strict Press", "authoredName": "Standing dumbbell shoulder press"},
+      {"name": "High-cable lat pulldown", "reps": "8–12", "equipment": "cable machine", "note": "Confirm suitable pulley setup; otherwise use a reviewed row alternative.", "sets": 1, "rest": "45–75 seconds, longer if needed", "kind": "modified", "exercise_id": "lat-pulldown", "equipmentOptions": ["cable_machine"], "modifier": "high-cable", "catalogName": "Lat Pulldown", "authoredName": "High-cable pulldown"}
+    ],
+    "arms": [],
+    "core": {"name": "Side plank", "reps": "20–30 seconds per side", "equipment": "mat", "note": "", "sets": 1, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "side-plank", "equipmentOptions": ["bodyweight"], "catalogName": "Side Plank", "authoredName": "Side plank"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 2, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-UPPER-C-45",
+    "contentRevision": "draft-2026-12-21-bench",
+    "family": "upper",
+    "variant": "C",
+    "title": "Bent-over row and bench press",
+    "targetMinutes": 45,
+    "status": "Review draft",
+    "preparation": {"minutes": 5, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Bent-over barbell row", "reps": "6–8", "equipment": "barbell", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed", "kind": "direct", "exercise_id": "barbell-row", "equipmentOptions": ["barbell"], "catalogName": "Barbell Row (Bent Over)", "authoredName": "Barbell row"},
+      {"name": "Dumbbell bench press", "reps": "8–12", "equipment": "dumbbells, bench", "note": "", "sets": 3, "rest": "90–120 seconds, longer if needed", "kind": "direct", "exercise_id": "bench-press", "equipmentOptions": ["dumbbells"], "requiresBench": true, "catalogName": "Bench Press", "authoredName": "Dumbbell bench press"}
+    ],
+    "accessories": [
+      {"name": "Standing dumbbell strict press", "reps": "8–12", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "45–75 seconds, longer if needed", "kind": "direct", "exercise_id": "strict-press", "equipmentOptions": ["dumbbells"], "catalogName": "Strict Press", "authoredName": "Standing dumbbell shoulder press"},
+      {"name": "High-cable lat pulldown", "reps": "8–12", "equipment": "cable machine", "note": "Confirm suitable pulley setup; otherwise use a reviewed row alternative.", "sets": 2, "rest": "45–75 seconds, longer if needed", "kind": "modified", "exercise_id": "lat-pulldown", "equipmentOptions": ["cable_machine"], "modifier": "high-cable", "catalogName": "Lat Pulldown", "authoredName": "High-cable pulldown"}
+    ],
+    "arms": [
+      {"name": "Dumbbell curl", "reps": "10–15", "equipment": "dumbbells", "note": "", "sets": 1, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "bicep-curls", "equipmentOptions": ["dumbbells"], "catalogName": "Bicep Curls", "authoredName": "Dumbbell curl"},
+      {"name": "Cable pressdown", "reps": "10–15", "equipment": "cable machine", "note": "", "sets": 1, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "tricep-cable-pulldowns", "equipmentOptions": ["cable_machine"], "catalogName": "Tricep Cable Pulldowns", "authoredName": "Cable pressdown"}
+    ],
+    "core": {"name": "Side plank", "reps": "20–30 seconds per side", "equipment": "mat", "note": "", "sets": 2, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "side-plank", "equipmentOptions": ["bodyweight"], "catalogName": "Side Plank", "authoredName": "Side plank"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 3, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-UPPER-C-60",
+    "contentRevision": "draft-2026-12-21-bench",
+    "family": "upper",
+    "variant": "C",
+    "title": "Bent-over row and bench press",
+    "targetMinutes": 60,
+    "status": "Review draft",
+    "preparation": {"minutes": 7, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Bent-over barbell row", "reps": "6–8", "equipment": "barbell", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed", "kind": "direct", "exercise_id": "barbell-row", "equipmentOptions": ["barbell"], "catalogName": "Barbell Row (Bent Over)", "authoredName": "Barbell row"},
+      {"name": "Dumbbell bench press", "reps": "8–12", "equipment": "dumbbells, bench", "note": "", "sets": 3, "rest": "90–120 seconds, longer if needed", "kind": "direct", "exercise_id": "bench-press", "equipmentOptions": ["dumbbells"], "requiresBench": true, "catalogName": "Bench Press", "authoredName": "Dumbbell bench press"}
+    ],
+    "accessories": [
+      {"name": "Standing dumbbell strict press", "reps": "8–12", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "45–75 seconds, longer if needed", "kind": "direct", "exercise_id": "strict-press", "equipmentOptions": ["dumbbells"], "catalogName": "Strict Press", "authoredName": "Standing dumbbell shoulder press"},
+      {"name": "High-cable lat pulldown", "reps": "8–12", "equipment": "cable machine", "note": "Confirm suitable pulley setup; otherwise use a reviewed row alternative.", "sets": 2, "rest": "45–75 seconds, longer if needed", "kind": "modified", "exercise_id": "lat-pulldown", "equipmentOptions": ["cable_machine"], "modifier": "high-cable", "catalogName": "Lat Pulldown", "authoredName": "High-cable pulldown"}
+    ],
+    "arms": [
+      {"name": "Dumbbell curl", "reps": "10–15", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "bicep-curls", "equipmentOptions": ["dumbbells"], "catalogName": "Bicep Curls", "authoredName": "Dumbbell curl"},
+      {"name": "Cable pressdown", "reps": "10–15", "equipment": "cable machine", "note": "", "sets": 2, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "tricep-cable-pulldowns", "equipmentOptions": ["cable_machine"], "catalogName": "Tricep Cable Pulldowns", "authoredName": "Cable pressdown"}
+    ],
+    "core": {"name": "Side plank", "reps": "20–30 seconds per side", "equipment": "mat", "note": "", "sets": 2, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "side-plank", "equipmentOptions": ["bodyweight"], "catalogName": "Side Plank", "authoredName": "Side plank"},
+    "optionalPractice": {"name": "Easy carry or unloaded shoulder/row technique", "prescription": "Up to 5 minutes, easy practice", "optional": true, "note": "Uses spare time for skill/recovery; no mandatory hard finisher. Adjust or omit according to the week's running and Sunday demand.", "kind": "practice", "exercise_id": null, "equipmentOptions": []},
+    "cooldown": {"minutes": 4, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-LOWER-A-30",
+    "contentRevision": "draft-2026-12-21-bench",
+    "family": "lower",
+    "variant": "A",
+    "title": "Squat emphasis",
+    "targetMinutes": 30,
+    "status": "Review draft",
+    "preparation": {"minutes": 4, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Front squat", "reps": "5", "equipment": "barbell, squat rack", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 2, "rest": "2–3 minutes, longer if needed", "kind": "direct", "exercise_id": "front-squat", "equipmentOptions": ["barbell"], "catalogName": "Front Squat", "authoredName": "Front squat"},
+      {"name": "Dumbbell RDL", "reps": "8–10", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed", "kind": "direct", "exercise_id": "rdl", "equipmentOptions": ["dumbbells"], "catalogName": "RDL", "authoredName": "Dumbbell Romanian deadlift"}
+    ],
+    "accessories": [
+      {"name": "Reverse lunge", "reps": "6–8 per side", "equipment": "bodyweight or dumbbells", "note": "", "sets": 1, "rest": "45–75 seconds, longer if needed", "kind": "direct", "exercise_id": "reverse-lunges", "equipmentOptions": ["bodyweight", "dumbbells"], "catalogName": "Reverse Lunges", "authoredName": "Reverse lunge"},
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 1, "rest": "45–75 seconds, longer if needed", "setup": "stable hand support", "kind": "direct", "exercise_id": "supported-calf-raise", "equipmentOptions": ["bodyweight"], "authoredName": "Supported calf raise", "catalogName": "Supported Calf Raise"}
+    ],
+    "arms": [],
+    "core": {"name": "Pallof press", "reps": "8–10 per side", "equipment": "cable machine", "note": "", "sets": 1, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "pallof-press", "equipmentOptions": ["cable_machine"], "catalogName": "Pallof Press", "authoredName": "Pallof press"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 2, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-LOWER-A-45",
+    "contentRevision": "draft-2026-12-21-bench",
+    "family": "lower",
+    "variant": "A",
+    "title": "Squat emphasis",
+    "targetMinutes": 45,
+    "status": "Review draft",
+    "preparation": {"minutes": 5, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Front squat", "reps": "5", "equipment": "barbell, squat rack", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed", "kind": "direct", "exercise_id": "front-squat", "equipmentOptions": ["barbell"], "catalogName": "Front Squat", "authoredName": "Front squat"},
+      {"name": "Dumbbell RDL", "reps": "8–10", "equipment": "dumbbells", "note": "", "sets": 3, "rest": "90–120 seconds, longer if needed", "kind": "direct", "exercise_id": "rdl", "equipmentOptions": ["dumbbells"], "catalogName": "RDL", "authoredName": "Dumbbell Romanian deadlift"}
+    ],
+    "accessories": [
+      {"name": "Reverse lunge", "reps": "6–8 per side", "equipment": "bodyweight or dumbbells", "note": "", "sets": 2, "rest": "45–75 seconds, longer if needed", "kind": "direct", "exercise_id": "reverse-lunges", "equipmentOptions": ["bodyweight", "dumbbells"], "catalogName": "Reverse Lunges", "authoredName": "Reverse lunge"},
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 2, "rest": "45–75 seconds, longer if needed", "setup": "stable hand support", "kind": "direct", "exercise_id": "supported-calf-raise", "equipmentOptions": ["bodyweight"], "authoredName": "Supported calf raise", "catalogName": "Supported Calf Raise"}
+    ],
+    "arms": [],
+    "core": {"name": "Pallof press", "reps": "8–10 per side", "equipment": "cable machine", "note": "", "sets": 2, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "pallof-press", "equipmentOptions": ["cable_machine"], "catalogName": "Pallof Press", "authoredName": "Pallof press"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 3, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-LOWER-A-60",
+    "contentRevision": "draft-2026-12-21-bench",
+    "family": "lower",
+    "variant": "A",
+    "title": "Squat emphasis",
+    "targetMinutes": 60,
+    "status": "Review draft",
+    "preparation": {"minutes": 7, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Front squat", "reps": "5", "equipment": "barbell, squat rack", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed", "kind": "direct", "exercise_id": "front-squat", "equipmentOptions": ["barbell"], "catalogName": "Front Squat", "authoredName": "Front squat"},
+      {"name": "Dumbbell RDL", "reps": "8–10", "equipment": "dumbbells", "note": "", "sets": 3, "rest": "90–120 seconds, longer if needed", "kind": "direct", "exercise_id": "rdl", "equipmentOptions": ["dumbbells"], "catalogName": "RDL", "authoredName": "Dumbbell Romanian deadlift"}
+    ],
+    "accessories": [
+      {"name": "Reverse lunge", "reps": "6–8 per side", "equipment": "bodyweight or dumbbells", "note": "", "sets": 2, "rest": "45–75 seconds, longer if needed", "kind": "direct", "exercise_id": "reverse-lunges", "equipmentOptions": ["bodyweight", "dumbbells"], "catalogName": "Reverse Lunges", "authoredName": "Reverse lunge"},
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 2, "rest": "45–75 seconds, longer if needed", "setup": "stable hand support", "kind": "direct", "exercise_id": "supported-calf-raise", "equipmentOptions": ["bodyweight"], "authoredName": "Supported calf raise", "catalogName": "Supported Calf Raise"}
+    ],
+    "arms": [],
+    "core": {"name": "Pallof press", "reps": "8–10 per side", "equipment": "cable machine", "note": "", "sets": 2, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "pallof-press", "equipmentOptions": ["cable_machine"], "catalogName": "Pallof Press", "authoredName": "Pallof press"},
+    "optionalPractice": {"name": "Unloaded squat/hinge technique and comfortable mobility", "prescription": "Up to 5 minutes, easy practice", "optional": true, "note": "Uses spare time for skill/recovery; no mandatory hard finisher. Adjust or omit according to the week's running and Sunday demand.", "kind": "practice", "exercise_id": null, "equipmentOptions": []},
+    "cooldown": {"minutes": 4, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-LOWER-B-30",
+    "contentRevision": "draft-2026-12-21-bench",
+    "family": "lower",
+    "variant": "B",
+    "title": "Hinge emphasis",
+    "targetMinutes": 30,
+    "status": "Review draft",
+    "preparation": {"minutes": 4, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Barbell deadlift", "reps": "5", "equipment": "barbell", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 2, "rest": "2–3 minutes, longer if needed", "kind": "direct", "exercise_id": "deadlift", "equipmentOptions": ["barbell"], "catalogName": "Deadlift", "authoredName": "Barbell deadlift"},
+      {"name": "Dumbbell reverse lunge", "reps": "6–8 per side", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed", "kind": "direct", "exercise_id": "reverse-lunges", "equipmentOptions": ["dumbbells"], "catalogName": "Reverse Lunges", "authoredName": "Dumbbell reverse lunge"}
+    ],
+    "accessories": [
+      {"name": "Goblet squat", "reps": "8–10", "equipment": "dumbbell or kettlebell", "note": "", "sets": 1, "rest": "45–75 seconds, longer if needed", "kind": "direct", "exercise_id": "goblet-squat", "equipmentOptions": ["dumbbells", "kettlebells"], "catalogName": "Goblet Squat", "authoredName": "Goblet squat"},
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 1, "rest": "45–75 seconds, longer if needed", "setup": "stable hand support", "kind": "direct", "exercise_id": "supported-calf-raise", "equipmentOptions": ["bodyweight"], "authoredName": "Supported calf raise", "catalogName": "Supported Calf Raise"}
+    ],
+    "arms": [],
+    "core": {"name": "Bird dog", "reps": "6–8 per side", "equipment": "mat", "note": "", "sets": 1, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "bird-dogs", "equipmentOptions": ["bodyweight"], "catalogName": "Bird Dogs", "authoredName": "Bird dog"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 2, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-LOWER-B-45",
+    "contentRevision": "draft-2026-12-21-bench",
+    "family": "lower",
+    "variant": "B",
+    "title": "Hinge emphasis",
+    "targetMinutes": 45,
+    "status": "Review draft",
+    "preparation": {"minutes": 5, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Barbell deadlift", "reps": "5", "equipment": "barbell", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed", "kind": "direct", "exercise_id": "deadlift", "equipmentOptions": ["barbell"], "catalogName": "Deadlift", "authoredName": "Barbell deadlift"},
+      {"name": "Dumbbell reverse lunge", "reps": "6–8 per side", "equipment": "dumbbells", "note": "", "sets": 3, "rest": "90–120 seconds, longer if needed", "kind": "direct", "exercise_id": "reverse-lunges", "equipmentOptions": ["dumbbells"], "catalogName": "Reverse Lunges", "authoredName": "Dumbbell reverse lunge"}
+    ],
+    "accessories": [
+      {"name": "Goblet squat", "reps": "8–10", "equipment": "dumbbell or kettlebell", "note": "", "sets": 2, "rest": "45–75 seconds, longer if needed", "kind": "direct", "exercise_id": "goblet-squat", "equipmentOptions": ["dumbbells", "kettlebells"], "catalogName": "Goblet Squat", "authoredName": "Goblet squat"},
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 2, "rest": "45–75 seconds, longer if needed", "setup": "stable hand support", "kind": "direct", "exercise_id": "supported-calf-raise", "equipmentOptions": ["bodyweight"], "authoredName": "Supported calf raise", "catalogName": "Supported Calf Raise"}
+    ],
+    "arms": [],
+    "core": {"name": "Bird dog", "reps": "6–8 per side", "equipment": "mat", "note": "", "sets": 2, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "bird-dogs", "equipmentOptions": ["bodyweight"], "catalogName": "Bird Dogs", "authoredName": "Bird dog"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 3, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-LOWER-B-60",
+    "contentRevision": "draft-2026-12-21-bench",
+    "family": "lower",
+    "variant": "B",
+    "title": "Hinge emphasis",
+    "targetMinutes": 60,
+    "status": "Review draft",
+    "preparation": {"minutes": 7, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Barbell deadlift", "reps": "5", "equipment": "barbell", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed", "kind": "direct", "exercise_id": "deadlift", "equipmentOptions": ["barbell"], "catalogName": "Deadlift", "authoredName": "Barbell deadlift"},
+      {"name": "Dumbbell reverse lunge", "reps": "6–8 per side", "equipment": "dumbbells", "note": "", "sets": 3, "rest": "90–120 seconds, longer if needed", "kind": "direct", "exercise_id": "reverse-lunges", "equipmentOptions": ["dumbbells"], "catalogName": "Reverse Lunges", "authoredName": "Dumbbell reverse lunge"}
+    ],
+    "accessories": [
+      {"name": "Goblet squat", "reps": "8–10", "equipment": "dumbbell or kettlebell", "note": "", "sets": 2, "rest": "45–75 seconds, longer if needed", "kind": "direct", "exercise_id": "goblet-squat", "equipmentOptions": ["dumbbells", "kettlebells"], "catalogName": "Goblet Squat", "authoredName": "Goblet squat"},
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 2, "rest": "45–75 seconds, longer if needed", "setup": "stable hand support", "kind": "direct", "exercise_id": "supported-calf-raise", "equipmentOptions": ["bodyweight"], "authoredName": "Supported calf raise", "catalogName": "Supported Calf Raise"}
+    ],
+    "arms": [],
+    "core": {"name": "Bird dog", "reps": "6–8 per side", "equipment": "mat", "note": "", "sets": 2, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "bird-dogs", "equipmentOptions": ["bodyweight"], "catalogName": "Bird Dogs", "authoredName": "Bird dog"},
+    "optionalPractice": {"name": "Unloaded squat/hinge technique and comfortable mobility", "prescription": "Up to 5 minutes, easy practice", "optional": true, "note": "Uses spare time for skill/recovery; no mandatory hard finisher. Adjust or omit according to the week's running and Sunday demand.", "kind": "practice", "exercise_id": null, "equipmentOptions": []},
+    "cooldown": {"minutes": 4, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-LOWER-C-30",
+    "contentRevision": "draft-2026-12-21-bench",
+    "family": "lower",
+    "variant": "C",
+    "title": "Paused front squat and hinge",
+    "targetMinutes": 30,
+    "status": "Review draft",
+    "preparation": {"minutes": 4, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Paused front squat", "reps": "5", "equipment": "barbell, squat rack", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 2, "rest": "2–3 minutes, longer if needed", "kind": "modified", "exercise_id": "front-squat", "equipmentOptions": ["barbell"], "modifier": "paused", "catalogName": "Front Squat", "authoredName": "Paused front squat"},
+      {"name": "Dumbbell deadlift", "reps": "8–10", "equipment": "dumbbells", "note": "Dumbbells: place two dumbbells beside your feet, brace and drive through the floor. Reset both to a dead stop before each rep.", "sets": 2, "rest": "90–120 seconds, longer if needed", "setup": "pair of dumbbells", "kind": "direct", "exercise_id": "deadlift", "equipmentOptions": ["dumbbells"], "authoredName": "Dumbbell deadlift", "catalogName": "Deadlift"}
+    ],
+    "accessories": [
+      {"name": "Goblet squat", "reps": "8–10", "equipment": "dumbbell or kettlebell", "note": "", "sets": 1, "rest": "45–75 seconds, longer if needed", "kind": "direct", "exercise_id": "goblet-squat", "equipmentOptions": ["dumbbells", "kettlebells"], "catalogName": "Goblet Squat", "authoredName": "Goblet squat"},
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 1, "rest": "45–75 seconds, longer if needed", "setup": "stable hand support", "kind": "direct", "exercise_id": "supported-calf-raise", "equipmentOptions": ["bodyweight"], "authoredName": "Supported calf raise", "catalogName": "Supported Calf Raise"}
+    ],
+    "arms": [],
+    "core": {"name": "Side plank", "reps": "20–30 seconds per side", "equipment": "mat", "note": "", "sets": 1, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "side-plank", "equipmentOptions": ["bodyweight"], "catalogName": "Side Plank", "authoredName": "Side plank"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 2, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-LOWER-C-45",
+    "contentRevision": "draft-2026-12-21-bench",
+    "family": "lower",
+    "variant": "C",
+    "title": "Paused front squat and hinge",
+    "targetMinutes": 45,
+    "status": "Review draft",
+    "preparation": {"minutes": 5, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Paused front squat", "reps": "5", "equipment": "barbell, squat rack", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed", "kind": "modified", "exercise_id": "front-squat", "equipmentOptions": ["barbell"], "modifier": "paused", "catalogName": "Front Squat", "authoredName": "Paused front squat"},
+      {"name": "Dumbbell deadlift", "reps": "8–10", "equipment": "dumbbells", "note": "Dumbbells: place two dumbbells beside your feet, brace and drive through the floor. Reset both to a dead stop before each rep.", "sets": 3, "rest": "90–120 seconds, longer if needed", "setup": "pair of dumbbells", "kind": "direct", "exercise_id": "deadlift", "equipmentOptions": ["dumbbells"], "authoredName": "Dumbbell deadlift", "catalogName": "Deadlift"}
+    ],
+    "accessories": [
+      {"name": "Goblet squat", "reps": "8–10", "equipment": "dumbbell or kettlebell", "note": "", "sets": 2, "rest": "45–75 seconds, longer if needed", "kind": "direct", "exercise_id": "goblet-squat", "equipmentOptions": ["dumbbells", "kettlebells"], "catalogName": "Goblet Squat", "authoredName": "Goblet squat"},
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 2, "rest": "45–75 seconds, longer if needed", "setup": "stable hand support", "kind": "direct", "exercise_id": "supported-calf-raise", "equipmentOptions": ["bodyweight"], "authoredName": "Supported calf raise", "catalogName": "Supported Calf Raise"}
+    ],
+    "arms": [],
+    "core": {"name": "Side plank", "reps": "20–30 seconds per side", "equipment": "mat", "note": "", "sets": 2, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "side-plank", "equipmentOptions": ["bodyweight"], "catalogName": "Side Plank", "authoredName": "Side plank"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 3, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-LOWER-C-60",
+    "contentRevision": "draft-2026-12-21-bench",
+    "family": "lower",
+    "variant": "C",
+    "title": "Paused front squat and hinge",
+    "targetMinutes": 60,
+    "status": "Review draft",
+    "preparation": {"minutes": 7, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Paused front squat", "reps": "5", "equipment": "barbell, squat rack", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed", "kind": "modified", "exercise_id": "front-squat", "equipmentOptions": ["barbell"], "modifier": "paused", "catalogName": "Front Squat", "authoredName": "Paused front squat"},
+      {"name": "Dumbbell deadlift", "reps": "8–10", "equipment": "dumbbells", "note": "Dumbbells: place two dumbbells beside your feet, brace and drive through the floor. Reset both to a dead stop before each rep.", "sets": 3, "rest": "90–120 seconds, longer if needed", "setup": "pair of dumbbells", "kind": "direct", "exercise_id": "deadlift", "equipmentOptions": ["dumbbells"], "authoredName": "Dumbbell deadlift", "catalogName": "Deadlift"}
+    ],
+    "accessories": [
+      {"name": "Goblet squat", "reps": "8–10", "equipment": "dumbbell or kettlebell", "note": "", "sets": 2, "rest": "45–75 seconds, longer if needed", "kind": "direct", "exercise_id": "goblet-squat", "equipmentOptions": ["dumbbells", "kettlebells"], "catalogName": "Goblet Squat", "authoredName": "Goblet squat"},
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 2, "rest": "45–75 seconds, longer if needed", "setup": "stable hand support", "kind": "direct", "exercise_id": "supported-calf-raise", "equipmentOptions": ["bodyweight"], "authoredName": "Supported calf raise", "catalogName": "Supported Calf Raise"}
+    ],
+    "arms": [],
+    "core": {"name": "Side plank", "reps": "20–30 seconds per side", "equipment": "mat", "note": "", "sets": 2, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "side-plank", "equipmentOptions": ["bodyweight"], "catalogName": "Side Plank", "authoredName": "Side plank"},
+    "optionalPractice": {"name": "Unloaded squat/hinge technique and comfortable mobility", "prescription": "Up to 5 minutes, easy practice", "optional": true, "note": "Uses spare time for skill/recovery; no mandatory hard finisher. Adjust or omit according to the week's running and Sunday demand.", "kind": "practice", "exercise_id": null, "equipmentOptions": []},
+    "cooldown": {"minutes": 4, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-FULL_BODY-A-30",
+    "contentRevision": "draft-2026-12-21-bench",
+    "family": "full_body",
+    "variant": "A",
+    "title": "Balanced squat, hinge, push and pull",
+    "targetMinutes": 30,
+    "status": "Review draft",
+    "preparation": {"minutes": 4, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Front squat", "reps": "5", "equipment": "barbell, squat rack", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 2, "rest": "2–3 minutes, longer if needed", "kind": "direct", "exercise_id": "front-squat", "equipmentOptions": ["barbell"], "catalogName": "Front Squat", "authoredName": "Front squat"},
+      {"name": "Dumbbell bench press", "reps": "6–10", "equipment": "dumbbells, bench", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed", "kind": "direct", "exercise_id": "bench-press", "equipmentOptions": ["dumbbells"], "requiresBench": true, "catalogName": "Bench Press", "authoredName": "Dumbbell bench press"},
+      {"name": "Dumbbell RDL", "reps": "8–10", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed", "kind": "direct", "exercise_id": "rdl", "equipmentOptions": ["dumbbells"], "catalogName": "RDL", "authoredName": "Dumbbell Romanian deadlift"},
+      {"name": "Cable row", "reps": "8–12", "equipment": "cable machine", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed", "kind": "direct", "exercise_id": "cable-rows", "equipmentOptions": ["cable_machine"], "catalogName": "Cable Rows", "authoredName": "Cable row"}
+    ],
+    "accessories": [
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 1, "rest": "45–75 seconds, longer if needed", "setup": "stable hand support", "kind": "direct", "exercise_id": "supported-calf-raise", "equipmentOptions": ["bodyweight"], "authoredName": "Supported calf raise", "catalogName": "Supported Calf Raise"}
+    ],
+    "arms": [],
+    "core": {"name": "Dead bug", "reps": "6–8 per side", "equipment": "mat", "note": "", "sets": 1, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "dead-bugs", "equipmentOptions": ["bodyweight"], "catalogName": "Dead Bugs", "authoredName": "Dead bug"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 2, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-FULL_BODY-A-45",
+    "contentRevision": "draft-2026-12-21-bench",
+    "family": "full_body",
+    "variant": "A",
+    "title": "Balanced squat, hinge, push and pull",
+    "targetMinutes": 45,
+    "status": "Review draft",
+    "preparation": {"minutes": 5, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Front squat", "reps": "5", "equipment": "barbell, squat rack", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed", "kind": "direct", "exercise_id": "front-squat", "equipmentOptions": ["barbell"], "catalogName": "Front Squat", "authoredName": "Front squat"},
+      {"name": "Dumbbell bench press", "reps": "6–10", "equipment": "dumbbells, bench", "note": "", "sets": 3, "rest": "90–120 seconds, longer if needed", "kind": "direct", "exercise_id": "bench-press", "equipmentOptions": ["dumbbells"], "requiresBench": true, "catalogName": "Bench Press", "authoredName": "Dumbbell bench press"},
+      {"name": "Dumbbell RDL", "reps": "8–10", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed", "kind": "direct", "exercise_id": "rdl", "equipmentOptions": ["dumbbells"], "catalogName": "RDL", "authoredName": "Dumbbell Romanian deadlift"},
+      {"name": "Cable row", "reps": "8–12", "equipment": "cable machine", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed", "kind": "direct", "exercise_id": "cable-rows", "equipmentOptions": ["cable_machine"], "catalogName": "Cable Rows", "authoredName": "Cable row"}
+    ],
+    "accessories": [
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 2, "rest": "45–75 seconds, longer if needed", "setup": "stable hand support", "kind": "direct", "exercise_id": "supported-calf-raise", "equipmentOptions": ["bodyweight"], "authoredName": "Supported calf raise", "catalogName": "Supported Calf Raise"}
+    ],
+    "arms": [],
+    "core": {"name": "Dead bug", "reps": "6–8 per side", "equipment": "mat", "note": "", "sets": 2, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "dead-bugs", "equipmentOptions": ["bodyweight"], "catalogName": "Dead Bugs", "authoredName": "Dead bug"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 3, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-FULL_BODY-A-60",
+    "contentRevision": "draft-2026-12-21-bench",
+    "family": "full_body",
+    "variant": "A",
+    "title": "Balanced squat, hinge, push and pull",
+    "targetMinutes": 60,
+    "status": "Review draft",
+    "preparation": {"minutes": 7, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Front squat", "reps": "5", "equipment": "barbell, squat rack", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed", "kind": "direct", "exercise_id": "front-squat", "equipmentOptions": ["barbell"], "catalogName": "Front Squat", "authoredName": "Front squat"},
+      {"name": "Dumbbell bench press", "reps": "6–10", "equipment": "dumbbells, bench", "note": "", "sets": 3, "rest": "90–120 seconds, longer if needed", "kind": "direct", "exercise_id": "bench-press", "equipmentOptions": ["dumbbells"], "requiresBench": true, "catalogName": "Bench Press", "authoredName": "Dumbbell bench press"},
+      {"name": "Dumbbell RDL", "reps": "8–10", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed", "kind": "direct", "exercise_id": "rdl", "equipmentOptions": ["dumbbells"], "catalogName": "RDL", "authoredName": "Dumbbell Romanian deadlift"},
+      {"name": "Cable row", "reps": "8–12", "equipment": "cable machine", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed", "kind": "direct", "exercise_id": "cable-rows", "equipmentOptions": ["cable_machine"], "catalogName": "Cable Rows", "authoredName": "Cable row"}
+    ],
+    "accessories": [
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 2, "rest": "45–75 seconds, longer if needed", "setup": "stable hand support", "kind": "direct", "exercise_id": "supported-calf-raise", "equipmentOptions": ["bodyweight"], "authoredName": "Supported calf raise", "catalogName": "Supported Calf Raise"}
+    ],
+    "arms": [
+      {"name": "Dumbbell curl", "reps": "10–15", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "bicep-curls", "equipmentOptions": ["dumbbells"], "catalogName": "Bicep Curls", "authoredName": "Dumbbell curl"},
+      {"name": "Cable pressdown", "reps": "10–15", "equipment": "cable machine", "note": "", "sets": 2, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "tricep-cable-pulldowns", "equipmentOptions": ["cable_machine"], "catalogName": "Tricep Cable Pulldowns", "authoredName": "Cable pressdown"}
+    ],
+    "core": {"name": "Dead bug", "reps": "6–8 per side", "equipment": "mat", "note": "", "sets": 2, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "dead-bugs", "equipmentOptions": ["bodyweight"], "catalogName": "Dead Bugs", "authoredName": "Dead bug"},
+    "optionalPractice": {"name": "Dumbbell/kettlebell farmer's carry", "prescription": "2–3 × 20–30 seconds, walking with control", "optional": true, "note": "Uses spare time for skill/recovery; no mandatory hard finisher. Adjust or omit according to the week's running and Sunday demand.", "kind": "direct", "exercise_id": "farmers-carry", "equipmentOptions": ["dumbbells", "kettlebells"], "catalogName": "Farmers Carry", "authoredName": "Dumbbell/kettlebell farmer's carry"},
+    "cooldown": {"minutes": 4, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-FULL_BODY-B-30",
+    "contentRevision": "draft-2026-12-21-bench",
+    "family": "full_body",
+    "variant": "B",
+    "title": "Hinge and lunge with complementary upper work",
+    "targetMinutes": 30,
+    "status": "Review draft",
+    "preparation": {"minutes": 4, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Barbell deadlift", "reps": "5", "equipment": "barbell", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 2, "rest": "2–3 minutes, longer if needed", "kind": "direct", "exercise_id": "deadlift", "equipmentOptions": ["barbell"], "catalogName": "Deadlift", "authoredName": "Barbell deadlift"},
+      {"name": "Neutral-grip dumbbell bench press", "reps": "6–10", "equipment": "dumbbells, bench", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed", "kind": "modified", "exercise_id": "bench-press", "equipmentOptions": ["dumbbells"], "requiresBench": true, "modifier": "neutral-grip", "catalogName": "Bench Press", "authoredName": "Neutral-grip dumbbell bench press"},
+      {"name": "Reverse lunge", "reps": "6–8 per side", "equipment": "bodyweight or dumbbells", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed", "kind": "direct", "exercise_id": "reverse-lunges", "equipmentOptions": ["bodyweight", "dumbbells"], "catalogName": "Reverse Lunges", "authoredName": "Reverse lunge"},
+      {"name": "Kneeling high-cable lat pulldown", "reps": "8–12", "equipment": "cable machine", "note": "Confirm pulley setup; otherwise use a reviewed row alternative.", "sets": 2, "rest": "90–120 seconds, longer if needed", "kind": "modified", "exercise_id": "lat-pulldown", "equipmentOptions": ["cable_machine"], "modifier": "kneeling-high-cable", "catalogName": "Lat Pulldown", "authoredName": "Kneeling high-cable pulldown"}
+    ],
+    "accessories": [
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 1, "rest": "45–75 seconds, longer if needed", "setup": "stable hand support", "kind": "direct", "exercise_id": "supported-calf-raise", "equipmentOptions": ["bodyweight"], "authoredName": "Supported calf raise", "catalogName": "Supported Calf Raise"}
+    ],
+    "arms": [],
+    "core": {"name": "Pallof press", "reps": "8–10 per side", "equipment": "cable machine", "note": "", "sets": 1, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "pallof-press", "equipmentOptions": ["cable_machine"], "catalogName": "Pallof Press", "authoredName": "Pallof press"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 2, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-FULL_BODY-B-45",
+    "contentRevision": "draft-2026-12-21-bench",
+    "family": "full_body",
+    "variant": "B",
+    "title": "Hinge and lunge with complementary upper work",
+    "targetMinutes": 45,
+    "status": "Review draft",
+    "preparation": {"minutes": 5, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Barbell deadlift", "reps": "5", "equipment": "barbell", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed", "kind": "direct", "exercise_id": "deadlift", "equipmentOptions": ["barbell"], "catalogName": "Deadlift", "authoredName": "Barbell deadlift"},
+      {"name": "Neutral-grip dumbbell bench press", "reps": "6–10", "equipment": "dumbbells, bench", "note": "", "sets": 3, "rest": "90–120 seconds, longer if needed", "kind": "modified", "exercise_id": "bench-press", "equipmentOptions": ["dumbbells"], "requiresBench": true, "modifier": "neutral-grip", "catalogName": "Bench Press", "authoredName": "Neutral-grip dumbbell bench press"},
+      {"name": "Reverse lunge", "reps": "6–8 per side", "equipment": "bodyweight or dumbbells", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed", "kind": "direct", "exercise_id": "reverse-lunges", "equipmentOptions": ["bodyweight", "dumbbells"], "catalogName": "Reverse Lunges", "authoredName": "Reverse lunge"},
+      {"name": "Kneeling high-cable lat pulldown", "reps": "8–12", "equipment": "cable machine", "note": "Confirm pulley setup; otherwise use a reviewed row alternative.", "sets": 2, "rest": "90–120 seconds, longer if needed", "kind": "modified", "exercise_id": "lat-pulldown", "equipmentOptions": ["cable_machine"], "modifier": "kneeling-high-cable", "catalogName": "Lat Pulldown", "authoredName": "Kneeling high-cable pulldown"}
+    ],
+    "accessories": [
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 2, "rest": "45–75 seconds, longer if needed", "setup": "stable hand support", "kind": "direct", "exercise_id": "supported-calf-raise", "equipmentOptions": ["bodyweight"], "authoredName": "Supported calf raise", "catalogName": "Supported Calf Raise"}
+    ],
+    "arms": [],
+    "core": {"name": "Pallof press", "reps": "8–10 per side", "equipment": "cable machine", "note": "", "sets": 2, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "pallof-press", "equipmentOptions": ["cable_machine"], "catalogName": "Pallof Press", "authoredName": "Pallof press"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 3, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-FULL_BODY-B-60",
+    "contentRevision": "draft-2026-12-21-bench",
+    "family": "full_body",
+    "variant": "B",
+    "title": "Hinge and lunge with complementary upper work",
+    "targetMinutes": 60,
+    "status": "Review draft",
+    "preparation": {"minutes": 7, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Barbell deadlift", "reps": "5", "equipment": "barbell", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed", "kind": "direct", "exercise_id": "deadlift", "equipmentOptions": ["barbell"], "catalogName": "Deadlift", "authoredName": "Barbell deadlift"},
+      {"name": "Neutral-grip dumbbell bench press", "reps": "6–10", "equipment": "dumbbells, bench", "note": "", "sets": 3, "rest": "90–120 seconds, longer if needed", "kind": "modified", "exercise_id": "bench-press", "equipmentOptions": ["dumbbells"], "requiresBench": true, "modifier": "neutral-grip", "catalogName": "Bench Press", "authoredName": "Neutral-grip dumbbell bench press"},
+      {"name": "Reverse lunge", "reps": "6–8 per side", "equipment": "bodyweight or dumbbells", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed", "kind": "direct", "exercise_id": "reverse-lunges", "equipmentOptions": ["bodyweight", "dumbbells"], "catalogName": "Reverse Lunges", "authoredName": "Reverse lunge"},
+      {"name": "Kneeling high-cable lat pulldown", "reps": "8–12", "equipment": "cable machine", "note": "Confirm pulley setup; otherwise use a reviewed row alternative.", "sets": 2, "rest": "90–120 seconds, longer if needed", "kind": "modified", "exercise_id": "lat-pulldown", "equipmentOptions": ["cable_machine"], "modifier": "kneeling-high-cable", "catalogName": "Lat Pulldown", "authoredName": "Kneeling high-cable pulldown"}
+    ],
+    "accessories": [
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 2, "rest": "45–75 seconds, longer if needed", "setup": "stable hand support", "kind": "direct", "exercise_id": "supported-calf-raise", "equipmentOptions": ["bodyweight"], "authoredName": "Supported calf raise", "catalogName": "Supported Calf Raise"}
+    ],
+    "arms": [
+      {"name": "Hammer curl", "reps": "10–15", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "hammer-curls", "equipmentOptions": ["dumbbells"], "catalogName": "Hammer Curls", "authoredName": "Hammer curl"},
+      {"name": "Cable pressdown", "reps": "10–15", "equipment": "cable machine", "note": "", "sets": 2, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "tricep-cable-pulldowns", "equipmentOptions": ["cable_machine"], "catalogName": "Tricep Cable Pulldowns", "authoredName": "Cable pressdown"}
+    ],
+    "core": {"name": "Pallof press", "reps": "8–10 per side", "equipment": "cable machine", "note": "", "sets": 2, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "pallof-press", "equipmentOptions": ["cable_machine"], "catalogName": "Pallof Press", "authoredName": "Pallof press"},
+    "optionalPractice": {"name": "Dumbbell/kettlebell farmer's carry", "prescription": "2–3 × 20–30 seconds, walking with control", "optional": true, "note": "Uses spare time for skill/recovery; no mandatory hard finisher. Adjust or omit according to the week's running and Sunday demand.", "kind": "direct", "exercise_id": "farmers-carry", "equipmentOptions": ["dumbbells", "kettlebells"], "catalogName": "Farmers Carry", "authoredName": "Dumbbell/kettlebell farmer's carry"},
+    "cooldown": {"minutes": 4, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-FULL_BODY-C-30",
+    "contentRevision": "draft-2026-12-21-bench",
+    "family": "full_body",
+    "variant": "C",
+    "title": "Overhead press, split squat and row",
+    "targetMinutes": 30,
+    "status": "Review draft",
+    "preparation": {"minutes": 4, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Standing barbell strict press", "reps": "5", "equipment": "barbell, squat rack", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 2, "rest": "2–3 minutes, longer if needed", "kind": "direct", "exercise_id": "strict-press", "equipmentOptions": ["barbell"], "catalogName": "Strict Press", "authoredName": "Standing barbell overhead press"},
+      {"name": "Dumbbell split squat", "reps": "6–8 per side", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed", "kind": "direct", "exercise_id": "split-squat", "equipmentOptions": ["dumbbells"], "catalogName": "Split Squat", "authoredName": "Dumbbell split squat"},
+      {"name": "Dumbbell deadlift", "reps": "8–10", "equipment": "dumbbells", "note": "Dumbbells: place two dumbbells beside your feet, brace and drive through the floor. Reset both to a dead stop before each rep.", "sets": 2, "rest": "90–120 seconds, longer if needed", "setup": "pair of dumbbells", "kind": "direct", "exercise_id": "deadlift", "equipmentOptions": ["dumbbells"], "authoredName": "Dumbbell deadlift", "catalogName": "Deadlift"},
+      {"name": "One-arm cable row", "reps": "8–12 per side", "equipment": "cable machine", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed", "kind": "modified", "exercise_id": "cable-rows", "equipmentOptions": ["cable_machine"], "modifier": "one-arm", "catalogName": "Cable Rows", "authoredName": "One-arm cable row"}
+    ],
+    "accessories": [
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 1, "rest": "45–75 seconds, longer if needed", "setup": "stable hand support", "kind": "direct", "exercise_id": "supported-calf-raise", "equipmentOptions": ["bodyweight"], "authoredName": "Supported calf raise", "catalogName": "Supported Calf Raise"}
+    ],
+    "arms": [],
+    "core": {"name": "Side plank", "reps": "20–30 seconds per side", "equipment": "mat", "note": "", "sets": 1, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "side-plank", "equipmentOptions": ["bodyweight"], "catalogName": "Side Plank", "authoredName": "Side plank"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 2, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-FULL_BODY-C-45",
+    "contentRevision": "draft-2026-12-21-bench",
+    "family": "full_body",
+    "variant": "C",
+    "title": "Overhead press, split squat and row",
+    "targetMinutes": 45,
+    "status": "Review draft",
+    "preparation": {"minutes": 5, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Standing barbell strict press", "reps": "5", "equipment": "barbell, squat rack", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed", "kind": "direct", "exercise_id": "strict-press", "equipmentOptions": ["barbell"], "catalogName": "Strict Press", "authoredName": "Standing barbell overhead press"},
+      {"name": "Dumbbell split squat", "reps": "6–8 per side", "equipment": "dumbbells", "note": "", "sets": 3, "rest": "90–120 seconds, longer if needed", "kind": "direct", "exercise_id": "split-squat", "equipmentOptions": ["dumbbells"], "catalogName": "Split Squat", "authoredName": "Dumbbell split squat"},
+      {"name": "Dumbbell deadlift", "reps": "8–10", "equipment": "dumbbells", "note": "Dumbbells: place two dumbbells beside your feet, brace and drive through the floor. Reset both to a dead stop before each rep.", "sets": 2, "rest": "90–120 seconds, longer if needed", "setup": "pair of dumbbells", "kind": "direct", "exercise_id": "deadlift", "equipmentOptions": ["dumbbells"], "authoredName": "Dumbbell deadlift", "catalogName": "Deadlift"},
+      {"name": "One-arm cable row", "reps": "8–12 per side", "equipment": "cable machine", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed", "kind": "modified", "exercise_id": "cable-rows", "equipmentOptions": ["cable_machine"], "modifier": "one-arm", "catalogName": "Cable Rows", "authoredName": "One-arm cable row"}
+    ],
+    "accessories": [
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 2, "rest": "45–75 seconds, longer if needed", "setup": "stable hand support", "kind": "direct", "exercise_id": "supported-calf-raise", "equipmentOptions": ["bodyweight"], "authoredName": "Supported calf raise", "catalogName": "Supported Calf Raise"}
+    ],
+    "arms": [],
+    "core": {"name": "Side plank", "reps": "20–30 seconds per side", "equipment": "mat", "note": "", "sets": 2, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "side-plank", "equipmentOptions": ["bodyweight"], "catalogName": "Side Plank", "authoredName": "Side plank"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 3, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-FULL_BODY-C-60",
+    "contentRevision": "draft-2026-12-21-bench",
+    "family": "full_body",
+    "variant": "C",
+    "title": "Overhead press, split squat and row",
+    "targetMinutes": 60,
+    "status": "Review draft",
+    "preparation": {"minutes": 7, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Standing barbell strict press", "reps": "5", "equipment": "barbell, squat rack", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed", "kind": "direct", "exercise_id": "strict-press", "equipmentOptions": ["barbell"], "catalogName": "Strict Press", "authoredName": "Standing barbell overhead press"},
+      {"name": "Dumbbell split squat", "reps": "6–8 per side", "equipment": "dumbbells", "note": "", "sets": 3, "rest": "90–120 seconds, longer if needed", "kind": "direct", "exercise_id": "split-squat", "equipmentOptions": ["dumbbells"], "catalogName": "Split Squat", "authoredName": "Dumbbell split squat"},
+      {"name": "Dumbbell deadlift", "reps": "8–10", "equipment": "dumbbells", "note": "Dumbbells: place two dumbbells beside your feet, brace and drive through the floor. Reset both to a dead stop before each rep.", "sets": 2, "rest": "90–120 seconds, longer if needed", "setup": "pair of dumbbells", "kind": "direct", "exercise_id": "deadlift", "equipmentOptions": ["dumbbells"], "authoredName": "Dumbbell deadlift", "catalogName": "Deadlift"},
+      {"name": "One-arm cable row", "reps": "8–12 per side", "equipment": "cable machine", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed", "kind": "modified", "exercise_id": "cable-rows", "equipmentOptions": ["cable_machine"], "modifier": "one-arm", "catalogName": "Cable Rows", "authoredName": "One-arm cable row"}
+    ],
+    "accessories": [
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 2, "rest": "45–75 seconds, longer if needed", "setup": "stable hand support", "kind": "direct", "exercise_id": "supported-calf-raise", "equipmentOptions": ["bodyweight"], "authoredName": "Supported calf raise", "catalogName": "Supported Calf Raise"}
+    ],
+    "arms": [
+      {"name": "Dumbbell curl", "reps": "10–15", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "bicep-curls", "equipmentOptions": ["dumbbells"], "catalogName": "Bicep Curls", "authoredName": "Dumbbell curl"},
+      {"name": "Cable pressdown", "reps": "10–15", "equipment": "cable machine", "note": "", "sets": 2, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "tricep-cable-pulldowns", "equipmentOptions": ["cable_machine"], "catalogName": "Tricep Cable Pulldowns", "authoredName": "Cable pressdown"}
+    ],
+    "core": {"name": "Side plank", "reps": "20–30 seconds per side", "equipment": "mat", "note": "", "sets": 2, "rest": "45–60 seconds", "kind": "direct", "exercise_id": "side-plank", "equipmentOptions": ["bodyweight"], "catalogName": "Side Plank", "authoredName": "Side plank"},
+    "optionalPractice": {"name": "Dumbbell/kettlebell farmer's carry", "prescription": "2–3 × 20–30 seconds, walking with control", "optional": true, "note": "Uses spare time for skill/recovery; no mandatory hard finisher. Adjust or omit according to the week's running and Sunday demand.", "kind": "direct", "exercise_id": "farmers-carry", "equipmentOptions": ["dumbbells", "kettlebells"], "catalogName": "Farmers Carry", "authoredName": "Dumbbell/kettlebell farmer's carry"},
+    "cooldown": {"minutes": 4, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  }
+]

@@ -1,0 +1,686 @@
+[
+  {
+    "id": "HXS-UPPER-A-30",
+    "contentRevision": "draft-2026-12-21-barbell",
+    "family": "upper",
+    "variant": "A",
+    "title": "Horizontal push and pull",
+    "targetMinutes": 30,
+    "status": "Review draft",
+    "preparation": {"minutes": 4, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Barbell floor press", "reps": "5", "equipment": "barbell", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 2, "rest": "2–3 minutes, longer if needed"},
+      {"name": "Cable row", "reps": "8–12", "equipment": "cable machine", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed"}
+    ],
+    "accessories": [
+      {"name": "Standing dumbbell shoulder press", "reps": "8–12", "equipment": "dumbbells", "note": "", "sets": 1, "rest": "45–75 seconds, longer if needed"},
+      {"name": "Kneeling high-cable pulldown", "reps": "8–12", "equipment": "cable machine", "note": "High-pulley setup must be available; otherwise use a reviewed cable-row alternative.", "sets": 1, "rest": "45–75 seconds, longer if needed"}
+    ],
+    "arms": [],
+    "core": {"name": "Dead bug", "reps": "6–8 per side", "equipment": "mat", "note": "", "sets": 1, "rest": "45–60 seconds"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 2, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-UPPER-A-45",
+    "contentRevision": "draft-2026-12-21-barbell",
+    "family": "upper",
+    "variant": "A",
+    "title": "Horizontal push and pull",
+    "targetMinutes": 45,
+    "status": "Review draft",
+    "preparation": {"minutes": 5, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Barbell floor press", "reps": "5", "equipment": "barbell", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed"},
+      {"name": "Cable row", "reps": "8–12", "equipment": "cable machine", "note": "", "sets": 3, "rest": "90–120 seconds, longer if needed"}
+    ],
+    "accessories": [
+      {"name": "Standing dumbbell shoulder press", "reps": "8–12", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "45–75 seconds, longer if needed"},
+      {"name": "Kneeling high-cable pulldown", "reps": "8–12", "equipment": "cable machine", "note": "High-pulley setup must be available; otherwise use a reviewed cable-row alternative.", "sets": 2, "rest": "45–75 seconds, longer if needed"}
+    ],
+    "arms": [
+      {"name": "Dumbbell curl", "reps": "10–15", "equipment": "dumbbells", "note": "", "sets": 1, "rest": "45–60 seconds"},
+      {"name": "Cable pressdown", "reps": "10–15", "equipment": "cable machine", "note": "", "sets": 1, "rest": "45–60 seconds"}
+    ],
+    "core": {"name": "Dead bug", "reps": "6–8 per side", "equipment": "mat", "note": "", "sets": 2, "rest": "45–60 seconds"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 3, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-UPPER-A-60",
+    "contentRevision": "draft-2026-12-21-barbell",
+    "family": "upper",
+    "variant": "A",
+    "title": "Horizontal push and pull",
+    "targetMinutes": 60,
+    "status": "Review draft",
+    "preparation": {"minutes": 7, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Barbell floor press", "reps": "5", "equipment": "barbell", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed"},
+      {"name": "Cable row", "reps": "8–12", "equipment": "cable machine", "note": "", "sets": 3, "rest": "90–120 seconds, longer if needed"}
+    ],
+    "accessories": [
+      {"name": "Standing dumbbell shoulder press", "reps": "8–12", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "45–75 seconds, longer if needed"},
+      {"name": "Kneeling high-cable pulldown", "reps": "8–12", "equipment": "cable machine", "note": "High-pulley setup must be available; otherwise use a reviewed cable-row alternative.", "sets": 2, "rest": "45–75 seconds, longer if needed"}
+    ],
+    "arms": [
+      {"name": "Dumbbell curl", "reps": "10–15", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "45–60 seconds"},
+      {"name": "Cable pressdown", "reps": "10–15", "equipment": "cable machine", "note": "", "sets": 2, "rest": "45–60 seconds"}
+    ],
+    "core": {"name": "Dead bug", "reps": "6–8 per side", "equipment": "mat", "note": "", "sets": 2, "rest": "45–60 seconds"},
+    "optionalPractice": {"name": "Easy carry or unloaded shoulder/row technique", "prescription": "Up to 5 minutes, easy practice", "optional": true, "note": "Uses spare time for skill/recovery; no mandatory hard finisher. Adjust or omit according to the week's running and Sunday demand."},
+    "cooldown": {"minutes": 4, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-UPPER-B-30",
+    "contentRevision": "draft-2026-12-21-barbell",
+    "family": "upper",
+    "variant": "B",
+    "title": "Vertical emphasis with balanced pressing",
+    "targetMinutes": 30,
+    "status": "Review draft",
+    "preparation": {"minutes": 4, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Standing barbell overhead press", "reps": "5", "equipment": "barbell, squat rack", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 2, "rest": "2–3 minutes, longer if needed"},
+      {"name": "Kneeling high-cable pulldown", "reps": "8–12", "equipment": "cable machine", "note": "Confirm pulley setup; otherwise use a reviewed cable-row alternative.", "sets": 2, "rest": "90–120 seconds, longer if needed"}
+    ],
+    "accessories": [
+      {"name": "Neutral-grip dumbbell floor press", "reps": "8–12", "equipment": "dumbbells, mat", "note": "", "sets": 1, "rest": "45–75 seconds, longer if needed"},
+      {"name": "One-arm dumbbell row", "reps": "8–12 per side", "equipment": "dumbbell", "note": "Use a stable split stance; no bench is assumed.", "sets": 1, "rest": "45–75 seconds, longer if needed"}
+    ],
+    "arms": [],
+    "core": {"name": "Pallof press", "reps": "8–10 per side", "equipment": "cable machine", "note": "", "sets": 1, "rest": "45–60 seconds"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 2, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-UPPER-B-45",
+    "contentRevision": "draft-2026-12-21-barbell",
+    "family": "upper",
+    "variant": "B",
+    "title": "Vertical emphasis with balanced pressing",
+    "targetMinutes": 45,
+    "status": "Review draft",
+    "preparation": {"minutes": 5, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Standing barbell overhead press", "reps": "5", "equipment": "barbell, squat rack", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed"},
+      {"name": "Kneeling high-cable pulldown", "reps": "8–12", "equipment": "cable machine", "note": "Confirm pulley setup; otherwise use a reviewed cable-row alternative.", "sets": 3, "rest": "90–120 seconds, longer if needed"}
+    ],
+    "accessories": [
+      {"name": "Neutral-grip dumbbell floor press", "reps": "8–12", "equipment": "dumbbells, mat", "note": "", "sets": 2, "rest": "45–75 seconds, longer if needed"},
+      {"name": "One-arm dumbbell row", "reps": "8–12 per side", "equipment": "dumbbell", "note": "Use a stable split stance; no bench is assumed.", "sets": 2, "rest": "45–75 seconds, longer if needed"}
+    ],
+    "arms": [
+      {"name": "Hammer curl", "reps": "10–15", "equipment": "dumbbells", "note": "", "sets": 1, "rest": "45–60 seconds"},
+      {"name": "Cable pressdown", "reps": "10–15", "equipment": "cable machine", "note": "", "sets": 1, "rest": "45–60 seconds"}
+    ],
+    "core": {"name": "Pallof press", "reps": "8–10 per side", "equipment": "cable machine", "note": "", "sets": 2, "rest": "45–60 seconds"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 3, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-UPPER-B-60",
+    "contentRevision": "draft-2026-12-21-barbell",
+    "family": "upper",
+    "variant": "B",
+    "title": "Vertical emphasis with balanced pressing",
+    "targetMinutes": 60,
+    "status": "Review draft",
+    "preparation": {"minutes": 7, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Standing barbell overhead press", "reps": "5", "equipment": "barbell, squat rack", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed"},
+      {"name": "Kneeling high-cable pulldown", "reps": "8–12", "equipment": "cable machine", "note": "Confirm pulley setup; otherwise use a reviewed cable-row alternative.", "sets": 3, "rest": "90–120 seconds, longer if needed"}
+    ],
+    "accessories": [
+      {"name": "Neutral-grip dumbbell floor press", "reps": "8–12", "equipment": "dumbbells, mat", "note": "", "sets": 2, "rest": "45–75 seconds, longer if needed"},
+      {"name": "One-arm dumbbell row", "reps": "8–12 per side", "equipment": "dumbbell", "note": "Use a stable split stance; no bench is assumed.", "sets": 2, "rest": "45–75 seconds, longer if needed"}
+    ],
+    "arms": [
+      {"name": "Hammer curl", "reps": "10–15", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "45–60 seconds"},
+      {"name": "Cable pressdown", "reps": "10–15", "equipment": "cable machine", "note": "", "sets": 2, "rest": "45–60 seconds"}
+    ],
+    "core": {"name": "Pallof press", "reps": "8–10 per side", "equipment": "cable machine", "note": "", "sets": 2, "rest": "45–60 seconds"},
+    "optionalPractice": {"name": "Easy carry or unloaded shoulder/row technique", "prescription": "Up to 5 minutes, easy practice", "optional": true, "note": "Uses spare time for skill/recovery; no mandatory hard finisher. Adjust or omit according to the week's running and Sunday demand."},
+    "cooldown": {"minutes": 4, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-UPPER-C-30",
+    "contentRevision": "draft-2026-12-21-barbell",
+    "family": "upper",
+    "variant": "C",
+    "title": "Cable press and unilateral pull",
+    "targetMinutes": 30,
+    "status": "Review draft",
+    "preparation": {"minutes": 4, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Barbell row", "reps": "6–8", "equipment": "barbell", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 2, "rest": "2–3 minutes, longer if needed"},
+      {"name": "Dumbbell floor press", "reps": "8–12", "equipment": "dumbbells, mat", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed"}
+    ],
+    "accessories": [
+      {"name": "Standing dumbbell shoulder press", "reps": "8–12", "equipment": "dumbbells", "note": "", "sets": 1, "rest": "45–75 seconds, longer if needed"},
+      {"name": "High-cable pulldown", "reps": "8–12", "equipment": "cable machine", "note": "Confirm suitable pulley setup; otherwise use a reviewed row alternative.", "sets": 1, "rest": "45–75 seconds, longer if needed"}
+    ],
+    "arms": [],
+    "core": {"name": "Side plank", "reps": "20–30 seconds per side", "equipment": "mat", "note": "", "sets": 1, "rest": "45–60 seconds"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 2, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-UPPER-C-45",
+    "contentRevision": "draft-2026-12-21-barbell",
+    "family": "upper",
+    "variant": "C",
+    "title": "Cable press and unilateral pull",
+    "targetMinutes": 45,
+    "status": "Review draft",
+    "preparation": {"minutes": 5, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Barbell row", "reps": "6–8", "equipment": "barbell", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed"},
+      {"name": "Dumbbell floor press", "reps": "8–12", "equipment": "dumbbells, mat", "note": "", "sets": 3, "rest": "90–120 seconds, longer if needed"}
+    ],
+    "accessories": [
+      {"name": "Standing dumbbell shoulder press", "reps": "8–12", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "45–75 seconds, longer if needed"},
+      {"name": "High-cable pulldown", "reps": "8–12", "equipment": "cable machine", "note": "Confirm suitable pulley setup; otherwise use a reviewed row alternative.", "sets": 2, "rest": "45–75 seconds, longer if needed"}
+    ],
+    "arms": [
+      {"name": "Dumbbell curl", "reps": "10–15", "equipment": "dumbbells", "note": "", "sets": 1, "rest": "45–60 seconds"},
+      {"name": "Cable pressdown", "reps": "10–15", "equipment": "cable machine", "note": "", "sets": 1, "rest": "45–60 seconds"}
+    ],
+    "core": {"name": "Side plank", "reps": "20–30 seconds per side", "equipment": "mat", "note": "", "sets": 2, "rest": "45–60 seconds"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 3, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-UPPER-C-60",
+    "contentRevision": "draft-2026-12-21-barbell",
+    "family": "upper",
+    "variant": "C",
+    "title": "Cable press and unilateral pull",
+    "targetMinutes": 60,
+    "status": "Review draft",
+    "preparation": {"minutes": 7, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Barbell row", "reps": "6–8", "equipment": "barbell", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed"},
+      {"name": "Dumbbell floor press", "reps": "8–12", "equipment": "dumbbells, mat", "note": "", "sets": 3, "rest": "90–120 seconds, longer if needed"}
+    ],
+    "accessories": [
+      {"name": "Standing dumbbell shoulder press", "reps": "8–12", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "45–75 seconds, longer if needed"},
+      {"name": "High-cable pulldown", "reps": "8–12", "equipment": "cable machine", "note": "Confirm suitable pulley setup; otherwise use a reviewed row alternative.", "sets": 2, "rest": "45–75 seconds, longer if needed"}
+    ],
+    "arms": [
+      {"name": "Dumbbell curl", "reps": "10–15", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "45–60 seconds"},
+      {"name": "Cable pressdown", "reps": "10–15", "equipment": "cable machine", "note": "", "sets": 2, "rest": "45–60 seconds"}
+    ],
+    "core": {"name": "Side plank", "reps": "20–30 seconds per side", "equipment": "mat", "note": "", "sets": 2, "rest": "45–60 seconds"},
+    "optionalPractice": {"name": "Easy carry or unloaded shoulder/row technique", "prescription": "Up to 5 minutes, easy practice", "optional": true, "note": "Uses spare time for skill/recovery; no mandatory hard finisher. Adjust or omit according to the week's running and Sunday demand."},
+    "cooldown": {"minutes": 4, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-LOWER-A-30",
+    "contentRevision": "draft-2026-12-21-barbell",
+    "family": "lower",
+    "variant": "A",
+    "title": "Squat emphasis",
+    "targetMinutes": 30,
+    "status": "Review draft",
+    "preparation": {"minutes": 4, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Front squat", "reps": "5", "equipment": "barbell, squat rack", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 2, "rest": "2–3 minutes, longer if needed"},
+      {"name": "Dumbbell Romanian deadlift", "reps": "8–10", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed"}
+    ],
+    "accessories": [
+      {"name": "Reverse lunge", "reps": "6–8 per side", "equipment": "bodyweight or dumbbells", "note": "", "sets": 1, "rest": "45–75 seconds, longer if needed"},
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 1, "rest": "45–75 seconds, longer if needed"}
+    ],
+    "arms": [],
+    "core": {"name": "Pallof press", "reps": "8–10 per side", "equipment": "cable machine", "note": "", "sets": 1, "rest": "45–60 seconds"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 2, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-LOWER-A-45",
+    "contentRevision": "draft-2026-12-21-barbell",
+    "family": "lower",
+    "variant": "A",
+    "title": "Squat emphasis",
+    "targetMinutes": 45,
+    "status": "Review draft",
+    "preparation": {"minutes": 5, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Front squat", "reps": "5", "equipment": "barbell, squat rack", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed"},
+      {"name": "Dumbbell Romanian deadlift", "reps": "8–10", "equipment": "dumbbells", "note": "", "sets": 3, "rest": "90–120 seconds, longer if needed"}
+    ],
+    "accessories": [
+      {"name": "Reverse lunge", "reps": "6–8 per side", "equipment": "bodyweight or dumbbells", "note": "", "sets": 2, "rest": "45–75 seconds, longer if needed"},
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 2, "rest": "45–75 seconds, longer if needed"}
+    ],
+    "arms": [],
+    "core": {"name": "Pallof press", "reps": "8–10 per side", "equipment": "cable machine", "note": "", "sets": 2, "rest": "45–60 seconds"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 3, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-LOWER-A-60",
+    "contentRevision": "draft-2026-12-21-barbell",
+    "family": "lower",
+    "variant": "A",
+    "title": "Squat emphasis",
+    "targetMinutes": 60,
+    "status": "Review draft",
+    "preparation": {"minutes": 7, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Front squat", "reps": "5", "equipment": "barbell, squat rack", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed"},
+      {"name": "Dumbbell Romanian deadlift", "reps": "8–10", "equipment": "dumbbells", "note": "", "sets": 3, "rest": "90–120 seconds, longer if needed"}
+    ],
+    "accessories": [
+      {"name": "Reverse lunge", "reps": "6–8 per side", "equipment": "bodyweight or dumbbells", "note": "", "sets": 2, "rest": "45–75 seconds, longer if needed"},
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 2, "rest": "45–75 seconds, longer if needed"}
+    ],
+    "arms": [],
+    "core": {"name": "Pallof press", "reps": "8–10 per side", "equipment": "cable machine", "note": "", "sets": 2, "rest": "45–60 seconds"},
+    "optionalPractice": {"name": "Unloaded squat/hinge technique and comfortable mobility", "prescription": "Up to 5 minutes, easy practice", "optional": true, "note": "Uses spare time for skill/recovery; no mandatory hard finisher. Adjust or omit according to the week's running and Sunday demand."},
+    "cooldown": {"minutes": 4, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-LOWER-B-30",
+    "contentRevision": "draft-2026-12-21-barbell",
+    "family": "lower",
+    "variant": "B",
+    "title": "Hinge emphasis",
+    "targetMinutes": 30,
+    "status": "Review draft",
+    "preparation": {"minutes": 4, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Barbell deadlift", "reps": "5", "equipment": "barbell", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 2, "rest": "2–3 minutes, longer if needed"},
+      {"name": "Dumbbell reverse lunge", "reps": "6–8 per side", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed"}
+    ],
+    "accessories": [
+      {"name": "Goblet squat", "reps": "8–10", "equipment": "dumbbell or kettlebell", "note": "", "sets": 1, "rest": "45–75 seconds, longer if needed"},
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 1, "rest": "45–75 seconds, longer if needed"}
+    ],
+    "arms": [],
+    "core": {"name": "Bird dog", "reps": "6–8 per side", "equipment": "mat", "note": "", "sets": 1, "rest": "45–60 seconds"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 2, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-LOWER-B-45",
+    "contentRevision": "draft-2026-12-21-barbell",
+    "family": "lower",
+    "variant": "B",
+    "title": "Hinge emphasis",
+    "targetMinutes": 45,
+    "status": "Review draft",
+    "preparation": {"minutes": 5, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Barbell deadlift", "reps": "5", "equipment": "barbell", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed"},
+      {"name": "Dumbbell reverse lunge", "reps": "6–8 per side", "equipment": "dumbbells", "note": "", "sets": 3, "rest": "90–120 seconds, longer if needed"}
+    ],
+    "accessories": [
+      {"name": "Goblet squat", "reps": "8–10", "equipment": "dumbbell or kettlebell", "note": "", "sets": 2, "rest": "45–75 seconds, longer if needed"},
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 2, "rest": "45–75 seconds, longer if needed"}
+    ],
+    "arms": [],
+    "core": {"name": "Bird dog", "reps": "6–8 per side", "equipment": "mat", "note": "", "sets": 2, "rest": "45–60 seconds"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 3, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-LOWER-B-60",
+    "contentRevision": "draft-2026-12-21-barbell",
+    "family": "lower",
+    "variant": "B",
+    "title": "Hinge emphasis",
+    "targetMinutes": 60,
+    "status": "Review draft",
+    "preparation": {"minutes": 7, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Barbell deadlift", "reps": "5", "equipment": "barbell", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed"},
+      {"name": "Dumbbell reverse lunge", "reps": "6–8 per side", "equipment": "dumbbells", "note": "", "sets": 3, "rest": "90–120 seconds, longer if needed"}
+    ],
+    "accessories": [
+      {"name": "Goblet squat", "reps": "8–10", "equipment": "dumbbell or kettlebell", "note": "", "sets": 2, "rest": "45–75 seconds, longer if needed"},
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 2, "rest": "45–75 seconds, longer if needed"}
+    ],
+    "arms": [],
+    "core": {"name": "Bird dog", "reps": "6–8 per side", "equipment": "mat", "note": "", "sets": 2, "rest": "45–60 seconds"},
+    "optionalPractice": {"name": "Unloaded squat/hinge technique and comfortable mobility", "prescription": "Up to 5 minutes, easy practice", "optional": true, "note": "Uses spare time for skill/recovery; no mandatory hard finisher. Adjust or omit according to the week's running and Sunday demand."},
+    "cooldown": {"minutes": 4, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-LOWER-C-30",
+    "contentRevision": "draft-2026-12-21-barbell",
+    "family": "lower",
+    "variant": "C",
+    "title": "Unilateral knee work and hinge",
+    "targetMinutes": 30,
+    "status": "Review draft",
+    "preparation": {"minutes": 4, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Paused front squat", "reps": "5", "equipment": "barbell, squat rack", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 2, "rest": "2–3 minutes, longer if needed"},
+      {"name": "Kettlebell deadlift", "reps": "8–10", "equipment": "kettlebell", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed"}
+    ],
+    "accessories": [
+      {"name": "Goblet squat", "reps": "8–10", "equipment": "dumbbell or kettlebell", "note": "", "sets": 1, "rest": "45–75 seconds, longer if needed"},
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 1, "rest": "45–75 seconds, longer if needed"}
+    ],
+    "arms": [],
+    "core": {"name": "Side plank", "reps": "20–30 seconds per side", "equipment": "mat", "note": "", "sets": 1, "rest": "45–60 seconds"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 2, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-LOWER-C-45",
+    "contentRevision": "draft-2026-12-21-barbell",
+    "family": "lower",
+    "variant": "C",
+    "title": "Unilateral knee work and hinge",
+    "targetMinutes": 45,
+    "status": "Review draft",
+    "preparation": {"minutes": 5, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Paused front squat", "reps": "5", "equipment": "barbell, squat rack", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed"},
+      {"name": "Kettlebell deadlift", "reps": "8–10", "equipment": "kettlebell", "note": "", "sets": 3, "rest": "90–120 seconds, longer if needed"}
+    ],
+    "accessories": [
+      {"name": "Goblet squat", "reps": "8–10", "equipment": "dumbbell or kettlebell", "note": "", "sets": 2, "rest": "45–75 seconds, longer if needed"},
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 2, "rest": "45–75 seconds, longer if needed"}
+    ],
+    "arms": [],
+    "core": {"name": "Side plank", "reps": "20–30 seconds per side", "equipment": "mat", "note": "", "sets": 2, "rest": "45–60 seconds"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 3, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-LOWER-C-60",
+    "contentRevision": "draft-2026-12-21-barbell",
+    "family": "lower",
+    "variant": "C",
+    "title": "Unilateral knee work and hinge",
+    "targetMinutes": 60,
+    "status": "Review draft",
+    "preparation": {"minutes": 7, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Paused front squat", "reps": "5", "equipment": "barbell, squat rack", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed"},
+      {"name": "Kettlebell deadlift", "reps": "8–10", "equipment": "kettlebell", "note": "", "sets": 3, "rest": "90–120 seconds, longer if needed"}
+    ],
+    "accessories": [
+      {"name": "Goblet squat", "reps": "8–10", "equipment": "dumbbell or kettlebell", "note": "", "sets": 2, "rest": "45–75 seconds, longer if needed"},
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 2, "rest": "45–75 seconds, longer if needed"}
+    ],
+    "arms": [],
+    "core": {"name": "Side plank", "reps": "20–30 seconds per side", "equipment": "mat", "note": "", "sets": 2, "rest": "45–60 seconds"},
+    "optionalPractice": {"name": "Unloaded squat/hinge technique and comfortable mobility", "prescription": "Up to 5 minutes, easy practice", "optional": true, "note": "Uses spare time for skill/recovery; no mandatory hard finisher. Adjust or omit according to the week's running and Sunday demand."},
+    "cooldown": {"minutes": 4, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-FULL_BODY-A-30",
+    "contentRevision": "draft-2026-12-21-barbell",
+    "family": "full_body",
+    "variant": "A",
+    "title": "Balanced squat, hinge, push and pull",
+    "targetMinutes": 30,
+    "status": "Review draft",
+    "preparation": {"minutes": 4, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Front squat", "reps": "5", "equipment": "barbell, squat rack", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 2, "rest": "2–3 minutes, longer if needed"},
+      {"name": "Dumbbell floor press", "reps": "6–10", "equipment": "dumbbells, mat", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed"},
+      {"name": "Dumbbell Romanian deadlift", "reps": "8–10", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed"},
+      {"name": "Cable row", "reps": "8–12", "equipment": "cable machine", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed"}
+    ],
+    "accessories": [
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 1, "rest": "45–75 seconds, longer if needed"}
+    ],
+    "arms": [],
+    "core": {"name": "Dead bug", "reps": "6–8 per side", "equipment": "mat", "note": "", "sets": 1, "rest": "45–60 seconds"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 2, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-FULL_BODY-A-45",
+    "contentRevision": "draft-2026-12-21-barbell",
+    "family": "full_body",
+    "variant": "A",
+    "title": "Balanced squat, hinge, push and pull",
+    "targetMinutes": 45,
+    "status": "Review draft",
+    "preparation": {"minutes": 5, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Front squat", "reps": "5", "equipment": "barbell, squat rack", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed"},
+      {"name": "Dumbbell floor press", "reps": "6–10", "equipment": "dumbbells, mat", "note": "", "sets": 3, "rest": "90–120 seconds, longer if needed"},
+      {"name": "Dumbbell Romanian deadlift", "reps": "8–10", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed"},
+      {"name": "Cable row", "reps": "8–12", "equipment": "cable machine", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed"}
+    ],
+    "accessories": [
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 2, "rest": "45–75 seconds, longer if needed"}
+    ],
+    "arms": [],
+    "core": {"name": "Dead bug", "reps": "6–8 per side", "equipment": "mat", "note": "", "sets": 2, "rest": "45–60 seconds"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 3, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-FULL_BODY-A-60",
+    "contentRevision": "draft-2026-12-21-barbell",
+    "family": "full_body",
+    "variant": "A",
+    "title": "Balanced squat, hinge, push and pull",
+    "targetMinutes": 60,
+    "status": "Review draft",
+    "preparation": {"minutes": 7, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Front squat", "reps": "5", "equipment": "barbell, squat rack", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed"},
+      {"name": "Dumbbell floor press", "reps": "6–10", "equipment": "dumbbells, mat", "note": "", "sets": 3, "rest": "90–120 seconds, longer if needed"},
+      {"name": "Dumbbell Romanian deadlift", "reps": "8–10", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed"},
+      {"name": "Cable row", "reps": "8–12", "equipment": "cable machine", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed"}
+    ],
+    "accessories": [
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 2, "rest": "45–75 seconds, longer if needed"}
+    ],
+    "arms": [
+      {"name": "Dumbbell curl", "reps": "10–15", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "45–60 seconds"},
+      {"name": "Cable pressdown", "reps": "10–15", "equipment": "cable machine", "note": "", "sets": 2, "rest": "45–60 seconds"}
+    ],
+    "core": {"name": "Dead bug", "reps": "6–8 per side", "equipment": "mat", "note": "", "sets": 2, "rest": "45–60 seconds"},
+    "optionalPractice": {"name": "Dumbbell/kettlebell farmer's carry", "prescription": "2–3 × 20–30 seconds, walking with control", "optional": true, "note": "Uses spare time for skill/recovery; no mandatory hard finisher. Adjust or omit according to the week's running and Sunday demand."},
+    "cooldown": {"minutes": 4, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-FULL_BODY-B-30",
+    "contentRevision": "draft-2026-12-21-barbell",
+    "family": "full_body",
+    "variant": "B",
+    "title": "Hinge and lunge with complementary upper work",
+    "targetMinutes": 30,
+    "status": "Review draft",
+    "preparation": {"minutes": 4, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Barbell deadlift", "reps": "5", "equipment": "barbell", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 2, "rest": "2–3 minutes, longer if needed"},
+      {"name": "Neutral-grip dumbbell floor press", "reps": "6–10", "equipment": "dumbbells, mat", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed"},
+      {"name": "Reverse lunge", "reps": "6–8 per side", "equipment": "bodyweight or dumbbells", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed"},
+      {"name": "Kneeling high-cable pulldown", "reps": "8–12", "equipment": "cable machine", "note": "Confirm pulley setup; otherwise use a reviewed row alternative.", "sets": 2, "rest": "90–120 seconds, longer if needed"}
+    ],
+    "accessories": [
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 1, "rest": "45–75 seconds, longer if needed"}
+    ],
+    "arms": [],
+    "core": {"name": "Pallof press", "reps": "8–10 per side", "equipment": "cable machine", "note": "", "sets": 1, "rest": "45–60 seconds"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 2, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-FULL_BODY-B-45",
+    "contentRevision": "draft-2026-12-21-barbell",
+    "family": "full_body",
+    "variant": "B",
+    "title": "Hinge and lunge with complementary upper work",
+    "targetMinutes": 45,
+    "status": "Review draft",
+    "preparation": {"minutes": 5, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Barbell deadlift", "reps": "5", "equipment": "barbell", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed"},
+      {"name": "Neutral-grip dumbbell floor press", "reps": "6–10", "equipment": "dumbbells, mat", "note": "", "sets": 3, "rest": "90–120 seconds, longer if needed"},
+      {"name": "Reverse lunge", "reps": "6–8 per side", "equipment": "bodyweight or dumbbells", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed"},
+      {"name": "Kneeling high-cable pulldown", "reps": "8–12", "equipment": "cable machine", "note": "Confirm pulley setup; otherwise use a reviewed row alternative.", "sets": 2, "rest": "90–120 seconds, longer if needed"}
+    ],
+    "accessories": [
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 2, "rest": "45–75 seconds, longer if needed"}
+    ],
+    "arms": [],
+    "core": {"name": "Pallof press", "reps": "8–10 per side", "equipment": "cable machine", "note": "", "sets": 2, "rest": "45–60 seconds"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 3, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-FULL_BODY-B-60",
+    "contentRevision": "draft-2026-12-21-barbell",
+    "family": "full_body",
+    "variant": "B",
+    "title": "Hinge and lunge with complementary upper work",
+    "targetMinutes": 60,
+    "status": "Review draft",
+    "preparation": {"minutes": 7, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Barbell deadlift", "reps": "5", "equipment": "barbell", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed"},
+      {"name": "Neutral-grip dumbbell floor press", "reps": "6–10", "equipment": "dumbbells, mat", "note": "", "sets": 3, "rest": "90–120 seconds, longer if needed"},
+      {"name": "Reverse lunge", "reps": "6–8 per side", "equipment": "bodyweight or dumbbells", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed"},
+      {"name": "Kneeling high-cable pulldown", "reps": "8–12", "equipment": "cable machine", "note": "Confirm pulley setup; otherwise use a reviewed row alternative.", "sets": 2, "rest": "90–120 seconds, longer if needed"}
+    ],
+    "accessories": [
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 2, "rest": "45–75 seconds, longer if needed"}
+    ],
+    "arms": [
+      {"name": "Hammer curl", "reps": "10–15", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "45–60 seconds"},
+      {"name": "Cable pressdown", "reps": "10–15", "equipment": "cable machine", "note": "", "sets": 2, "rest": "45–60 seconds"}
+    ],
+    "core": {"name": "Pallof press", "reps": "8–10 per side", "equipment": "cable machine", "note": "", "sets": 2, "rest": "45–60 seconds"},
+    "optionalPractice": {"name": "Dumbbell/kettlebell farmer's carry", "prescription": "2–3 × 20–30 seconds, walking with control", "optional": true, "note": "Uses spare time for skill/recovery; no mandatory hard finisher. Adjust or omit according to the week's running and Sunday demand."},
+    "cooldown": {"minutes": 4, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-FULL_BODY-C-30",
+    "contentRevision": "draft-2026-12-21-barbell",
+    "family": "full_body",
+    "variant": "C",
+    "title": "Unilateral legs, cable press and row",
+    "targetMinutes": 30,
+    "status": "Review draft",
+    "preparation": {"minutes": 4, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Standing barbell overhead press", "reps": "5", "equipment": "barbell, squat rack", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 2, "rest": "2–3 minutes, longer if needed"},
+      {"name": "Dumbbell split squat", "reps": "6–8 per side", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed"},
+      {"name": "Kettlebell deadlift", "reps": "8–10", "equipment": "kettlebell", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed"},
+      {"name": "One-arm cable row", "reps": "8–12 per side", "equipment": "cable machine", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed"}
+    ],
+    "accessories": [
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 1, "rest": "45–75 seconds, longer if needed"}
+    ],
+    "arms": [],
+    "core": {"name": "Side plank", "reps": "20–30 seconds per side", "equipment": "mat", "note": "", "sets": 1, "rest": "45–60 seconds"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 2, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-FULL_BODY-C-45",
+    "contentRevision": "draft-2026-12-21-barbell",
+    "family": "full_body",
+    "variant": "C",
+    "title": "Unilateral legs, cable press and row",
+    "targetMinutes": 45,
+    "status": "Review draft",
+    "preparation": {"minutes": 5, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Standing barbell overhead press", "reps": "5", "equipment": "barbell, squat rack", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed"},
+      {"name": "Dumbbell split squat", "reps": "6–8 per side", "equipment": "dumbbells", "note": "", "sets": 3, "rest": "90–120 seconds, longer if needed"},
+      {"name": "Kettlebell deadlift", "reps": "8–10", "equipment": "kettlebell", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed"},
+      {"name": "One-arm cable row", "reps": "8–12 per side", "equipment": "cable machine", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed"}
+    ],
+    "accessories": [
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 2, "rest": "45–75 seconds, longer if needed"}
+    ],
+    "arms": [],
+    "core": {"name": "Side plank", "reps": "20–30 seconds per side", "equipment": "mat", "note": "", "sets": 2, "rest": "45–60 seconds"},
+    "optionalPractice": null,
+    "cooldown": {"minutes": 3, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  },
+  {
+    "id": "HXS-FULL_BODY-C-60",
+    "contentRevision": "draft-2026-12-21-barbell",
+    "family": "full_body",
+    "variant": "C",
+    "title": "Unilateral legs, cable press and row",
+    "targetMinutes": 60,
+    "status": "Review draft",
+    "preparation": {"minutes": 7, "guidance": "Comfortable movement, relevant shoulder/hip/trunk preparation, then lighter rehearsals of the first movements. Preparation sets are additional to working sets."},
+    "main": [
+      {"name": "Standing barbell overhead press", "reps": "5", "equipment": "barbell, squat rack", "note": "Controlled familiar load; no prescribed maximum or failure set.", "sets": 3, "rest": "2–3 minutes, longer if needed"},
+      {"name": "Dumbbell split squat", "reps": "6–8 per side", "equipment": "dumbbells", "note": "", "sets": 3, "rest": "90–120 seconds, longer if needed"},
+      {"name": "Kettlebell deadlift", "reps": "8–10", "equipment": "kettlebell", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed"},
+      {"name": "One-arm cable row", "reps": "8–12 per side", "equipment": "cable machine", "note": "", "sets": 2, "rest": "90–120 seconds, longer if needed"}
+    ],
+    "accessories": [
+      {"name": "Supported calf raise", "reps": "10–15", "equipment": "bodyweight", "note": "Movement-tolerance review required before assigning lower-leg loading.", "sets": 2, "rest": "45–75 seconds, longer if needed"}
+    ],
+    "arms": [
+      {"name": "Dumbbell curl", "reps": "10–15", "equipment": "dumbbells", "note": "", "sets": 2, "rest": "45–60 seconds"},
+      {"name": "Cable pressdown", "reps": "10–15", "equipment": "cable machine", "note": "", "sets": 2, "rest": "45–60 seconds"}
+    ],
+    "core": {"name": "Side plank", "reps": "20–30 seconds per side", "equipment": "mat", "note": "", "sets": 2, "rest": "45–60 seconds"},
+    "optionalPractice": {"name": "Dumbbell/kettlebell farmer's carry", "prescription": "2–3 × 20–30 seconds, walking with control", "optional": true, "note": "Uses spare time for skill/recovery; no mandatory hard finisher. Adjust or omit according to the week's running and Sunday demand."},
+    "cooldown": {"minutes": 4, "guidance": "Easy movement and comfortable recovery; record the work actually done."},
+    "effort": "Choose a controlled load leaving approximately 2–3 good repetitions available. No prescribed maximum or failure set.",
+    "timePolicy": "Target time is an estimate including rest, setup and unilateral sides; final timing requires rehearsal. Never shorten needed rest to fit. Omit optional practice/accessories first and preserve actual omissions in the record."
+  }
+]
