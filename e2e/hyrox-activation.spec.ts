@@ -78,6 +78,10 @@ test('@hx-activation rejects bad files and replaces cancelled review without a w
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await visit('/hyrox/setup')
   await page.getByLabel('Track time zone').selectOption(zone)
+  const editedRun = (change: object) => ({
+    ...plan,
+    days: [{ ...plan.days[0], components: [{ ...plan.days[0].components[0], ...change }] }, ...plan.days.slice(1)],
+  })
   for (const [file, reason] of [
     ['{"private-invalid":', /JSON/],
     [[], /one JSON object/i],
@@ -85,6 +89,10 @@ test('@hx-activation rejects bad files and replaces cancelled review without a w
     [{ ...plan, raceDate: '2024-02-31' }, /race date.*YYYY-MM-DD/i],
     [{ ...plan, goal: ' ' }, /omit.*goal.*nonblank/i],
     [{ ...plan, timeZone: 'private-invalid' }, /remove unsupported fields/i],
+    [editedRun({ originalScheduledDate: '2024-02-31' }), /day 1.*session 1.*original scheduled date.*YYYY-MM-DD/i],
+    [editedRun({ title: ' ' }), /session 1.*title.*nonblank/i],
+    [editedRun({ optional: 'private-invalid' }), /optional.*true or false/i],
+    [editedRun({ instructions: ['Easy', 77777] }), /instruction 2.*nonblank/i],
     [{ ...plan, days: [] }, /days.*at least one/i],
     [{ ...plan, days: [{ date: start }] }, /day 1.*components.*rest/i],
     [{ ...plan, days: plan.days.slice(1) }, /every day/i],
@@ -94,7 +102,7 @@ test('@hx-activation rejects bad files and replaces cancelled review without a w
   ] as const) {
     await pick(page, file)
     await expect(page.getByRole('alert')).toContainText(reason)
-    await expect(page.getByRole('alert')).not.toContainText(/private-invalid|timeZone|2024-02-31/)
+    await expect(page.getByRole('alert')).not.toContainText(/private-invalid|timeZone|2024-02-31|77777/)
     await expect(activate(page)).toHaveCount(0)
     expect(store.writes).toEqual([])
   }

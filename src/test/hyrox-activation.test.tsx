@@ -53,6 +53,11 @@ describe('HYROX activation catalog', () => {
   })
 })
 
+function correctionFor(value: unknown) {
+  const file = Object.assign(new File([], 'private.json'), { text: async () => JSON.stringify(value) })
+  return reviewFile(file, 'UTC')
+}
+
 describe('HYROX file corrections', () => {
   const valid = plan('practice', 1)
   const [day] = valid.days
@@ -68,9 +73,95 @@ describe('HYROX file corrections', () => {
     [{ ...valid, days: [{ ...day, components: [null] }] }, /day 1.*session 1.*run.*workout/i],
     [{ ...valid, anchors: [null] }, /anchor.*component ID.*date/i],
   ] as const)('gives a safe correction for malformed input %#', async (value, expected) => {
-    const file = Object.assign(new File([], 'private.json'), { text: async () => JSON.stringify(value) })
-    const result = await reviewFile(file, 'UTC')
+    const result = await correctionFor(value)
     expect(result).toMatch(expected)
     expect(result).not.toMatch(/private/i)
+  })
+})
+
+describe('HYROX nested file corrections', () => {
+  const run = {
+    id: 'group', kind: 'run', title: 'Meet up', originalScheduledDate: date, instructions: ['Easy', 'Walk'],
+    optional: false, purpose: 'easy', group: true, includesWarmupCooldown: false, targetKm: 3,
+    display: { pace: 'Easy', warmup: 'Walk' },
+  }
+  const strength = {
+    id: 'upper', kind: 'workout', sessionKind: 'strength', strengthId: 'HXS-UPPER-A-30',
+    focus: 'upper', variant: 'A', chosenMinutes: 30, doseOverrides: { mainSetsCap: 1, omitOptionalPractice: true },
+  }
+  const hybrid = plan('practice', 2).days[0].components[0]
+  const external = { id: 'class', kind: 'workout', sessionKind: 'external', title: 'Class', lifting: false, chosenMinutes: 25 }
+  const race = { id: 'event', kind: 'workout', sessionKind: 'race', optional: false }
+  const valid = {
+    ...plan('practice', 2), raceDate: '2030-01-04', lateEntryDates: [raceDate],
+    anchors: [{ componentId: 'one', date: raceDate }],
+    days: [
+      { date, components: [run, strength] },
+      { date: raceDate, shared: true, components: [hybrid] },
+      { date: '2030-01-03', away: true, components: [external] },
+      { date: '2030-01-04', components: [race] },
+    ],
+  }
+  it('keeps a valid mixed schedule and its optional fields intact', () => {
+    expect(review(valid).plan).toEqual(valid)
+  })
+  it.each([
+    [1, 1, { originalScheduledDate: '2030-02-31' }, /original scheduled date.*YYYY-MM-DD/i],
+    [1, 1, { title: ' ' }, /title.*nonblank/i],
+    [1, 2, { title: 42 }, /title.*nonblank/i],
+    [1, 1, { optional: 'private' }, /optional.*true or false/i],
+    [1, 1, { instructions: ['ok', 77777] }, /instruction 2.*nonblank/i],
+    [2, 1, { instructions: 'private' }, /instructions.*array/i],
+    [1, 2, { id: ' private' }, /session ID.*spaces/i],
+    [1, 1, { kind: 'private' }, /kind.*run.*workout/i],
+    [2, 1, { sessionKind: 'private' }, /sessionKind.*strength.*hybrid.*external.*race/i],
+    [1, 1, { purpose: null }, /purpose.*nonblank/i],
+    [1, 1, { targetKm: undefined }, /targetMinutes.*targetKm/i],
+    [1, 1, { targetMinutes: -1 }, /targetMinutes.*positive/i],
+    [1, 1, { targetKm: 0 }, /targetKm.*positive/i],
+    [1, 1, { group: 'private' }, /group.*true or false/i],
+    [1, 1, { includesWarmupCooldown: 1 }, /includesWarmupCooldown.*true or false/i],
+    [1, 1, { display: 'private' }, /display.*object/i],
+    [1, 1, { display: { pace: 77777 } }, /display.*pace.*nonblank/i],
+    [1, 1, { display: { private: 'private' } }, /display.*remove unsupported fields/i],
+    [1, 2, { focus: 'private' }, /focus.*upper.*lower.*full_body/i],
+    [1, 2, { variant: 'private' }, /variant.*A.*B.*C/],
+    [1, 2, { chosenMinutes: 20 }, /chosenMinutes.*30.*45.*60/],
+    [1, 2, { suggestedMinutes: 'private' }, /suggestedMinutes.*30.*45.*60/],
+    [1, 2, { doseOverrides: [] }, /doseOverrides.*object/i],
+    [1, 2, { doseOverrides: { mainSetsCap: -1 } }, /doseOverrides.*mainSetsCap.*positive integer/i],
+    [1, 2, { doseOverrides: { omitOptionalPractice: 2 } }, /doseOverrides.*omitOptionalPractice.*true or false/i],
+    [1, 2, { doseOverrides: { private: 'private' } }, /doseOverrides.*remove unsupported fields/i],
+    [2, 1, { roundsOrSegments: 1.5 }, /roundsOrSegments.*positive integer/i],
+    [2, 1, { embeddedRunning: 1 }, /embeddedRunning.*true or false/i],
+    [2, 1, { modifier: ' ' }, /modifier.*nonblank/i],
+    [3, 1, { title: undefined }, /title.*nonblank/i],
+    [3, 1, { lifting: 'private' }, /lifting.*true or false/i],
+    [3, 1, { chosenMinutes: -1 }, /chosenMinutes.*positive/i],
+    [4, 1, { optional: true }, /optional.*false/i],
+    [4, 1, { 'private-anchor': 'private' }, /remove unsupported fields/i],
+  ] as const)('directs day %i session %i to the correct field %#', async (day, session, change, expected) => {
+    const input = structuredClone(valid)
+    Object.assign(input.days[day - 1].components[session - 1], change)
+    const result = await correctionFor(input)
+    expect(result).toContain('Day ' + day + ' · Session ' + session)
+    expect(result).toMatch(expected)
+    expect(result).not.toMatch(/private|77777|2030-02-31/)
+  })
+  it.each([
+    [{ shared: 'private' }, /day 1.*shared.*true or false/i],
+    [{ away: 1 }, /day 1.*away.*true or false/i],
+    [{ availableFor: ['run', 'private'] }, /day 1.*availableFor.*2.*run.*workout/i],
+  ] as const)('locates malformed day properties %#', async (change, expected) => {
+    const input = structuredClone(valid)
+    Object.assign(input.days[0], change)
+    expect(await correctionFor(input)).toMatch(expected)
+  })
+  it.each([
+    [{ anchors: [{ date: raceDate, componentId: ' ' }] }, /anchor 1.*component ID.*nonblank/i],
+    [{ anchors: [{ date: 'private', componentId: 'one' }] }, /anchor 1.*date.*YYYY-MM-DD/i],
+    [{ lateEntryDates: [raceDate, 'private'] }, /late entry date 2.*YYYY-MM-DD/i],
+  ] as const)('locates malformed schedule entries %#', async (change, expected) => {
+    expect(await correctionFor({ ...valid, ...change })).toMatch(expected)
   })
 })

@@ -66,3 +66,29 @@ no write after each failure and reselected a valid file through the picker.
 
 No hosted access or external changes. Next the controller verifies the repaired
 candidate and requests independent review.
+
+## Repair round 2
+
+Review 93c6b0e71d62 reproduced misleading session guidance for an invalid original
+date, blank title, optional flag and instruction. The first repair stopped at the
+session position. Some schema issues point directly to the field and others
+return separate issues for each possible session type.
+
+Added regression checks first. `npm test -- src/test/hyrox-activation.test.tsx`
+initially failed 40/55. The valid mixed schedule and earlier checks passed.
+The new activation-issues.ts uses the branch with no kind or sessionKind
+mismatch, independent of union order. Known labels and numeric positions
+locate the correction without displaying unknown keys, input or raw messages.
+The schema, accepted files and persistence code are unchanged.
+
+The same focused unit run passed 55/55, covering every session family, common
+fields, display, dose overrides, date lists, anchors, shared and away flags.
+`npm run typecheck`, `node_modules/.bin/eslint src/app/hyrox/activation*.ts src/test/hyrox-activation.test.tsx e2e/hyrox-activation.spec.ts`
+and `git diff --check` exited 0.
+
+The first V2 host lock wait timed out before launching Playwright. The unchanged
+retry under the lock with inert public config, `CI=true npm run e2e -- --grep '@hx-activation rejects bad files' --project=mobile --retries=0`,
+passed 1/1 in 7.1s. It exercised all four reported cases on a narrow phone,
+checked privacy and no writes, and selected a valid file after rejection.
+No hosted activity or external changes. Next the controller verifies and
+independently reviews the repair.

@@ -1,6 +1,7 @@
 import { previewTrack } from '../../data/hyrox-track'
 import { localToday } from '../../state/hyrox/schedule'
 import { catalog } from './access'
+import { sessionCorrection, type Issue } from './activation-issues'
 
 export type Draft = ReturnType<typeof previewTrack>
 
@@ -18,12 +19,17 @@ const corrections: Record<string, string> = {
 
 // Display only fixed labels and array positions. Schema messages and unknown
 // keys can include arbitrary text from the selected file.
-function schemaCorrection({ code, path }: { code: string, path: PropertyKey[] }): string {
-  const [field, index, part, session] = path
+function schemaCorrection(issue: Issue): string {
+  const { code, path } = issue
+  const [field, index, part, position] = path
   const day = field === 'days' && typeof index === 'number' ? 'Day ' + (index + 1) + ' · ' : ''
+  if (day && part === 'components' && typeof position === 'number') {
+    return day + 'Session ' + (position + 1) + ' · ' + sessionCorrection(issue)
+  }
+  const anchor = field === 'anchors' && typeof index === 'number' ? 'Anchor ' + (index + 1) + ' · ' : ''
   if (code === 'unrecognized_keys') {
     if (day) return day + 'Remove unsupported fields from this day.'
-    if (field === 'anchors') return 'Remove unsupported fields from anchors. Keep only componentId and date.'
+    if (field === 'anchors') return anchor + 'Remove unsupported fields from anchors. Keep only componentId and date.'
     return 'Remove unsupported fields from the schedule. Keep only version, contentRevision, preparedForStartDate, raceDate, goal, days, lateEntryDates and anchors.'
   }
   switch (field) {
@@ -32,17 +38,22 @@ function schemaCorrection({ code, path }: { code: string, path: PropertyKey[] })
     case 'goal': return 'Omit the goal or supply nonblank text of up to 20,000 characters.'
     case 'preparedForStartDate': return 'Give the prepared start date as a valid YYYY-MM-DD date.'
     case 'raceDate': return 'Give the race date as a valid YYYY-MM-DD date.'
-    case 'lateEntryDates': return 'List late entry dates in an array of valid YYYY-MM-DD dates.'
-    case 'anchors': return 'Use an array of anchors, each with a component ID and a YYYY-MM-DD date.'
+    case 'lateEntryDates':
+      if (typeof index === 'number') return 'Late entry date ' + (index + 1) + ' · Supply a valid YYYY-MM-DD date.'
+      return 'List late entry dates in an array of valid YYYY-MM-DD dates.'
+    case 'anchors':
+      if (part === 'date') return anchor + 'Supply a valid date in YYYY-MM-DD format.'
+      if (part === 'componentId') return anchor + 'Component ID · Supply a nonblank ID without leading or trailing spaces.'
+      return anchor + 'Use an array of anchors, each with a component ID and a YYYY-MM-DD date.'
     case 'days':
       if (!day) return 'Supply days as an array with at least one day, including the race.'
       if (part === 'date') return day + 'Supply a valid date in YYYY-MM-DD format.'
-      if (part === 'shared' || part === 'away') return day + 'Use true or false for shared and away.'
-      if (part === 'availableFor') return day + 'List availableFor as an array containing run or workout.'
+      if (part === 'shared' || part === 'away') return day + part + ' · Use true or false.'
+      if (part === 'availableFor') {
+        if (typeof position === 'number') return day + 'availableFor entry ' + (position + 1) + ' · Use run or workout.'
+        return day + 'List availableFor as an array containing run or workout.'
+      }
       if (part === 'components') {
-        if (typeof session === 'number') {
-          return day + 'Session ' + (session + 1) + ' · Use a run or workout with an ID and the required prescription. Check positive doses and remove unsupported fields.'
-        }
         return day + 'Supply components as an array with at most one run and one workout. Use an empty array for rest.'
       }
       return day + 'Use an object with a date and a components array.'
