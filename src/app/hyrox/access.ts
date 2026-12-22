@@ -1,6 +1,7 @@
 import { hyroxTracks } from '../../data/hyrox-track'
 import { configFromEnv, createSupabaseClient } from '../../data/supabase'
 import { createError, err, ErrorCode, type Result } from '../../state/errors'
+import { practiceCatalog } from '../../state/hyrox/practice'
 import { strengthCatalog, strengthRevision } from '../../state/hyrox/recipes'
 import type { ScheduleCatalog } from '../../state/hyrox/schedule'
 import type { HyroxTrack } from '../../state/schemas'
@@ -9,9 +10,7 @@ import { appAuthClients } from '../auth-client'
 export const catalog: ScheduleCatalog = {
   revision: strengthRevision,
   strength: strengthCatalog,
-  // TASK-009 supplies the trusted practice/simulation entries at import
-  // integration. Until then an unrecognized hybrid reference must fail closed.
-  hybrid: [],
+  hybrid: practiceCatalog,
 }
 
 const denied = () => err(createError(ErrorCode.AUTH_UNAUTHORIZED))

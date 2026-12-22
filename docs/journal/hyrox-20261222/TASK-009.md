@@ -1,0 +1,46 @@
+# TASK-009 · #815 · Schedule activation
+
+Implement AC-023, AC-024 and JOURNEY-009 on the authenticated mobile Setup and Plan routes.
+Read the approved brief and handoffs. The controller added the Lifecycle summary and
+LifecycleSettings slot to the lane in activation-summary.json. Use the existing schedule
+parser and track adapter. The reference has no public hybrid catalog. The controller
+specified the initial v1 identifiers and dose bounds for later authored exports.
+`npm ci --offline --no-audit --no-fund` installed 262 packages. No hosted changes.
+Next add focused tests first, then connect the controls and verify the phone flow.
+## Initial integration
+
+Added mobile and catalog checks before implementation. `npm test -- src/test/hyrox-activation.test.tsx`
+passed the unknown-ID case and failed all three supported identifiers against the empty catalog.
+Wired both directions through access.ts. Replaced the Setup placeholder with a device chooser,
+local review, confirmation and authenticated insert. Lifecycle now renders the saved goal, start,
+countdown and count. Its settings slot remains separate for TASK-010. No prior tests changed.
+Changed-file ESLint and `npm run typecheck` exited 0. The focused unit rerun passed 4/4.
+Host-locked `CI=true npm run e2e -- --grep @hx-activation --grep-invert hosted --project=mobile --retries=0`
+with inert public config passed all four local cases in 18.5s. No backend access.
+Next refine early conflict detection, strengthen the authenticated client proof and document the exporter.
+## Verification handoff
+
+A stale empty account cache could allow review of a file after another client activated
+a track. Added a test first and rechecked owner state at review as well as on save.
+The authenticated test provisions two synthetic identities, checks the persisted row
+and denial to the other account, then reopens the plan on a second isolated mobile
+context with a fresh session. The second-phone fixture pairs launch with an axe scan.
+
+- V2 with-lock, CI=true with inert process-only public config,
+  `npm run e2e -- --grep @hx-activation --grep-invert hosted --project=mobile --retries=0`
+  passed all 5 local cases in 17.7s. Included touch, keyboard, Clear, Mono, phone
+  and narrow phone, reduced motion, error recovery and signed-out guard.
+- `npm run typecheck`, changed-file ESLint and `git diff --check` passed.
+  ESLint targeted Setup, ActivationReview, ActivationSummary, Lifecycle,
+  LifecycleSettings, activation, access, practice and both activation test files
+  plus the second-phone fixture.
+- The worker performed no service or GitHub actions. Hosted verification, full
+  repository checks, independent review and delivery remain with the controller.
+
+For TASK-010, keep ActivationSummary in Lifecycle and use LifecycleSettings with
+Workspace for existing tracks. All consumers should use the trusted catalog in
+access.ts. See the [export contract](../../../src/state/hyrox/README.md) for the
+initial hybrid vocabulary and conservative away-day restriction. The caps are
+validation limits. No personal training schedule, movement fallback or duration
+was inferred. UAT should check the native picker, time zone, long review and
+start confirmation on a phone.

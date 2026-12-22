@@ -30,3 +30,39 @@ reopening. A negative `countdown(today, raceDate)` means the event has passed.
 
 The test table gives rejection examples, including an unsupported version, omitted rest date,
 invalid original date, mismatched recipe and excessive dose.
+
+## Export for authenticated Setup
+
+Export one UTF-8 JSON object of at most 3 MiB. Use `version: 1` and
+`contentRevision: "draft-2026-12-21-bench"`. See the strict
+[prepared file schema](../schemas.ts) and the [mobile test](../../../e2e/hyrox-activation.spec.ts)
+for a synthetic mixed schedule using that revision. The app sends only the validated
+plan and confirmed track fields on activation. Keep time zone, activation date,
+owner, previous activities, raw files and file metadata out of the export.
+
+Use ISO civil dates (`YYYY-MM-DD`) from `preparedForStartDate` through `raceDate`
+inclusive. Each day needs a date and components. An empty array marks rest. At most
+one run and one workout can share a date. Supply `lateEntryDates` for all permitted
+later starts. Setup uses today in the confirmed IANA zone and projects only those
+days on or after the actual start. A shared day has `shared: true` and a matching
+`{ componentId, date }` entry in `anchors` for each component. Earlier authored
+days stay in the plan for validation only. Each occurrence ID is unique in its plan.
+
+For `kind: "workout"`, `sessionKind: "hybrid"`, use a unique occurrence `id`,
+one [trusted hybridId](practice.ts), a positive integer `roundsOrSegments` and an
+explicit boolean `embeddedRunning`. The bounds are import limits. Always author
+the actual dose. All three may involve lifting and are excluded from away days.
+
+| hybridId | Allowed roundsOrSegments |
+| --- | --- |
+| practice | 1–4 rounds |
+| practice-extended | 1–8 rounds |
+| simulation | 1–8 segments |
+
+Keep optional instructions as an array of text and any modifier as authored text.
+Omit duration fields on hybrids. An embedded run stays part of that workout.
+A separate `kind: "run"` needs a purpose and positive targetMinutes or targetKm.
+A class occupying a workout slot uses `sessionKind: "external"`, a title, a
+boolean lifting flag and optionally positive chosenMinutes. Use `sessionKind: "race"`
+alone on the final day, with no duration, strength or hybrid fields. For strength
+use an exact [current recipe](recipes.ts) and matching focus, variant and minutes.
