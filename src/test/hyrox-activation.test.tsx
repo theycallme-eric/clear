@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { reviewFile } from '../app/hyrox/activation'
 import { catalog } from '../app/hyrox/access'
 import { hyroxTracks, previewTrack } from '../data/hyrox-track'
 import { createSupabaseClient } from '../data/supabase'
@@ -49,5 +50,27 @@ describe('HYROX activation catalog', () => {
       expect(() => review(value)).toThrow()
       expect((await reload(value)).ok).toBe(false)
     }
+  })
+})
+
+describe('HYROX file corrections', () => {
+  const valid = plan('practice', 1)
+  const [day] = valid.days
+  it.each([
+    [null, /one JSON object/i],
+    [{ ...valid, goal: '   ' }, /omit.*goal.*nonblank/i],
+    [{ ...valid, goal: { private: true } }, /omit.*goal.*nonblank/i],
+    [{ ...valid, 'private-anchor': 'private value' }, /remove unsupported fields/i],
+    [{ ...valid, days: [] }, /days.*at least one/i],
+    [{ ...valid, days: {} }, /days.*array/i],
+    [{ ...valid, days: [{ ...day, private: true }] }, /day 1.*remove unsupported fields/i],
+    [{ ...valid, days: [{ ...day, date: 'private' }] }, /day 1.*date.*YYYY-MM-DD/i],
+    [{ ...valid, days: [{ ...day, components: [null] }] }, /day 1.*session 1.*run.*workout/i],
+    [{ ...valid, anchors: [null] }, /anchor.*component ID.*date/i],
+  ] as const)('gives a safe correction for malformed input %#', async (value, expected) => {
+    const file = Object.assign(new File([], 'private.json'), { text: async () => JSON.stringify(value) })
+    const result = await reviewFile(file, 'UTC')
+    expect(result).toMatch(expected)
+    expect(result).not.toMatch(/private/i)
   })
 })

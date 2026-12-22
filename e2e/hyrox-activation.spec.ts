@@ -80,8 +80,13 @@ test('@hx-activation rejects bad files and replaces cancelled review without a w
   await page.getByLabel('Track time zone').selectOption(zone)
   for (const [file, reason] of [
     ['{"private-invalid":', /JSON/],
-    [{ ...plan, version: 2 }, /version 1/i],
-    [{ ...plan, raceDate: '2024-02-31' }, /date/i],
+    [[], /one JSON object/i],
+    [{ ...plan, version: 2 }, /^Use version 1/i],
+    [{ ...plan, raceDate: '2024-02-31' }, /race date.*YYYY-MM-DD/i],
+    [{ ...plan, goal: ' ' }, /omit.*goal.*nonblank/i],
+    [{ ...plan, timeZone: 'private-invalid' }, /remove unsupported fields/i],
+    [{ ...plan, days: [] }, /days.*at least one/i],
+    [{ ...plan, days: [{ date: start }] }, /day 1.*components.*rest/i],
     [{ ...plan, days: plan.days.slice(1) }, /every day/i],
     [{ ...plan, lateEntryDates: [] }, /start/i],
     [{ ...plan, anchors: [] }, /anchor/i],
@@ -89,7 +94,9 @@ test('@hx-activation rejects bad files and replaces cancelled review without a w
   ] as const) {
     await pick(page, file)
     await expect(page.getByRole('alert')).toContainText(reason)
+    await expect(page.getByRole('alert')).not.toContainText(/private-invalid|timeZone|2024-02-31/)
     await expect(activate(page)).toHaveCount(0)
+    expect(store.writes).toEqual([])
   }
   await pick(page)
   const main = page.getByRole('main')

@@ -44,3 +44,25 @@ initial hybrid vocabulary and conservative away-day restriction. The caps are
 validation limits. No personal training schedule, movement fallback or duration
 was inferred. UAT should check the native picker, time zone, long review and
 start confirmation on a phone.
+
+## Repair round 1
+
+Review 33ecadaa09b6 found that AC-023 failed even though the initial controller
+checks passed. A generic error masked blank goals, unsupported fields and empty
+day lists. Reading free-form error text also mistook an unknown key containing
+“anchor” for a scheduling problem. Added regression tests first. The initial
+`npm test -- src/test/hyrox-activation.test.tsx` failed all 10 new cases and
+passed all four original cases.
+
+Setup now uses the first structured issue code and path to give a correction
+with fixed labels and numeric positions. It does not display imported keys,
+values or raw errors. The existing schema and parser are unchanged. Strengthened
+the mobile version and date assertions, tested invalid file shapes, confirmed
+no write after each failure and reselected a valid file through the picker.
+
+- `npm test -- src/test/hyrox-activation.test.tsx` passed 14/14.
+- V2 with-lock and inert process-only public config, `CI=true npm run e2e -- --grep '@hx-activation rejects bad files' --project=mobile --retries=0` passed 1/1 in 6.6s.
+- `npm run typecheck`, `node_modules/.bin/eslint src/app/hyrox/activation.ts src/test/hyrox-activation.test.tsx e2e/hyrox-activation.spec.ts` and `git diff --check` exited 0.
+
+No hosted access or external changes. Next the controller verifies the repaired
+candidate and requests independent review.
