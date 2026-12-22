@@ -51,8 +51,8 @@ function Editor(props: DaySlotProps & { finish: (refresh: boolean) => void }) {
   useLayoutEffect(() => { cancel.current?.setAttribute('autofocus', '') }, [])
   const feedback = useRef<HTMLParagraphElement>(null)
   useLayoutEffect(() => {
-    if (error || review) feedback.current?.scrollIntoView({ block: 'nearest' })
-  }, [error, review])
+    if (!busy && (error || review)) feedback.current?.focus()
+  }, [busy, error, review])
   const separate = draft.voids.some(a => !a.track_id)
   const locked = busy || separate || !scheduled
   const changed = draft.voids.length > 0 || JSON.stringify(entries) !== JSON.stringify(draft.entries)
@@ -129,7 +129,8 @@ function Editor(props: DaySlotProps & { finish: (refresh: boolean) => void }) {
       ))
       const first = controls[0]
       const last = controls.at(-1)
-      if (event.shiftKey ? event.target === first : event.target === last) {
+      const atStart = event.target === first || (!error && event.target === feedback.current)
+      if (event.shiftKey ? atStart : event.target === last) {
         event.preventDefault()
         const target = event.shiftKey ? last : first
         target?.focus()
@@ -142,7 +143,7 @@ function Editor(props: DaySlotProps & { finish: (refresh: boolean) => void }) {
         onClick={save}>Save changes</Button>
     </>}>
     <FittedScrollRegion className="hx-plan-fields"><HeadingLevelProvider level={3}><div className="hy-stack hx-day-editor" style={{ overflowWrap: 'anywhere' }}>
-      {review && <p ref={feedback} role="status">{review}</p>}
+      {review && !error && <p tabIndex={-1} ref={feedback} role="status">{review}</p>}
       {source?.shared && scheduled && <span className="hy-review-small">Shared session · this occurrence only</span>}
       {suggested && <Button onClick={() => stage({ ...draft, entries: suggested })}>Split day</Button>}
       {draft.entries.map(entry => {
@@ -187,7 +188,7 @@ function Editor(props: DaySlotProps & { finish: (refresh: boolean) => void }) {
         {draft.voids.includes(a) ? 'Undo staged · ' + a.actual.title : 'Undo ' + a.actual.title}
       </Button>)}
       {changed && typeof request === 'string' && <p role="alert" className="hy-feedback">{request}</p>}
-      {error && <><p ref={feedback} role="alert" className="hy-feedback">{error}</p>
+      {error && <><p tabIndex={-1} ref={feedback} role="alert" className="hy-feedback">{error}</p>
         <Button disabled={busy} onClick={reconcile}>Review latest</Button></>}
     </div></HeadingLevelProvider></FittedScrollRegion>
   </AppDialog>
