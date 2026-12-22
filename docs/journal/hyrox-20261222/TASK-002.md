@@ -36,3 +36,25 @@ refuses unexpected definitions and checks references before deletion.
 
 Next, controller review of the scoped SQL and backup, approved test migration,
 mobile verification and repository checks. No hosted access or delivery here.
+
+## Repair round 1
+
+Controller verification r0 passed the hosted movement check and seed check,
+then reported 11 failures in 10 Vitest files. Five full-chain assertions
+expected migration 032 to remain last. Three generated files still described
+the old input list. Appended 033 explicitly to the five chains, separately
+from V4's retained pair. Kept the release hashes and eligibility checks.
+Ran npm run gen:types, npm run gr:matrix and npm run gr:dispositions.
+Each generated diff adds just the migration path. No type, candidate count,
+eligibility or disposition changed. The applied SQL and rollback are unchanged.
+
+npm test -- with all ten affected files (v4-fallback-set, v4-program-resolution,
+v4-contracts, generated-types, generation-persistence, goal-focus-journeys,
+configuration-dispositions, legal-state-matrix, location-viability and
+viability-evaluation) plus hyrox-movements passed 338 tests in 11 files.
+git diff --check passed. No service access during repair. Next, controller
+verification of the combined candidate.
+
+For future migrations, include the three generated input lists and five chain
+checks in the task scope before verification, even for data-only additions.
+Inspect generated diffs for semantic changes and retain all prior expectations.
