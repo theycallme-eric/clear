@@ -1166,6 +1166,7 @@ describe('the migration that carries it is additive', () => {
       '20261207000032_prepared_context_refresh.sql',
       '20261222000033_hyrox_movements.sql',
       '20261222000034_hyrox_track.sql',
+      '20261222000035_hyrox_activity.sql',
     ])
   })
 

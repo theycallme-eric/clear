@@ -42,6 +42,7 @@
  *   supabase/migrations/20261207000032_prepared_context_refresh.sql
  *   supabase/migrations/20261222000033_hyrox_movements.sql
  *   supabase/migrations/20261222000034_hyrox_track.sql
+ *   supabase/migrations/20261222000035_hyrox_activity.sql
  */
 
 export type Json =
@@ -309,6 +310,61 @@ export type Database = {
         Update: {
           session_focus?: Database['public']['Enums']['session_focus']
           movement_pattern?: Database['public']['Enums']['movement_pattern']
+        }
+      }
+      hyrox_activities: {
+        Row: {
+          user_id: string
+          id: string
+          revision: number
+          actual: Json
+          voided: boolean
+          track_id: string | null
+          component_id: string | null
+          planned: Json | null
+          created_at: string
+        }
+        Insert: {
+          user_id: string
+          id: string
+          revision?: number
+          actual: Json
+          voided?: boolean
+          track_id?: string | null
+          component_id?: string | null
+          planned?: Json | null
+          created_at?: string
+        }
+        Update: {
+          user_id?: string
+          id?: string
+          revision?: number
+          actual?: Json
+          voided?: boolean
+          track_id?: string | null
+          component_id?: string | null
+          planned?: Json | null
+          created_at?: string
+        }
+      }
+      hyrox_activity_mutations: {
+        Row: {
+          user_id: string
+          mutation_id: string
+          request_values: Json
+          created_at: string
+        }
+        Insert: {
+          user_id: string
+          mutation_id: string
+          request_values: Json
+          created_at?: string
+        }
+        Update: {
+          user_id?: string
+          mutation_id?: string
+          request_values?: Json
+          created_at?: string
         }
       }
       hyrox_tracks: {
@@ -1135,6 +1191,12 @@ export type Database = {
           p_note?: string | null
         }
         Returns: Database['public']['Tables']['rest_days']['Row']
+      }
+      mutate_hyrox_activity: {
+        Args: {
+          p_request: Json
+        }
+        Returns: Json
       }
       mutate_set_observation: {
         Args: {

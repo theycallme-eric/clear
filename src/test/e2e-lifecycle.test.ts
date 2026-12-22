@@ -335,6 +335,8 @@ describe('the RLS namespace covers the owner-scoped schema (ENV-07)', () => {
       'saved_workouts',
       'saved_workout_completions',
       'hyrox_tracks',
+      'hyrox_activities',
+      'hyrox_activity_mutations',
     ])
   })
 
