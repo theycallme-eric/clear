@@ -67,3 +67,20 @@ Locked `npm run e2e -- --grep @hx-gallery` passed 7/7 with all visit scans
 after that correction. Typecheck, guards and lint:ds above preceded the
 grouping change. Controller to repeat full verification and pin the repaired
 commit (the earlier add-only journal lookup identifies initial adoption only).
+
+## Repair round 2
+
+CI at 86c647223e108f05fb6928de986e8a5b660bd04f caught heading-order
+three times at PlanCalendar, despite the earlier non-CI pass. The fixed h2
+in the first month interrupted the component h3 / specimen h4 outline before
+the next specimen h4. MonthCalendar now inherits Heading. Gallery sections
+place the planner, strength, progress and tab panel headings under their
+specimen at h5. Calendar and panel typography retain foundation classes.
+Picker and edit contents inherit h3 below the vendor dialog's h2 title.
+
+Two host-locked CI=true runs of `npm run e2e -- --grep @hx-gallery` passed
+7/7 each without retries (28.5s, 30.4s). The final run includes visit scans
+and explicit h4/h5 assertions for both states of MonthCalendar and PlanCalendar
+and h2/h3 assertions for both dialogs. Typecheck, lint:ds, index --check (82)
+and git diff --check passed. Controller still owns full verification and the
+repaired commit identity. No changes to shared tests or accessibility policy.

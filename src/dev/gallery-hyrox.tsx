@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { Button } from '../design-system/index'
 import { FolderTabCard, TabPanel } from '../ui/folder-tabs'
-import { Heading } from '../ui/Heading'
+import { Heading, HeadingSection } from '../ui/Heading'
 import { PlanCalendar } from '../ui/hyrox/PlanCalendar'
 import { DayPicker } from '../ui/hyrox/DayPicker'
 import { FlexiblePlan } from '../ui/hyrox/FlexiblePlan'
@@ -24,14 +24,14 @@ function Pair({ size }: { size: keyof typeof groups }) {
   const tabs = groups[size].map((label, index) => ({ label, disabled: size === 'long' && index === 1 }))
   return <>{['Inset', 'Full bleed'].map((layout, index) => {
     const idBase = base + '-' + index
-    return <section key={layout} className={index ? 'hx-gallery-bleed' : undefined}>
+    return <HeadingSection key={layout} className={index ? 'hx-gallery-bleed' : undefined}>
       <FolderTabCard tabs={tabs} active={active} onChange={setActive} idBase={idBase} aria-label={layout + ' ' + size}>
         {tabs.map(({ label }, i) => <TabPanel key={label} idBase={idBase} active={active} index={i}>
-          <Heading>{label}</Heading>
+          <Heading className="h4">{label}</Heading>
           <p>{layout} · {tabs.length} tabs</p>
         </TabPanel>)}
       </FolderTabCard>
-    </section>
+    </HeadingSection>
   })}</>
 }
 export function LongTabs() {
@@ -63,8 +63,8 @@ const workouts = ['upper', 'lower', 'full_body'].flatMap((family, i) =>
     arms: [], core: { name: 'Plank', sets: 2, reps: '30 s' },
   }))))
 export function RunExample() { return <RunPrescription session={run} /> }
-export function StrengthExample() { return <WrittenWorkout workout={workouts[1]} /> }
-export function ProgressExample() { return <TrainingProgress state={sample} selected={date} /> }
+export function StrengthExample() { return <HeadingSection><WrittenWorkout workout={workouts[1]} /></HeadingSection> }
+export function ProgressExample() { return <HeadingSection><TrainingProgress state={sample} selected={date} /></HeadingSection> }
 export function PickerExample() {
   const [selected, setSelected] = useState(date)
   return <DayPicker date={selected} state={sample} onDate={setSelected} />
@@ -79,7 +79,7 @@ function Planner({ initial, start = date }: { initial: 'day' | 'week' | 'month',
   const [view, setView] = useState(initial)
   const [selected, setSelected] = useState(start)
   const [state, setState] = useState(sample)
-  return <div className="hx-gallery hy-stack">
+  return <HeadingSection className="hx-gallery hy-stack">
     {view === 'day' ? <>
       <Button onClick={() => setView('month')}>Calendar</Button>
       <FlexiblePlan state={state} selected={selected} tab={0} view="month"
@@ -91,7 +91,7 @@ function Planner({ initial, start = date }: { initial: 'day' | 'week' | 'month',
         }} />
     </> : <PlanCalendar state={state} date={selected} view={view} onView={setView}
       onToday={() => setSelected(date)} onDate={setSelected} onOpen={day => { setSelected(day); setView('day') }} />}
-  </div>
+  </HeadingSection>
 }
 export function DayExample() { return <Planner initial="day" /> }
 export function CalendarExample() { return <Planner initial="month" /> }
@@ -100,8 +100,8 @@ export function WeekExample() { return <Planner initial="week" /> }
 export function RestExample() { return <Planner initial="day" start="2026-12-26" /> }
 export function OutsideWeek() { return <Planner initial="week" start="2027-01-04" /> }
 export function OutsideMonth() { return <Planner initial="month" start="2027-01-04" /> }
-export function EmptyProgress() { return <TrainingProgress state={{ ...sample, activities: [] }} selected={date} /> }
-export function ShortStrength() { return <WrittenWorkout workout={workouts[0]} /> }
+export function EmptyProgress() { return <HeadingSection><TrainingProgress state={{ ...sample, activities: [] }} selected={date} /></HeadingSection> }
+export function ShortStrength() { return <HeadingSection><WrittenWorkout workout={workouts[0]} /></HeadingSection> }
 export function IntervalRun() {
   return <RunPrescription session={{ ...run, prescription: {
     display: { intervals: '4 × 2 minutes', recovery: '1 minute' }, instructions: [],

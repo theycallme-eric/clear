@@ -1,3 +1,4 @@
+import {Heading} from '../Heading';
 import {Fragment,type CSSProperties} from 'react';
 import {Button,ChamferedFrame,Check,Clock,Pause,Skip,Rest} from '../../design-system/index';
 import {Card} from '../card';
@@ -21,7 +22,7 @@ export function MonthCalendar({bare=false,month,selectedDate,dayTypes,dayStatuse
  const move=(delta:number)=>{const d=new Date(Date.UTC(year,m-1+delta,1));onMonth(d.toISOString().slice(0,7))};
  const description=(date:string)=>{const type=types[dayTypes[date]];return (type?.label||'Unplanned')+(optionalDates.includes(date)?', Optional':type&&dayTypes[date]!=='rest'?', '+statuses[dayStatuses[date]||'todo'].label:'')};
  const Wrapper=bare?Fragment:Card;
- return <Wrapper {...(bare?{}:{heading:title,meta:"Month"})}>{bare&&<div className="hy-inline"><h2 className="hy-label">{title}</h2><span className="hy-label">Month</span></div>}
+ return <Wrapper {...(bare?{}:{heading:title,meta:"Month"})}>{bare&&<div className="hy-inline"><Heading className="h2 hy-label">{title}</Heading><span className="hy-label">Month</span></div>}
   <div className="clr-hyrox-calendar__nav"><Button size="sm" onClick={()=>move(-1)} aria-label="Previous month">Previous</Button><Button size="sm" onClick={()=>move(1)} aria-label="Next month">Next</Button></div>
   <p className="clr-text-data-xs clr-hyrox-calendar__key"><span data-type="run">R Run</span><span data-type="workout">S Strength</span><span data-type="both">B Both</span><span data-type="rest">— Rest</span></p>
   <table className="clr-hyrox-calendar" aria-label={title+' training overview'}><caption className="a11y-hidden">Choose a day to open its sessions. Color and letters show type; icons show progress.</caption>

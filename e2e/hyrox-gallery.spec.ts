@@ -74,6 +74,8 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
       await page.keyboard.press('Enter')
       const dialog = page.locator('dialog:modal')
       await expect(dialog).toBeVisible()
+      await expect(dialog.getByRole('heading', { level: 2 })).toHaveCount(1)
+      await expect(dialog.getByRole('heading', { level: 3 }).first()).toBeVisible()
       if (reducedMotion === 'no-preference') await expect(page.locator('body')).toHaveAttribute('data-motion', /clr-phosphor-in/)
       await page.keyboard.press('Escape')
       await expect(dialog).toHaveCount(0)
@@ -84,7 +86,15 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
 }
 
 test('@hx-gallery connected calendar, workout library and progress', async ({ page, visit }) => {
-  await visit('/gallery/app?component=PlanCalendar')
+  const specimens = page.locator('.clr-dev-gallery__specimen')
+  for (const owner of ['MonthCalendar', 'PlanCalendar']) {
+    await visit('/gallery/app?component=' + owner)
+    await expect(specimens).toHaveCount(2)
+    for (const specimen of await specimens.all()) {
+      await expect(specimen.getByRole('heading', { level: 4 })).toHaveCount(1)
+      await expect(specimen.getByRole('heading', { level: 5 })).toHaveCount(1)
+    }
+  }
   await page.getByRole('button', { name: /December 25/ }).tap()
   await expect(page.getByRole('button', { name: /Choose day:/ })).toBeVisible()
   await visit('/gallery/app?component=WorkoutLibrary')
