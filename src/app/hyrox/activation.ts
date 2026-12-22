@@ -85,7 +85,13 @@ export async function reviewFile(file: File, zone: string): Promise<Draft | stri
     return 'Couldn’t read that file. Choose it again.'
   }
   try {
-    return previewTrack(text, catalog, zone)
+    const draft = previewTrack(text, catalog, zone)
+    // Empty availability on a prepared rest day means no split options.
+    // Reserve explicit [] in the saved plan for post-activation gaps.
+    for (const day of [...draft.plan.days, ...draft.days]) {
+      if (!day.components.length && day.availableFor?.length === 0) delete day.availableFor
+    }
+    return draft
   } catch (error) {
     return correction(error)
   }

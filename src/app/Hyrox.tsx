@@ -4,7 +4,6 @@ import { useParams } from 'react-router-dom'
 import { ArrowLeft, Button, IconButton } from '../design-system/index'
 import { useAuth } from '../state/auth-context'
 import { createError, ErrorCode } from '../state/errors'
-import { localToday } from '../state/hyrox/schedule'
 import { useQuery } from '../state/query'
 import { hyroxCivilDateSchema } from '../state/schemas'
 import { Card, CardActions } from '../ui/card'
@@ -16,6 +15,7 @@ import { loadTrack } from './hyrox/access'
 import { Day } from './hyrox/Day'
 import { History } from './hyrox/History'
 import { Library } from './hyrox/Library'
+import { useTrackDate } from './hyrox/lifecycle-date'
 import { Lifecycle } from './hyrox/Lifecycle'
 import { tabs, useHyroxNavigation, type Workspace } from './hyrox/navigation'
 import { Plan } from './hyrox/Plan'
@@ -81,7 +81,7 @@ export function Hyrox({ page }: { page: keyof typeof headings }) {
     useCallback(() => loadTrack(owner), [owner]),
   )
   const track = state.status === 'ready' ? state.data : null
-  const today = localToday(new Date(), track?.time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
+  const today = useTrackDate(track?.time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
   const nav = useHyroxNavigation(today, state.status === 'ready')
   const common = { ...nav, owner, today, reload: refetch }
 
