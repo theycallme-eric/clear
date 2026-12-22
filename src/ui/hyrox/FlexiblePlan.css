@@ -1,0 +1,52 @@
+.hy-stack{display:grid;gap:var(--spacing-400)}
+.hy-stack-tight{display:grid;gap:var(--spacing-200)}
+.hy-stack p{margin:0}
+.hy-choices{display:flex;gap:var(--spacing-200);flex-wrap:wrap}
+.hy-review-small{font-size:var(--paragraph-xs-size);line-height:var(--paragraph-xs-line-height);color:var(--text-secondary)}
+.hy-note{color:var(--text-secondary);font-size:var(--paragraph-sm-size);line-height:var(--paragraph-sm-line-height)}
+.hy-label{font-family:var(--font-data);font-size:var(--label-xs-size);text-transform:uppercase;color:var(--text-card-label)}
+.hy-metric-value{font-family:var(--font-data);font-size:var(--heading-h4-size);margin-top:var(--spacing-100)}
+.hy-feedback{color:var(--text-card-header)}
+.hy-editor,.hy-day-focus{scroll-margin-top:var(--spacing-300)}
+
+.hy-progress-chart{display:block;width:100%;height:auto;color:var(--text-card-header);overflow:visible}
+.hy-progress-chart__axis{fill:none;stroke:var(--border-region-rule);stroke-width:1}
+.hy-progress-chart__line{fill:none;stroke:currentColor;stroke-width:2}
+.hy-progress-chart__point{fill:currentColor}
+.hy-progress-chart text{fill:var(--text-secondary);font-family:var(--font-data);font-size:var(--label-xs-size)}
+.hy-progress-values{width:100%;border-collapse:collapse;font-family:var(--font-data);font-size:var(--paragraph-xs-size)}
+.hy-progress-values td,.hy-progress-values th{text-align:left;padding:var(--spacing-100);border-bottom:var(--border-width) solid var(--border-region-rule)}
+
+.hx-week-nav,.hx-duration-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--spacing-200)}
+.hx-duration-options{grid-template-columns:repeat(3,minmax(0,1fr))}
+.hx-duration-options button,.hx-week-nav button{min-width:0;white-space:normal}
+.hx-session-row{display:grid;gap:var(--spacing-200);width:100%;min-height:var(--spacing-1200);box-sizing:border-box;padding:var(--spacing-300);appearance:none;border:0;background:transparent;color:var(--text-paragraph);font:inherit;text-align:left;cursor:pointer}
+.hx-session-row:focus-visible{outline:var(--focus-ring-width) solid var(--border-selected);outline-offset:calc(-1 * var(--focus-ring-width))}
+.hx-session-row:hover{background:var(--surface-unselected)}
+.hx-day-navigation{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--spacing-200);align-items:center}
+.hx-log-actions{display:flex;align-items:center;justify-content:space-between;gap:var(--spacing-200);padding-top:var(--spacing-200)}
+.hx-movement{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--spacing-200);align-items:baseline;font-size:var(--paragraph-sm-size);line-height:var(--paragraph-sm-line-height)}
+.hx-dose{font-family:var(--font-data);text-align:right;max-width:8.5em;font-size:var(--paragraph-sm-size)}
+.hx-workout-overview{display:grid;gap:var(--spacing-200)}
+.hx-workout-overview .clr-list__row{padding-block:var(--spacing-200)}
+.hx-prescription-fact{display:flex;gap:var(--spacing-200);justify-content:space-between;align-items:baseline}
+.hx-prescription-fact strong{font-weight:var(--font-weight-medium)}
+.hx-run-steps{margin:0;padding-left:var(--spacing-400);display:grid;gap:var(--spacing-200)}
+.hy-inline{display:flex;align-items:center;justify-content:space-between;gap:var(--spacing-200);flex-wrap:wrap}
+.hx-run-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--spacing-300);margin:0}
+.hx-run-facts>div{min-width:0;display:grid;gap:var(--spacing-100)}
+.hx-run-facts dt,.hx-anchor-label{font-family:var(--font-label);font-size:var(--label-xs-size);color:var(--text-secondary);text-transform:uppercase}
+.hx-run-facts dd{margin:0;font-family:var(--font-data);overflow-wrap:anywhere}
+.hx-anchor-label{display:block;color:var(--text-card-label)}
+.hx-edit-session{display:grid;gap:var(--spacing-300);padding-block:var(--spacing-300);border-bottom:var(--border-width) solid var(--border-region-rule)}
+.hx-edit-session h3{margin:0}
+.hx-practice{padding-top:var(--spacing-300)}
+
+/* The foundation's :not(.clr-dialog--closing) entrance outranks its
+   reduced-motion rule. Match that specificity for planner dialogs only. */
+@media (prefers-reduced-motion: reduce) {
+  .clr-dialog[open]:has(.hx-day-editor, .clr-hyrox-calendar)::backdrop,
+  .clr-dialog[open]:has(.hx-day-editor, .clr-hyrox-calendar) > .clr-bleed {
+    animation: none;
+  }
+}

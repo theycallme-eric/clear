@@ -1,0 +1,28 @@
+/* Layout only. CLEAR's public ChamferedFrame owns the contour, border,
+   surface pairing and frame treatment. Typography/glyphs use shared roles. */
+.clr-hyrox-calendar{table-layout:fixed;width:100%;border-collapse:separate;border-spacing:var(--spacing-100);margin:0;font-family:var(--font-data);text-align:center}
+.clr-hyrox-calendar th{font-family:var(--font-data);font-size:var(--label-xs-size);font-weight:var(--font-weight-medium);letter-spacing:var(--tracking-data);color:var(--text-card-label);padding-block:var(--spacing-100)}
+.clr-hyrox-calendar td{padding:0;vertical-align:top}
+.clr-hyrox-calendar__day{display:flex;flex-direction:column;align-items:center;gap:var(--spacing-100);color:var(--text-paragraph)}
+.clr-hyrox-calendar__day time{font-family:var(--font-data);font-size:var(--label-sm-size);line-height:var(--label-sm-line-height);font-weight:var(--font-weight-bold);letter-spacing:var(--tracking-data)}
+.clr-hyrox-calendar__day .clr-text-data-xs{color:inherit;line-height:var(--label-xs-line-height)}
+.clr-hyrox-calendar__status{display:flex;align-items:center;justify-content:center;min-height:var(--spacing-300);color:var(--text-secondary)}
+.clr-hyrox-calendar [data-status=done] .clr-hyrox-calendar__status,.clr-hyrox-calendar [data-status=partial] .clr-hyrox-calendar__status{color:var(--text-selected)}
+.clr-hyrox-calendar [data-day-type=rest] .clr-hyrox-calendar__day{color:var(--text-secondary)}
+.clr-hyrox-calendar__empty{display:grid;gap:var(--spacing-100);padding-block:var(--spacing-100);font-size:var(--label-xs-size);line-height:var(--label-xs-line-height);color:var(--text-secondary)}
+.clr-hyrox-calendar__nav{display:flex;align-items:center;justify-content:space-between;gap:var(--spacing-200)}
+.clr-hyrox-calendar__key{display:flex;flex-wrap:wrap;gap:var(--spacing-200) var(--spacing-300);margin-block:var(--spacing-200)!important}
+.clr-hyrox-calendar__key>span{display:inline-flex;align-items:center;gap:var(--spacing-100)}
+.clr-hyrox-calendar__key [data-type=run]{color:var(--text-cta)}
+.clr-hyrox-calendar__key [data-type=workout]{color:var(--text-card-label)}
+.clr-hyrox-calendar__key [data-type=both]{color:var(--icon-toast-info)}
+.clr-hyrox-calendar__key [data-type=rest]{color:var(--text-secondary)}
+.clr-hyrox-calendar__status-key{color:var(--text-secondary)}
+
+.hx-calendar-day{display:block;position:relative;appearance:none;width:100%;min-height:var(--spacing-1000);border:0;padding:0;background:transparent;color:inherit;font:inherit;cursor:pointer;text-align:center}
+.hx-calendar-day .clr-hyrox-calendar__frame{min-height:calc(var(--spacing-1000) + var(--spacing-200));box-sizing:border-box}
+.hx-calendar-day:focus-visible{outline:var(--focus-ring-width) solid var(--border-selected);outline-offset:var(--spacing-100)}
+.hx-calendar-day:hover{filter:brightness(1.12)}
+
+.clr-hyrox-calendar [data-status=done] .clr-hyrox-calendar__frame{--hx-complete:1}
+.clr-hyrox-calendar [data-status=done] .clr-hyrox-calendar__day,.clr-hyrox-calendar [data-status=done] .clr-hyrox-calendar__status{color:var(--text-on-cta)}
