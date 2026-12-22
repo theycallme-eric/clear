@@ -67,13 +67,18 @@ export function useHyroxNavigation(today: string, ready: boolean) {
     for (const [key, value] of Object.entries(changes ?? {})) next.set(key, value)
     void navigate({ pathname: path, search: next.toString() }, { state: { homeSearch } })
   }
+  // A direct Day link with no explicit return selection goes back to
+  // its date. Preserve explicit return contexts, including other tabs.
+  const linkedDay = pathname.match(/^\/hyrox\/day\/([^/]+)\/?$/)?.[1]
+  const dayReturn = selection.tab === 'plan' && !params.has('date') &&
+    linkedDay && hyroxCivilDateSchema.safeParse(linkedDay).success ? { date: linkedDay } : undefined
   return {
     ...selection,
     repaired: repaired || (typeof state?.repaired === 'string' ? state.repaired : ''),
     home: () => void navigate({ pathname: '/', search: homeSearch }),
-    overview: (changes?: Changes) => go('/hyrox', changes),
+    overview: (changes?: Changes) => go('/hyrox', changes ?? dayReturn),
     openSetup: () => go('/hyrox/setup'),
-    openDay: (date: string) => go('/hyrox/day/' + date),
+    openDay: (date: string) => go('/hyrox/day/' + date, selection.tab === 'plan' ? { date } : undefined),
     openWorkout: (id: string, changes?: Changes) => go('/hyrox/workout/' + encodeURIComponent(id), changes),
   }
 }
