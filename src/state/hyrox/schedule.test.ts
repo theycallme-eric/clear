@@ -49,6 +49,25 @@ describe('HYROX schedule import (AC-009)', () => {
     ['invalid rounds', replace(example.days[4], { ...practice, roundsOrSegments: 5 })],
   ])('rejects %s', (_, input) => expect(() => read(input)).toThrow())
 
+  it('bounds an authored cap by the same focus and variant across supported durations', () => {
+    const entry = catalog.strength[0]
+    const trusted: ScheduleCatalog = {
+      ...catalog,
+      strength: [
+        { ...entry, maxSets: 2 },
+        { ...entry, id: 'long', minutes: 60, maxSets: 3 },
+        { ...entry, id: 'other-focus', focus: 'lower', maxSets: 5 },
+        { ...entry, id: 'other-variant', variant: 'B', maxSets: 5 },
+        { ...entry, id: 'unsupported', minutes: 90, maxSets: 5 },
+      ],
+    }
+    const load = (mainSetsCap: number) => parsePreparedPlan(JSON.stringify(
+      replace(third, { ...lift, doseOverrides: { mainSetsCap } }),
+    ), trusted)
+    expect(load(3).days[2].components[0]).toMatchObject({ chosenMinutes: 30, doseOverrides: { mainSetsCap: 3 } })
+    expect(() => load(4)).toThrow('Unknown strength recipe or invalid dose')
+  })
+
   it('rejects malformed files and unauthorised starts, including a date between allowed entries', () => {
     expect(() => parsePreparedPlan('{', catalog)).toThrow()
     for (const date of ['2028-02-24', second.date, '2028-03-09', '2028-02-30']) {
