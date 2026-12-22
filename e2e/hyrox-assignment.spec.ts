@@ -112,6 +112,26 @@ test('@hx-assignment Both opens inline, keeps the saved dose through retry and r
   await page.screenshot({ path: test.info().outputPath('day-clear.png'), scale: 'css' })
 })
 
+test('@hx-assignment changing duration and reloading preserves the authored strength cap', async ({
+  page, baseURL, visit, checkA11y,
+}) => {
+  const data = await fixture(page, baseURL!)
+  const doseOverrides = { mainSetsCap: 3, omitOptionalPractice: true }
+  data.track.plan.days[0].components[1] = { ...strength, doseOverrides }
+  await visit(day + '26')
+  const bench = workout(page).locator('.hx-movement').first()
+  await expect(bench).toContainText('3 × 5')
+  for (const minutes of [30, 60]) {
+    await button(page, minutes).tap()
+    await expect(button(page, minutes)).toHaveAttribute('aria-pressed', 'true')
+    await page.reload()
+    await expect(bench).toContainText(minutes === 30 ? '2 × 5' : '3 × 5')
+    await expect(workout(page)).not.toContainText('Easy carry')
+    expect(data.track.plan.days[0].components[1]).toMatchObject({ chosenMinutes: minutes, doseOverrides })
+    await checkA11y()
+  }
+})
+
 test('@hx-assignment stale duration cannot overwrite a newer assignment', async ({ page, baseURL, visit }) => {
   const data = await fixture(page, baseURL!)
   await visit(day + '26')

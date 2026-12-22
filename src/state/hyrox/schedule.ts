@@ -34,8 +34,13 @@ function validatePrescription(c: Component, away: boolean, catalog: ScheduleCata
   if (c.kind === 'run' || c.sessionKind === 'race') return
   if (c.sessionKind === 'strength') {
     const recipe = catalog.strength.find(r => r.id === c.strengthId)
+    // Keep the authored ceiling across duration changes. The selected
+    // recipe still limits the actual sets in assigned and performed work.
+    const cap = c.doseOverrides?.mainSetsCap
+    const validCap = cap === undefined || catalog.strength.some(r =>
+      r.focus === c.focus && r.variant === c.variant && [30, 45, 60].includes(r.minutes) && r.maxSets >= cap)
     if (!recipe || recipe.focus !== c.focus || recipe.variant !== c.variant ||
-        recipe.minutes !== c.chosenMinutes || (c.doseOverrides?.mainSetsCap ?? 0) > recipe.maxSets) {
+        recipe.minutes !== c.chosenMinutes || !validCap) {
       throw Error('Unknown strength recipe or invalid dose')
     }
     if (away) throw Error('Away day cannot include lifting')

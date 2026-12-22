@@ -39,12 +39,5 @@ export function durationChoice(component: Adjustable, minutes: Minutes): Adjusta
   }
   const target = strengthCatalog.find(r =>
     r.focus === component.focus && r.variant === component.variant && r.minutes === minutes)
-  if (!target) return
-  const cap = component.doseOverrides?.mainSetsCap
-  const choice = { ...component, strengthId: target.id, chosenMinutes: minutes }
-  // The schedule validator rejects a cap above the new recipe's largest set count.
-  if (cap && cap > target.maxSets) {
-    choice.doseOverrides = { ...component.doseOverrides, mainSetsCap: target.maxSets }
-  }
-  return choice
+  return target && { ...component, strengthId: target.id, chosenMinutes: minutes }
 }
