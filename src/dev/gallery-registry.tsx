@@ -2030,6 +2030,19 @@ export const GALLERY_ENTRIES: readonly GalleryEntry[] = [
     ],
   },
   {
+    component: 'SegmentedChoice',
+    requirement: 'REQ-003',
+    module: 'src/ui/SegmentedChoice.tsx',
+    summary: 'Two or three short choices in one frame. Selection moves the fill and reveals a check, immediately with reduced motion.',
+    specimens: [
+      { state: 'Activity', Render: hyrox.ActivityChoice },
+      { state: 'Duration', Render: hyrox.DurationChoice },
+      { state: 'Narrow trend activity', Render: hyrox.TrendChoice },
+      { state: 'Weigh-in units', Render: hyrox.WeightChoice },
+      { state: 'Locked duration', Render: hyrox.LockedDuration },
+    ],
+  },
+  {
     component: 'MonthCalendar',
     requirement: 'REQ-001',
     module: 'src/ui/hyrox/MonthCalendar.tsx',

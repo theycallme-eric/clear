@@ -66,6 +66,7 @@ examples, not complete screen/state coverage. API details live in the linked sou
 | ReviewExerciseRow | [src/ui/review-exercise-row.tsx](../../../src/ui/review-exercise-row.tsx) | The actual Review movement row, extracted unchanged from the screen. Safe in-memory swap controller opens the real empty-state dialog; no account or catalog requests. |
 | RunPrescription | [src/ui/hyrox/RunPrescription.tsx](../../../src/ui/hyrox/RunPrescription.tsx) | Authored distance and zone. |
 | SectionHeader | [src/ui/workout-chrome.tsx](../../../src/ui/workout-chrome.tsx) | Accepted compact section jump/navigation, opt-in only; actual route adoption remains pending. |
+| SegmentedChoice | [src/ui/SegmentedChoice.tsx](../../../src/ui/SegmentedChoice.tsx) | Two or three short choices in one frame. Selection moves the fill and reveals a check, immediately with reduced motion. |
 | Select | [src/ui/select.tsx](../../../src/ui/select.tsx) | The native control styled to CLEAR and wired through FormField for label, helper and error. The opened dropdown stays the platform’s. |
 | SessionProvenance | [src/ui/session-detail.tsx](../../../src/ui/session-detail.tsx) | Names which reconstruction is being read and the moment it resolves, including an explicit unresolved state. |
 | SessionRow | [src/ui/hyrox/PlanCalendar.tsx](../../../src/ui/hyrox/PlanCalendar.tsx) | Open a day from the weekly schedule. |
