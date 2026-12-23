@@ -1,0 +1,55 @@
+.clr-segmented {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  container-type: inline-size;
+}
+
+.clr-segmented__fill {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  pointer-events: none;
+  background: var(--selection-a200);
+}
+
+.clr-segmented button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-100);
+  min-height: calc(var(--control-height) + var(--spacing-100));
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-secondary);
+  font: var(--font-weight-bold) var(--label-sm-size)/1.2 var(--font-data);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-data);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.clr-segmented button + button { border-left: var(--border-width) solid var(--selection-a400); }
+.clr-segmented button[aria-pressed="true"] { color: var(--text-selected); }
+.clr-segmented button svg { flex-shrink: 0; }
+.clr-segmented button:disabled { cursor: not-allowed; color: var(--text-disabled); }
+.clr-segmented button:disabled svg { color: var(--text-selected); }
+.clr-segmented button:focus-visible {
+  outline: var(--focus-ring-width) solid var(--text-selected);
+  outline-offset: calc(-1 * var(--spacing-100));
+}
+
+@container (max-width: 20rem) {
+  .clr-segmented button { font-size: var(--label-xs-size); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .clr-segmented__fill { transition: transform var(--dur-fast) var(--step-4); }
+  .clr-segmented button[aria-pressed="true"] svg { animation: clr-cut-in var(--dur-cut) var(--step-2) both; }
+}
