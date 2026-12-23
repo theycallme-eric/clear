@@ -33,7 +33,7 @@ examples, not complete screen/state coverage. API details live in the linked sou
 | FavoriteProgressionCard | [src/ui/favorite-progression.tsx](../../../src/ui/favorite-progression.tsx) | The thread between the runs of one favorite: bests, the last run against the one before it, what was lifted last time, and the completions — every figure carrying the day it was measured on. |
 | FeelingRow | [src/ui/feeling-row.tsx](../../../src/ui/feeling-row.tsx) | Asks the optional 1–5 feeling as one non-wrapping row of five even numbers; each option’s accessible name carries the scale word. |
 | FlexiblePlan | [src/ui/hyrox/FlexiblePlan.tsx](../../../src/ui/hyrox/FlexiblePlan.tsx) | Day with assigned prescriptions and editing. |
-| FolderTabCard | [src/ui/folder-tabs.tsx](../../../src/ui/folder-tabs.tsx) | Inset and full bleed, short and long labels. |
+| FolderTabCard | [src/ui/folder-tabs.tsx](../../../src/ui/folder-tabs.tsx) | Attached Plan, Workouts and Progress tabs, inset and full bleed, plus long labels. |
 | FolderTabs | [src/ui/folder-tabs.tsx](../../../src/ui/folder-tabs.tsx) | Keyboard navigation and disabled destinations. |
 | HistoryList | [src/ui/history-list.tsx](../../../src/ui/history-list.tsx) | The newest-first chronology as a named list, including derived rest runs between sessions. |
 | Input | [src/styles/fields.css](../../../src/styles/fields.css) | The public Input with a unit end cap. The cap is sized by its unit text and never shrinks, so the control gives up room instead (B05-02.9). |
@@ -51,7 +51,7 @@ examples, not complete screen/state coverage. API details live in the linked sou
 | LoggingOverlay | [src/ui/logging-overlay.tsx](../../../src/ui/logging-overlay.tsx) | Shared proposed focused log surface: public native Dialog focus, backdrop and close behavior, with dialog versus rising-sheet appearance. Existing log forms retain their fields, drafts, rest clocks and writers. |
 | MetricFrame | [src/ui/composition.tsx](../../../src/ui/composition.tsx) | One compact labelled value in the system small closed frame. |
 | MetricGrid | [src/ui/composition.tsx](../../../src/ui/composition.tsx) | The shared responsive grid for terse workout facts and completed-result readouts. |
-| MonthCalendar | [src/ui/hyrox/MonthCalendar.tsx](../../../src/ui/hyrox/MonthCalendar.tsx) | Seven columns with type and completion marks. |
+| MonthCalendar | [src/ui/hyrox/MonthCalendar.tsx](../../../src/ui/hyrox/MonthCalendar.tsx) | Seven-column month with assigned dates or an empty plan, type and completion marks. |
 | MoodReading | [src/ui/mood.tsx](../../../src/ui/mood.tsx) | Reports a stored mood with glyph, word, and numeric scale; an unanswered debrief stays explicitly unanswered. |
 | MovementCountdown | [src/ui/movement-countdown.tsx](../../../src/ui/movement-countdown.tsx) | A timed prescription’s own countdown, on its movement’s card: Start, Pause and Reset over the session clock’s timer frame. The final five seconds take the low state and light the screen edge; running out records nothing. |
 | MovementGroupHeader | [src/ui/movement-presentation.tsx](../../../src/ui/movement-presentation.tsx) | One static group-header owner used by actual Review and live BlockPanel: title left, compact structure badge right, no Review disclosure. |

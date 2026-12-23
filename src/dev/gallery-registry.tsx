@@ -2003,7 +2003,7 @@ export const GALLERY_ENTRIES: readonly GalleryEntry[] = [
     component: 'FolderTabCard',
     requirement: 'REQ-001',
     module: 'src/ui/folder-tabs.tsx',
-    summary: 'Inset and full bleed, short and long labels.',
+    summary: 'Attached Plan, Workouts and Progress tabs, inset and full bleed, plus long labels.',
     specimens: [
       { state: 'Short labels', Render: hyrox.AttachedExamples },
       { state: 'Long labels and disabled tab', Render: hyrox.LongTabs },
@@ -2033,10 +2033,10 @@ export const GALLERY_ENTRIES: readonly GalleryEntry[] = [
     component: 'MonthCalendar',
     requirement: 'REQ-001',
     module: 'src/ui/hyrox/MonthCalendar.tsx',
-    summary: 'Seven columns with type and completion marks.',
+    summary: 'Seven-column month with assigned dates or an empty plan, type and completion marks.',
     specimens: [
       { state: 'Assigned dates', Render: hyrox.CalendarExample },
-      { state: 'Outside the plan', Render: hyrox.OutsideMonth },
+      { state: 'Empty plan', Render: hyrox.EmptyMonth },
     ],
   },
   {
