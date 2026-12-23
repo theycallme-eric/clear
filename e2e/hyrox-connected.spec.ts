@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { Locator } from '@playwright/test'
 import { namespaceId } from '../scripts/e2e/namespace.mjs'
 import { expect, test } from './fixtures'
 import { backend } from './support/backend'
@@ -35,9 +36,26 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 480 }
     const ids: string[] = []
     const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true })
     const tab = (name: string) => page.getByRole('tab', { name, exact: true })
-    const capture = async (name: string) => {
+    const capture = async (name: string, target: Locator, block: 'start' | 'center' = 'center') => {
       const path = info.outputPath(name + '.png')
-      await page.screenshot({ path, scale: 'css' })
+      await expect(target).toBeVisible()
+      // Finish route transitions before positioning the nested phone scroller.
+      // Ignore perpetual decorative effects and tolerate replaced animations.
+      await page.evaluate(async () => {
+        await document.fonts.ready
+        await Promise.allSettled(document.getAnimations()
+          .filter(animation => animation.playState === 'running' &&
+            Number.isFinite(animation.effect?.getComputedTiming().endTime))
+          .map(animation => animation.finished))
+      })
+      await target.evaluate((element, block) => {
+        element.scrollIntoView({ block, inline: 'nearest', behavior: 'instant' })
+      }, block)
+      // The recipes exceed a phone in height. The individual proof rows must
+      // fit completely, including any clipping by the inner scroll region.
+      if (block === 'center') await expect(target).toBeInViewport({ ratio: 1 })
+      else await expect(target).toBeInViewport()
+      await page.screenshot({ path, scale: 'css', animations: 'disabled' })
       await info.attach(name, { path, contentType: 'image/png' })
     }
     async function provision() {
@@ -90,8 +108,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 480 }
       await button('Upper push 30 minutes').tap()
       const recipe = page.locator('.hx-workout-overview')
       await expect(recipe).toHaveAttribute('data-content-id', 'HXS-UPPER-A-30')
-      await recipe.evaluate(element => element.scrollIntoView({ block: 'start', behavior: 'instant' }))
-      await capture('adjusted-day')
+      await capture('adjusted-day', recipe, 'start')
       const complete = page.getByRole('checkbox', { name: 'Upper push complete' })
       await context.setOffline(true)
       try {
@@ -122,8 +139,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 480 }
       await checkA11y()
       await button('Back to HYROX').tap()
       await expect(cell('Completed')).toHaveCount(1)
-      await cell('Completed').scrollIntoViewIfNeeded()
-      await capture('month')
+      await capture('month', cell('Completed'))
       const before = await snapshot(owner)
       expect(before).toMatchObject([
         [{ id: trackId, revision: 2, plan: { days: expect.arrayContaining([
@@ -139,8 +155,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 480 }
       await button('Lower body B 45 minutes').tap()
       const inline = page.getByRole('tabpanel', { name: 'Workouts' }).locator('[data-content-id]')
       await expect(inline).toHaveAttribute('data-content-id', 'HXS-LOWER-B-45')
-      await inline.evaluate(element => element.scrollIntoView({ block: 'start', behavior: 'instant' }))
-      await capture('inline-recipe')
+      await capture('inline-recipe', inline, 'start')
       await tab('Plan').tap()
       await expect(cell('Completed')).toBeVisible()
       await tab('Progress').tap()
@@ -148,14 +163,14 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 480 }
       const panel = page.getByRole('region', { name: 'Weekly and comparable progress' })
       await expect(panel).toContainText('1 of 1 planned sessions complete')
       await expect(panel).toContainText('Strength 1/1')
+      await capture('weekly', panel.getByText('1 of 1 planned sessions complete', { exact: true }))
       await button('Workout history').tap()
       const history = page.getByRole('region', { name: 'Workout history' })
       await expect(history.getByText('Counts toward Upper push · ' + date)).toHaveCount(1)
       const load = history.getByText('Bench press · 20 kg', { exact: true })
       await expect(load).toHaveCount(1)
-      await load.scrollIntoViewIfNeeded()
       await checkA11y()
-      await capture('progress')
+      await capture('progress', load)
       expect(await snapshot(owner)).toEqual(before)
       expect(await snapshot(peer)).toEqual([[], []])
     } finally {

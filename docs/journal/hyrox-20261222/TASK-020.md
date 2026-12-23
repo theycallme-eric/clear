@@ -33,3 +33,21 @@ For UAT inspect the completed date, tab fit and readability of the logged load.
 No views observed by worker. No candidate preview link, revision, hosted test
 count or preview views verified. AC-052 remains blocked pending separate access
 and authorization for that exact protected deployment.
+
+## Capture repair 1
+
+Controller verification on 608b1969f2581f2d314fcd838b32d13fe29f8992
+passed both authenticated phone journeys (17.9s) and 7,307 unit tests.
+Review TASK-020-a1-f2bc0bb4a0e9 accepted AC-051 but found the 390 Month
+view dim during transition and the saved load below both Progress captures.
+These were evidence failures despite passing data assertions.
+
+Wait for fonts and finite running animations, center the completed cell and
+saved load after any accessibility scan, require full viewport intersection
+and disable animation during capture. Added weekly.png for the credit totals.
+No fixture, route or product changes. No fixed delays.
+Worker passed git diff --check, node_modules/.bin/eslint e2e/hyrox-connected.spec.ts,
+npm run typecheck and V2 with-lock -- npm run e2e -- --grep @hx-connected --list
+(two mobile cases discovered, zero executed). Controller to repeat authenticated
+verification and visually inspect all five images per phone. Protected preview
+evidence remains independently blocked under AC-052.
