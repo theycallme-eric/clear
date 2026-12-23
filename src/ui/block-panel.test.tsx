@@ -361,9 +361,9 @@ describe('TASK-003 consistent format badges and truthful prescribed load', () =>
     expect(identityReading(swing()).load).toBe('24 kg')
     expect(swing().querySelector('[data-movement-detail]')!.textContent).not.toContain('22 kg')
 
-    // TASK-044: the entry is the focused log, a modal over the card; it is
-    // closed with its X before the card's own Hide load entry is used.
-    await user.click(screen.getByRole('button', { name: 'Close log' }))
+    // The circuit rests between rounds. This movement's confirmation closes
+    // automatically once the set is recorded (TASK-AC-C53DC0A896ED).
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Set 1 logged' })).toBeNull())
     await user.click(screen.getByRole('button', { name: 'Hide load entry for kb swing' }))
     expect(within(swing().closest('li')!).getByText('1 set logged')).toBeInTheDocument()
     expect(identityReading(swing()).load).toBe('24 kg')

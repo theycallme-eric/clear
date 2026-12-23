@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { hashTree } from '../../e2e/design-0143/capture'
-import { REQUIRED_SCREENS } from '../../e2e/required-routes'
+import { DESIGN_0143_SCREENS } from '../../e2e/required-routes'
 import {
   FORMAT_EVIDENCE_DIR, FORMAT_HISTORICAL_COMMIT, FORMAT_HISTORICAL_EVIDENCE_DIR, type FormatEvidenceRecord,
 } from '../../e2e/design-0143/format-preview-evidence'
@@ -258,7 +258,7 @@ describe('CLEAR 0.14.3 final audit — aggregated evidence groups', () => {
         .map((capture) => capture.route) : [])],
     )
     const qa = text(OWNER_QA)
-    const routes = REQUIRED_SCREENS
+    const routes = DESIGN_0143_SCREENS
       .filter((screen) => screen.route != null && screen.screen !== 'Component Gallery' && screen.screen !== 'Not Found')
       .flatMap((screen) => [screen.route as string, ...(screen.subPaths ?? [])])
     expect(new Set(routes)).toEqual(new Set([

@@ -21,6 +21,19 @@
  * seed knows nothing about would otherwise pass unnoticed.
  */
 
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { REPO_ROOT } from './sources.mjs'
+
+// The reviewed migration is the single source for the post-capture extension.
+// Fresh installs already have its generation view from the migration series.
+function hyroxMovements() {
+  const sql = readFileSync(join(REPO_ROOT, 'supabase/migrations/20261222000033_hyrox_movements.sql'), 'utf8')
+  const start = sql.indexOf('do $movements$')
+  if (start < 0 || !sql.trimEnd().endsWith('$movements$;')) throw new Error('Missing HYROX movement block')
+  return sql.slice(start)
+}
+
 /**
  * @param {string} value
  * @returns {string}
@@ -102,7 +115,7 @@ begin
   select count(*) into actual from public.${table}${where};
   if actual <> ${expected} then
     raise exception
-      'DATA-02: ${subject} holds % rows, expected ${expected}', actual;
+      'DATA-02: ${subject.replaceAll("'", "''")} holds % rows, expected ${expected}', actual;
   end if;
 end;
 $$;
@@ -147,6 +160,14 @@ export function emitDefinitions({ definitions, snapshotId, sectionRepair }) {
 
   const updatable = columns.filter((column) => column !== 'id')
 
+  // Only the three fields extended by migration 033 need special handling.
+  // Compare against exactly what we write so replay never churns updated_at.
+  const incoming = updatable.map(column =>
+    ['equipment_options', 'equipment_display_names', 'coaching_cues'].includes(column)
+      ? `case when ed.id = 'deadlift' then ed.${column} else excluded.${column} end`
+      : `excluded.${column}`,
+  )
+
   // `regression` and `progression` reference this same table, and the pairs are
   // mutually recursive (`air-squat` progresses to `split-squat`, which regresses
   // to `air-squat`). No insertion order satisfies a non-deferrable self
@@ -181,11 +202,11 @@ insert into public.exercise_definitions as ed (
 ) values
 ${values}
 on conflict (id) do update set
-  ${updatable.map((column) => `${column} = excluded.${column}`).join(',\n  ')}
+  ${updatable.map((column, index) => `${column} = ${incoming[index]}`).join(',\n  ')}
 where (
   ${updatable.map((column) => `ed.${column}`).join(',\n  ')}
 ) is distinct from (
-  ${updatable.map((column) => `excluded.${column}`).join(',\n  ')}
+  ${incoming.join(',\n  ')}
 );
 
 -- Progression links, second pass: every target row now exists. The IS DISTINCT
@@ -203,13 +224,17 @@ ${links}
       `The ${definitions.length} REQ-013 names, asserted where it can still stop an apply.`,
       'exercise_definitions',
       definitions.length,
+      "id <> 'supported-calf-raise'",
     ) +
     assertCount(
       'The second pass landed: a null here means "no variant authored", so a\n-- missing link is indistinguishable from the real thing unless counted.',
       'exercise_definitions',
       linked.length,
       'regression is not null or progression is not null',
-    )
+    ) +
+    '\n-- #808 HYROX additions from migration 033.\n' +
+    hyroxMovements() +
+    assertCount('Preservation set plus the supported calf raise.', 'exercise_definitions', definitions.length + 1)
   )
 }
 
@@ -239,7 +264,9 @@ on conflict (exercise_id, muscle_group, role) do nothing;
       `The ${muscles.length} mappings the audit preserves.`,
       'exercise_muscle_groups',
       muscles.length,
-    )
+      "exercise_id <> 'supported-calf-raise'",
+    ) +
+    assertCount('Plus the calf mapping seeded with its definition.', 'exercise_muscle_groups', muscles.length + 1)
   )
 }
 

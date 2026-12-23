@@ -184,9 +184,13 @@ describe('the suite runs locally and in CI (ENV-07)', () => {
     expect(rlsWorkflow).not.toContain('deployment_status:')
     expect(rlsWorkflow).not.toMatch(/^\s+push:$/m)
     expect(rlsJob).toContain('npx playwright test e2e/rls.spec.ts')
-    expect(rlsJob).toContain(
-      'SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}',
-    )
+    // Select the secret name before lookup. An unset HYROX value must
+    // never fall through to the default application's credentials.
+    for (const key of ['SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY']) {
+      expect(rlsJob).toContain(
+        key + ": ${{ secrets[github.base_ref == 'build/hyrox-2026-12-22' && 'HYROX_" + key + "' || '" + key + "'] }}",
+      )
+    }
     // A fork receives no secret, so the job must skip rather than fail.
     expect(rlsJob).toContain(
       'github.event.pull_request.head.repo.full_name == github.repository',
@@ -202,10 +206,15 @@ describe('the suite runs locally and in CI (ENV-07)', () => {
     expect(rlsJob).toContain(
       'E2E_NAMESPACE: pr-${{ github.event.pull_request.number }}',
     )
-    // Before, with the sweep of namespaces nobody will address again; and
-    // after, whatever the outcome.
-    expect(rlsJob).toContain('npm run e2e:reset -- --stale')
-    expect(rlsJob).toMatch(/if: always\(\)\n\s+run: npm run e2e:reset/)
+    const guard = rlsJob.indexOf('id: target')
+    expect(guard).toBeGreaterThan(0)
+    expect(guard).toBeLessThan(rlsJob.indexOf('npm run e2e:reset'))
+    expect(rlsJob).toContain("createHash('sha256').update(url)")
+    expect(rlsJob).toContain('claims?.role !== role')
+    expect(rlsJob).toContain('claims?.ref !== new URL(url).hostname')
+    expect(rlsJob).toMatch(/if \[\[ "\$GITHUB_BASE_REF" == 'build\/hyrox-2026-12-22' \]\]; then\n\s+npm run e2e:reset\n\s+else\n\s+npm run e2e:reset -- --stale\n\s+fi/)
+    expect(rlsJob.match(/--stale/g)).toHaveLength(1)
+    expect(rlsJob).toMatch(/if: always\(\) && steps\.target\.outcome == 'success'\n\s+run: npm run e2e:reset/)
   })
 
   const backendJobOf = (source: string) =>

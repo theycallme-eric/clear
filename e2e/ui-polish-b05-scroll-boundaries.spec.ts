@@ -584,11 +584,11 @@ test.describe('B05 REQ-003 scroll boundaries', () => {
     app.assertNoWrites()
   })
 
-  test('tab band keeps the horizontal rail contract with no cue when the tabs fit', async ({ page, visit }, testInfo) => {
+  test('attached Home tabs fit without horizontal scrolling or cues', async ({ page, visit }, testInfo) => {
     await page.setViewportSize(NARROW)
     const app = await syntheticApp(page)
     await visit('/')
-    const band = page.locator('.clr-screen__content .clr-band .clr-rail').first()
+    const band = page.locator('.clr-screen__content .folder-tab-card .clr-rail').first()
     await expect(band).toBeVisible()
     const state = await band.evaluate((rail) => {
       const scroller = rail.querySelector('.clr-rail__scroller')!
@@ -599,7 +599,7 @@ test.describe('B05 REQ-003 scroll boundaries', () => {
         vertical: rail.closest('.clr-scroll-region__scroller') !== null && rail.querySelector('.clr-scroll-region') === null,
       }
     })
-    expect(state.overflowX).toBe('auto')
+    expect(state.overflowX).toBe('visible')
     expect(state.vertical).toBe(true)
     expect(state.fits).toBe(true)
     expect(state.cues).toEqual([0, 0])
@@ -608,7 +608,7 @@ test.describe('B05 REQ-003 scroll boundaries', () => {
     const railBox = (await band.boundingBox())!
     expect(activeBox.x).toBeGreaterThanOrEqual(railBox.x - 0.5)
     expect(activeBox.x + activeBox.width).toBeLessThanOrEqual(railBox.x + railBox.width + 0.5)
-    await capture(page, testInfo, 'home-tab-band-narrow', { consumer: 'TabBar over OverflowRail', state: 'non-overflowing, active tab revealed' })
+    await capture(page, testInfo, 'home-tab-band-narrow', { consumer: 'FolderTabCard over TabBar', state: 'non-overflowing, active tab revealed' })
     app.assertNoWrites()
   })
 

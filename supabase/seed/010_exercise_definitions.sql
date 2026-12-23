@@ -173,10 +173,10 @@ insert into public.exercise_definitions as ed (
   ('worlds-greatest-stretch', 'World''s Greatest Stretch', array['bodyweight']::text[], 'bodyweight', '{}'::jsonb, array['Lunge position', 'Rotate and reach', 'Open up hips and thoracic']::text[], array['warmup', 'mobility']::public.section_type[], false, array['hip-mobility', 'thoracic-mobility', 'ankle-mobility']::text[], 'mobility'::public.exercise_role)
 on conflict (id) do update set
   name = excluded.name,
-  equipment_options = excluded.equipment_options,
+  equipment_options = case when ed.id = 'deadlift' then ed.equipment_options else excluded.equipment_options end,
   default_equipment = excluded.default_equipment,
-  equipment_display_names = excluded.equipment_display_names,
-  coaching_cues = excluded.coaching_cues,
+  equipment_display_names = case when ed.id = 'deadlift' then ed.equipment_display_names else excluded.equipment_display_names end,
+  coaching_cues = case when ed.id = 'deadlift' then ed.coaching_cues else excluded.coaching_cues end,
   sections = excluded.sections,
   can_be_primary = excluded.can_be_primary,
   component_movements = excluded.component_movements,
@@ -193,10 +193,10 @@ where (
   ed.exercise_role
 ) is distinct from (
   excluded.name,
-  excluded.equipment_options,
+  case when ed.id = 'deadlift' then ed.equipment_options else excluded.equipment_options end,
   excluded.default_equipment,
-  excluded.equipment_display_names,
-  excluded.coaching_cues,
+  case when ed.id = 'deadlift' then ed.equipment_display_names else excluded.equipment_display_names end,
+  case when ed.id = 'deadlift' then ed.coaching_cues else excluded.coaching_cues end,
   excluded.sections,
   excluded.can_be_primary,
   excluded.component_movements,
@@ -234,10 +234,11 @@ do $$
 declare
   actual integer;
 begin
-  select count(*) into actual from public.exercise_definitions;
+  select count(*) into actual from public.exercise_definitions
+     where id <> 'supported-calf-raise';
   if actual <> 140 then
     raise exception
-      'DATA-02: public.exercise_definitions holds % rows, expected 140', actual;
+      'DATA-02: public.exercise_definitions (id <> ''supported-calf-raise'') holds % rows, expected 140', actual;
   end if;
 end;
 $$;
@@ -253,6 +254,75 @@ begin
   if actual <> 16 then
     raise exception
       'DATA-02: public.exercise_definitions (regression is not null or progression is not null) holds % rows, expected 16', actual;
+  end if;
+end;
+$$;
+
+-- #808 HYROX additions from migration 033.
+do $movements$
+declare
+  cue constant text := 'Dumbbells: place two dumbbells beside your feet, brace and drive through the floor. Reset both to a dead stop before each rep.';
+  display_name constant jsonb := '{"dumbbells":"Dumbbell Deadlift"}';
+  support constant text[] := array['Stand with stable hand support', 'Raise both heels and lower with control'];
+  lift public.exercise_definitions%rowtype;
+  calf public.exercise_definitions%rowtype;
+begin
+  select * into lift from public.exercise_definitions where id = 'deadlift' for update;
+  if not found then
+    -- Migrations run before seeds on an empty installation.
+    if exists (select from public.exercise_definitions) then
+      raise exception 'Incomplete catalog, missing deadlift';
+    end if;
+    return;
+  end if;
+  if lift.default_equipment <> 'barbell' or not (lift.equipment_options @> array['barbell'])
+     or not (lift.coaching_cues @> array['Neutral spine', 'Bar close to body', 'Hip and knee extension together']) then
+    raise exception 'Unexpected conventional deadlift definition';
+  end if;
+  if not ('dumbbells' = any(lift.equipment_options))
+     and not (lift.equipment_display_names ? 'dumbbells') and not (cue = any(lift.coaching_cues)) then
+    update public.exercise_definitions
+    set equipment_options = array_append(equipment_options, 'dumbbells'),
+        equipment_display_names = equipment_display_names || display_name,
+        coaching_cues = array_append(coaching_cues, cue)
+    where id = 'deadlift';
+  elsif not ('dumbbells' = any(lift.equipment_options) and lift.equipment_display_names @> display_name
+             and cue = any(lift.coaching_cues)) then
+    raise exception 'Conflicting dumbbell deadlift definition';
+  end if;
+
+  insert into public.exercise_definitions
+    (id, name, equipment_options, default_equipment, coaching_cues, sections,
+     can_be_primary, component_movements, exercise_role)
+  values
+    ('supported-calf-raise', 'Supported Calf Raise', array['bodyweight'], 'bodyweight', support,
+     array['accessory']::public.section_type[], false, array['plantar-flexion'], 'accessory')
+  on conflict (id) do nothing;
+  select * into strict calf from public.exercise_definitions where id = 'supported-calf-raise' for update;
+  if calf.name <> 'Supported Calf Raise' or calf.equipment_options <> array['bodyweight']
+     or calf.default_equipment <> 'bodyweight' or calf.equipment_display_names <> '{}'::jsonb
+     or calf.coaching_cues <> support or calf.sections <> array['accessory']::public.section_type[]
+     or calf.can_be_primary or calf.exercise_role <> 'accessory'
+     or calf.component_movements <> array['plantar-flexion']
+     or calf.regression is not null or calf.progression is not null then
+    raise exception 'Unexpected supported calf raise definition';
+  end if;
+
+  insert into public.exercise_muscle_groups (exercise_id, muscle_group, role)
+  values ('supported-calf-raise', 'calves', 'primary')
+  on conflict do nothing;
+end;
+$movements$;
+
+-- Preservation set plus the supported calf raise.
+do $$
+declare
+  actual integer;
+begin
+  select count(*) into actual from public.exercise_definitions;
+  if actual <> 141 then
+    raise exception
+      'DATA-02: public.exercise_definitions holds % rows, expected 141', actual;
   end if;
 end;
 $$;

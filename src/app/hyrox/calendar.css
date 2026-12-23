@@ -1,0 +1,11 @@
+/* Role frames otherwise paint the default tint over both states. Keep
+   MonthCalendar's chosen quiet/filled surface and the role's own stroke. */
+.hyrox-calendar-route .clr-hyrox-calendar__frame {
+  --surface-frame-interaction: var(--surface);
+  --surface-frame-structure: var(--surface);
+  --surface-frame-info: var(--surface);
+}
+
+.hyrox-calendar-route .hx-calendar-day[aria-current="date"]:not(:focus-visible) {
+  outline: var(--border-width) solid var(--border-selected);
+}

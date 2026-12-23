@@ -12,6 +12,7 @@ import { Generate } from './Generate'
 import { ONBOARDING_ROUTE, OnboardingOnly, Protected, PublicOnly } from './guards'
 import { History } from './History'
 import { Home } from './Home'
+import { Hyrox } from './Hyrox'
 import { Login } from './Login'
 import { LocationSettings } from './LocationSettings'
 import { NotFound } from './NotFound'
@@ -96,6 +97,21 @@ export const routes: RouteObject[] = [
               </Protected>
             ),
           },
+          ...([
+            ['/hyrox', 'overview'],
+            ['/hyrox/setup', 'setup'],
+            ['/hyrox/day/:date', 'day'],
+            ['/hyrox/workout/:id', 'workout'],
+            ['/hyrox/:unknown/*', 'unknown'],
+          ] as const).map(([path, page]) => ({
+            path,
+            handle: motion({ depth: page === 'overview' ? 4 : 5 }),
+            element: (
+              <Protected title="HYROX">
+                <Hyrox page={page} />
+              </Protected>
+            ),
+          })),
           // ONB-01 — `authed + not onboarded` (IA.md §1). Every protected route
           // redirects a not-onboarded user here, and this guard sends an
           // onboarded one Home, so the wizard is strictly first-run.

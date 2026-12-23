@@ -67,6 +67,9 @@ describe('the generated types are current (DATA-03)', () => {
       'exercise_pattern_weights',
       'exercise_set_logs',
       'focus_pattern_map',
+      'hyrox_activities',
+      'hyrox_activity_mutations',
+      'hyrox_tracks',
       'load_anchors',
       'location_equipment',
       'locations',
@@ -189,6 +192,9 @@ describe('the SQL reader fails loudly rather than quietly (DATA-03)', () => {
       '20261110000030_block_movement_results.sql',
       '20261203000031_v4_additive_contracts.sql',
       '20261207000032_prepared_context_refresh.sql',
+      '20261222000033_hyrox_movements.sql',
+      '20261222000034_hyrox_track.sql',
+      '20261222000035_hyrox_activity.sql',
     ])
   })
 

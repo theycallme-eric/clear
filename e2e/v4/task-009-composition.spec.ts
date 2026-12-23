@@ -151,7 +151,9 @@ test.describe('V4 TASK-016 JOURNEY-004 Balanced composition, section regeneratio
 
     // ENTRY-008: regenerate the accessory section.
     await main.getByRole('button', { name: 'Regenerate Accessory', exact: true }).tap()
-    await expect(part(await reviewParts(page), 'Accessory')[0].text).toMatch(/goblet reverse lunges.*arnold press/i)
+    // The tap starts a request. Wait for its result before comparing the other sections.
+    await expect.poll(async () => part(await reviewParts(page), 'Accessory')[0]?.text)
+      .toMatch(/goblet reverse lunges.*arnold press/i)
     const regenerated = await reviewParts(page)
     expect(titles(regenerated)).toEqual(titles(ordinary))
     for (const title of ['Warm-up', 'Primary lift', 'Conditioning', 'Cooldown']) {

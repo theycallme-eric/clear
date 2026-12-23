@@ -15,6 +15,11 @@ reviewed deployment/cutover path documented under `docs/backend/`.
 
 ## 1. Preservation set
 
+After this audited set, migration 033 and the definitions seed apply the same
+HYROX extension. It adds Supported Calf Raise and its calves mapping (141
+definitions and 489 mappings total) and extends deadlift with dumbbells.
+The generation view retains the preservation set and barbell-only deadlift.
+
 | Row | Captured | Seeded | Destination |
 |---|---:|---:|---|
 | Exercise definitions | 140 | 140 | `exercise_definitions` |

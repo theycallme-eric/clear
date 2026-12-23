@@ -1164,6 +1164,9 @@ describe('the migration that carries it is additive', () => {
       '20261110000030_block_movement_results.sql',
       '20261203000031_v4_additive_contracts.sql',
       '20261207000032_prepared_context_refresh.sql',
+      '20261222000033_hyrox_movements.sql',
+      '20261222000034_hyrox_track.sql',
+      '20261222000035_hyrox_activity.sql',
     ])
   })
 

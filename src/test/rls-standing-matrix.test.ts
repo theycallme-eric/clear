@@ -108,6 +108,8 @@ describe('the standing matrix is derived from the register (ENV-07)', () => {
     expect(standingMatrix().filter(({ ownerWrite }) => ownerWrite !== 'direct')).toEqual([
       { table: 'exercise_set_logs', ownerColumn: null, seeded: true, ownerWrite: 'observation-rpc' },
       { table: 'set_observation_mutations', ownerColumn: 'user_id', seeded: true, ownerWrite: 'read-only' },
+      { table: 'hyrox_activities', ownerColumn: 'user_id', seeded: true, ownerWrite: 'read-only' },
+      { table: 'hyrox_activity_mutations', ownerColumn: 'user_id', seeded: true, ownerWrite: 'read-only' },
     ])
     expect(standingMatrix([{
       table: 'diaries', standing: 'cross-user', seeded: true, why: 'ordinary owner-writable fixture',
