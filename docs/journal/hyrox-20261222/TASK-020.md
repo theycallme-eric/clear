@@ -51,3 +51,28 @@ npm run typecheck and V2 with-lock -- npm run e2e -- --grep @hx-connected --list
 (two mobile cases discovered, zero executed). Controller to repeat authenticated
 verification and visually inspect all five images per phone. Protected preview
 evidence remains independently blocked under AC-052.
+
+## Preview protection repair 2
+
+Controller reported both connected cases passed locally on 9af5498d6af3.
+Both hosted cases stopped before fixture creation because the anonymous probe
+required 401. The operator observed a 302 Vercel SSO challenge bound to the
+preview root, a same-origin 307 on authorization and a cookie-only 200.
+
+Retain 401 and accept 302 only for the absolute Vercel SSO endpoint with
+the exact preview root and one nonempty nonce. Check authorized redirects
+stay on the preview and require a cookie-only 200. No redirect is followed.
+No changes to credential checks, journeys, fixtures, application or CI.
+
+The first test-first run failed to resolve the pending preview module.
+After implementation the following worker checks passed.
+
+- `npm test -- src/test/hyrox-connected-preview.test.ts` passed four offline
+  cases covering the expected responses and malformed, ambiguous, public
+  and foreign responses.
+- `node_modules/.bin/eslint e2e/hyrox-connected/target.ts e2e/hyrox-connected/preview.ts src/test/hyrox-connected-preview.test.ts`
+- `npm run typecheck` and `git diff --check`
+
+No external changes or authenticated runs by the worker. AC-052 remains
+open until the controller verifies both mobile cases on the repaired
+candidate locally and on its authorized preview and retains the UAT views.

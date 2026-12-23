@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import type { BrowserContext } from '@playwright/test'
 import { LOCAL_BASE_URL, requireE2eEnv } from '../../scripts/e2e/env.mjs'
 import { backend } from '../support/backend'
+import { acceptsBypassResponse, confirmsProtection } from './preview'
 
 // Same project and role checks as the standing HYROX fixture gate. The local
 // runner can supply its credentials through the harness instead of process.env.
@@ -31,12 +32,14 @@ export async function connectedTarget(context: BrowserContext, baseURL?: string)
     // Establish the project bypass cookie without sending the bypass header
     // to backend requests or following a redirect with credentials.
     const anonymous = await context.request.get(origin, { maxRedirects: 0 })
-    if (anonymous.status() !== 401) throw Error('BLOCKED: preview protection not confirmed')
+    if (!confirmsProtection(origin, anonymous.status(), anonymous.headers().location)) {
+      throw Error('BLOCKED: preview protection not confirmed')
+    }
     const authorized = await context.request.get(origin, { maxRedirects: 0, headers: {
       'x-vercel-protection-bypass': bypass, 'x-vercel-set-bypass-cookie': 'true', 'x-vercel-skip-toolbar': '1',
     } })
-    if (![200, 302, 307].includes(authorized.status()) ||
-        !(await context.request.get(origin, { maxRedirects: 0 })).ok()) {
+    if (!acceptsBypassResponse(origin, authorized.status(), authorized.headers().location) ||
+        (await context.request.get(origin, { maxRedirects: 0 })).status() !== 200) {
       throw Error('BLOCKED: preview access unavailable')
     }
   }
