@@ -1,0 +1,5 @@
+/* Replace the gallery's broad all/easy/speed picker with the exact saved
+   purpose selector. Keep the shared exercise picker and charts intact. */
+.hx-progress-charts > .hy-stack > :nth-child(2):has(select option[value="speed"]):has(option[value="all"]) {
+  display: none;
+}
