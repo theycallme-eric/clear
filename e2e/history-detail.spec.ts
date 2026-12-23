@@ -373,10 +373,14 @@ test.describe('history-detail — History list to Review or Session Detail on th
     await expect(page.locator('main .clr-scroll-region__foot .clr-footer')).toContainText(
       'Generate workout',
     )
-    await expect(
-      page.locator('.clr-band').filter({ has: page.getByRole('tablist') }),
-    ).toHaveCount(1)
-    await expect(page.getByRole('list', { name: 'Recent workouts' })).toHaveClass(/clr-list/)
+    const workouts = page.locator('main .folder-tab-card')
+    await expect(workouts).toHaveCount(1)
+    const tabs = workouts.getByRole('tablist')
+    await expect(tabs).toHaveCount(1)
+    await expect(tabs.getByRole('tab')).toHaveText(['Recent workouts', 'Favorites'])
+    await expect(tabs.getByRole('tab', { name: 'Recent workouts' })).toHaveAttribute('aria-selected', 'true')
+    const recent = workouts.getByRole('tabpanel').getByRole('list', { name: 'Recent workouts' })
+    await expect(recent).toHaveClass(/clr-list/)
     // Not `exact`: the public TextAction ends in a CSS-generated chevron, and a
     // browser computes that into the link's name after the label.
     const viewHistory = page.getByRole('link', { name: VIEW_HISTORY })
