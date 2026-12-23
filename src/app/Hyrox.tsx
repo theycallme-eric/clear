@@ -13,6 +13,7 @@ import '../ui/hyrox/FlexiblePlan.css'
 import { Screen } from './Screen'
 import { loadTrack } from './hyrox/access'
 import { Day } from './hyrox/Day'
+import { EditPlanFocus } from './hyrox/EditPlanFocus'
 import { History } from './hyrox/History'
 import { Library } from './hyrox/Library'
 import { useTrackDate } from './hyrox/lifecycle-date'
@@ -139,7 +140,9 @@ export function Hyrox({ page }: { page: keyof typeof headings }) {
             <p role="status">Invalid {nav.repaired}. Showing {nav.tab} for {nav.date} in {nav.view} view.</p>
           </Card>
         )}
-        {content()}
+        {page === 'day' && date && (state.status === 'loading' || track)
+          ? <EditPlanFocus key={date}>{content()}</EditPlanFocus>
+          : content()}
       </div>
     </Screen>
   )

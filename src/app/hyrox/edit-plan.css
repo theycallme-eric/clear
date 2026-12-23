@@ -1,0 +1,7 @@
+.hx-plan-dialog .hx-plan-fields {
+  max-height: min(56dvh, calc(100dvh - 14rem));
+  width: min(100vw - var(--spacing-600) * 3, 22rem);
+}
+.hx-plan-dialog .hx-day-editor {
+  padding: var(--spacing-200);
+}
