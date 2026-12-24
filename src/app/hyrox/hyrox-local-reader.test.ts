@@ -62,6 +62,8 @@ afterEach(() => {
 })
 
 it('remains disabled without opt-in or required browser support', async () => {
+  vi.stubEnv('VITE_HYROX_RUN_READER', 'your-run-reader-setting')
+  expect(runReaderAvailable()).toBe(false)
   vi.stubEnv('VITE_HYROX_RUN_READER', undefined)
   expect(runReaderAvailable()).toBe(false)
   const input = picker(file())
