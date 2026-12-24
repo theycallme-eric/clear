@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { createElement, type ReactNode } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { appAuthClients } from '../app/auth-client'
+import { actual as outsideActual, blank } from '../app/hyrox/outside-activity'
 import { activityKey, saveActivity } from '../app/hyrox/activity-store'
 import { loadTraining, trainingKey, useTrainingRead } from '../app/hyrox/training-read'
 import { ok } from '../state/errors'
@@ -51,6 +52,26 @@ it('AC-050 separates the scheduled week from the performed year, preserving iden
     expect.objectContaining({ trackId: track, componentId: 'class', date: '2027-01-04', kind: 'workout' }),
   ]))
   expect(data.credits).toHaveLength(2)
+})
+
+it('AC-050 keeps named Other work with blank details, and distinguishes notes from logged measurements', () => {
+  function outside(day: string, fields: Partial<ReturnType<typeof blank>>) {
+    const actual = outsideActual({ ...blank(day), title: 'Swimming', ...fields })
+    if (typeof actual === 'string') throw Error(actual)
+    return { ...run, id: crypto.randomUUID(), actual }
+  }
+  const swim = outside('2027-01-05', {})
+  const passive = outside('2027-01-02', { note: 'Pool closed' })
+  const timed = outside('2027-01-04', { minutes: '20', note: 'Easy' })
+  const loaded = outside('2027-01-03', { title: 'Carries', note: 'Outdoors',
+    loads: [{ exercise: 'Carry', load: '25', unit: 'kg' }] })
+  expect(swim.actual).toMatchObject({ modality: 'other', observations: {} })
+  const data = projectTraining({ activities: [swim, swim, timed, passive, loaded], sessions: [] }, clock)
+  expect(data.entries.map(entry => entry.row)).toEqual([swim, timed, loaded])
+  expect(data.activities).toEqual([swim, timed, loaded])
+  expect(data.credits).toEqual([])
+  expect(data.streak.trainingDays).toEqual(['2027-01-05', '2027-01-04', '2027-01-03'])
+  expect(data.trainedDays).toEqual(new Set(data.streak.trainingDays))
 })
 
 it('AC-050 drops superseded, future, voided, passive and unstarted records before deriving credit', () => {

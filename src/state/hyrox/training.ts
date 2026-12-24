@@ -31,10 +31,11 @@ export type OccurrenceCredit = {
 
 function eligible(row: HyroxActivity, today: string) {
   if (row.voided || row.actual.date > today) return false
-  // An explicit completion stands alone, even without a single metric.
-  // The free-form Other field can also hold just a passive note.
+  // Outside activity defaults to Other and requires only a name. Empty
+  // observations are a valid workout. Exclude only an independent note.
   const { modality, observations } = row.actual
-  return !!row.planned || modality !== 'other' || !!observations.elapsedSeconds || !!observations.loads?.length
+  if (row.planned || modality !== 'other' || !observations.note) return true
+  return observations.elapsedSeconds !== undefined || !!observations.loads?.length
 }
 
 /** Project one complete owner read. Keep full source rows for existing detail
