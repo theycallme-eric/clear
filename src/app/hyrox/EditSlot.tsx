@@ -5,7 +5,8 @@ import { FittedScrollRegion } from '../../ui/fitted-scroll-region'
 import './edit-plan.css'
 import { AppDialog } from '../../ui/app-dialog'
 import { Heading, HeadingLevelProvider } from '../../ui/Heading'
-import { FOCUS_LABELS } from '../../ui/hyrox/flexible-plan-model'
+import { CivilDateField } from '../../ui/CivilDateField'
+import { addDays, FOCUS_LABELS } from '../../ui/hyrox/flexible-plan-model'
 import { loadTrack } from './access'
 import { loadActivities, withActivities } from './activity-access'
 import type { DaySlotProps } from './DaySlots'
@@ -21,7 +22,7 @@ export function EditSlot(props: DaySlotProps) {
   const outside = props.activities.some(a => !a.track_id && !a.voided && a.actual.date === day)
   if (!outside && (readOnly || day >= track.plan.raceDate || !state.knownDates.includes(day))) return null
   return <>
-    <IconButton buttonRef={trigger} label="Edit plan" icon={<Pencil size={18} />} aria-haspopup="dialog"
+    <IconButton buttonRef={trigger} label="Edit day" icon={<Pencil size={18} />} aria-haspopup="dialog"
       onClick={() => setEditing(true)} />
     {editing && <Editor {...props} finish={refresh => {
       setEditing(false)
@@ -51,6 +52,22 @@ function Editor(props: DaySlotProps & { finish: (refresh: boolean) => void }) {
   const [refresh, setRefresh] = useState(false)
   const cancel = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => { cancel.current?.setAttribute('autofocus', '') }, [])
+  useLayoutEffect(() => {
+    const dialog = cancel.current?.closest('dialog')
+    const viewport = window.visualViewport
+    if (!dialog || !viewport) return
+    const measure = () => {
+      dialog.style.setProperty('--edit-top', viewport.offsetTop + 'px')
+      dialog.style.setProperty('--edit-height', viewport.height + 'px')
+    }
+    measure()
+    viewport.addEventListener('resize', measure)
+    viewport.addEventListener('scroll', measure)
+    return () => {
+      viewport.removeEventListener('resize', measure)
+      viewport.removeEventListener('scroll', measure)
+    }
+  }, [])
   const feedback = useRef<HTMLParagraphElement>(null)
   useLayoutEffect(() => {
     if (!busy && (error || review)) feedback.current?.focus()
@@ -59,16 +76,23 @@ function Editor(props: DaySlotProps & { finish: (refresh: boolean) => void }) {
   const locked = busy || separate || !scheduled
   const changed = draft.voids.length > 0 || JSON.stringify(entries) !== JSON.stringify(draft.entries)
   const request = prepare(track, day, draft, mutationId)
+  const [lastField, setLastField] = useState<string>()
+  const issue = changed && typeof request === 'string' ? request : ''
+  const invalid = useRef<HTMLParagraphElement>(null)
+  useLayoutEffect(() => {
+    invalid.current?.scrollIntoView({ block: 'nearest' })
+  }, [issue, lastField])
   const suggested = scheduled && !locked ? split(track, day, draft, records) : undefined
   const outside = records.filter(a => a.user_id === owner && !a.voided && !a.track_id && a.actual.date === day)
 
-  function stage(next: Draft) {
+  function stage(next: Draft, field?: string) {
+    setLastField(field)
     setDraft(next)
     setMutationId(crypto.randomUUID())
     setError('')
   }
   function update(entry: Entry, patch: Partial<Entry>) {
-    stage({ ...draft, entries: draft.entries.map(e => e === entry ? { ...e, ...patch } : e) })
+    stage({ ...draft, entries: draft.entries.map(e => e === entry ? { ...e, ...patch } : e) }, entry.component.id)
   }
   function undo(activity: HyroxActivity) {
     stage({ ...draft, voids: [...draft.voids, activity] })
@@ -161,8 +185,11 @@ function Editor(props: DaySlotProps & { finish: (refresh: boolean) => void }) {
           </Button> : <>
             {linked && <span>Undo staged · observations retained</span>}
             {!added && !(c.kind === 'run' && c.group) && <>
-              <Input type="date" label={'Scheduled date for ' + title} value={date} disabled={locked}
+              <CivilDateField kind="schedule" today={props.today}
+                min={track.activation_date} max={addDays(track.plan.raceDate, -1)}
+                label={'Scheduled date for ' + title} value={date} disabled={locked}
                 onChange={value => update(entry, { date: value })} />
+              {issue && lastField === c.id && <p role="alert" ref={invalid} className="hy-feedback">{issue}</p>}
               <span className="hy-review-small">Original {c.originalScheduledDate ?? day} · Scheduled {date}</span>
             </>}
             {added && c.kind === 'run' && <>
@@ -173,6 +200,8 @@ function Editor(props: DaySlotProps & { finish: (refresh: boolean) => void }) {
             </>}
             {c.kind === 'workout' && c.sessionKind === 'strength' &&
               <EditPlanStrength value={c} disabled={locked} change={component => update(entry, { component })} />}
+            {issue && lastField === c.id && (added || (c.kind === 'run' && c.group)) &&
+              <p role="alert" className="hy-feedback">{issue}</p>}
             {added && <Button disabled={locked} onClick={() =>
               stage({ ...draft, entries: draft.entries.filter(e => e !== entry) })}>Remove addition</Button>}
           </>}
@@ -189,7 +218,7 @@ function Editor(props: DaySlotProps & { finish: (refresh: boolean) => void }) {
       {outside.map(a => <Button key={a.id} disabled={busy || changed} onClick={() => undo(a)}>
         {draft.voids.includes(a) ? 'Undo staged · ' + a.actual.title : 'Undo ' + a.actual.title}
       </Button>)}
-      {changed && typeof request === 'string' && <p role="alert" className="hy-feedback">{request}</p>}
+      {issue && !lastField && <p role="alert" className="hy-feedback">{issue}</p>}
       {error && <><p tabIndex={-1} ref={feedback} role="alert" className="hy-feedback">{error}</p>
         <Button disabled={busy} onClick={reconcile}>Review latest</Button></>}
     </div></HeadingLevelProvider></FittedScrollRegion>
