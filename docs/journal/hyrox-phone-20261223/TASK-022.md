@@ -15,3 +15,7 @@ PastActivity checks the owner's current schedule and activity heads. PastMatches
 - The final locked browser rerun timed out waiting for the shared host lock at 120 s before executing tests. The same command then passed all three local cases in 5.3 s, zero retries. The hosted case skipped because the worker has no backend credentials.
 
 No external operations beyond dependency installation. No credentials or private service access. Next the controller runs the unfiltered named spec, including the hx22 isolated owner and peer, lost-response replay, logged correction, signed-out guard and fresh login, and full gates. Physical iPhone Safari and visual approval remain with Eric.
+
+## Local integration refresh
+
+The controller authorized committing TASK-022 locally at d2eca15b and merging ffc8d971cb518013a45ec1335b0acd7f5f5fc81c into the isolated task branch. The sole conflict was the provision namespace union. Preserved every existing namespace including hx21 and hx30, added hx22 and kept hx15 as default. git diff --cached --stat MERGE_HEAD showed only six TASK-022 paths. git diff --cached --check MERGE_HEAD and npm run typecheck passed. Browser evidence predates this merge. Controller verification is next. No remote writes.

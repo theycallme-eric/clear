@@ -3,6 +3,7 @@ import { customRange, preset, type TrendRange } from '../ui/hyrox/trend-series'
 import { RangeField } from '../ui/hyrox/TrendControls'
 import type { HyroxActivity } from '../state/schemas'
 import { RunTrends } from '../ui/hyrox/RunTrends'
+import { StrengthTrends } from '../ui/hyrox/StrengthTrends'
 import { TrendPlot } from '../ui/hyrox/TrendPlot'
 
 const today = '2026-12-23'
@@ -57,3 +58,28 @@ function RunExamplePlot({ empty = false }: { empty?: boolean }) {
 
 export function MixedRuns() { return <RunExamplePlot /> }
 export function NoRuns() { return <RunExamplePlot empty /> }
+
+export function StrengthSessions() {
+  const [range, setRange] = useState(() => preset('all', today))
+  const lift = (date: string, title: string, observations: HyroxActivity['actual']['observations']): HyroxActivity => ({
+    id: date, user_id: 'sample', revision: 1, voided: false, track_id: null, component_id: null, planned: null,
+    actual: { date, modality: 'strength', title, observations },
+  })
+  return <div className="hy-stack-tight">
+    <StrengthTrends range={range} dateControl={<RangeField range={range} today={today} onChange={setRange} />}
+      activities={[
+        lift('2026-10-01', 'Upper', { elapsedSeconds: 2400, hr: 132 }),
+        lift('2026-10-10', 'Lower', { elapsedSeconds: 2180 }),
+        lift('2026-11-03', 'Core', { effort: 'too_easy' }),
+        lift(today, 'Full body', { elapsedSeconds: 1870, hr: 136, effort: 'about_right' }),
+      ]} />
+  </div>
+}
+
+export function EmptyStrength() {
+  const [range, setRange] = useState(() => preset('all', today))
+  return <div className="hy-stack-tight">
+    <StrengthTrends range={range} dateControl={<RangeField range={range} today={today} onChange={setRange} />}
+      activities={[]} />
+  </div>
+}
