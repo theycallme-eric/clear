@@ -96,13 +96,13 @@ export function EmptyStrength() {
 
 type Reading = { measured_on: string, amount: number, unit: 'lb' | 'kg', revision: number }
 
-function WeightExample({ initial }: { initial: Omit<Reading, 'revision'>[] }) {
+function WeightExample({ label, initial }: { label: string, initial: Omit<Reading, 'revision'>[] }) {
   const [range, change] = useState(() => preset(initial.length ? '60' : '30', today))
   const [rows, setRows] = useState<Reading[]>(() => initial.map(row => ({ ...row, revision: 1 })))
   const [editing, edit] = useState<string>()
   const [selected, select] = useState<string>()
   return <>
-    <BodyWeight range={range} read={{ status: 'ready', data: rows }} selectedId={selected}
+    <BodyWeight regionLabel={label} range={range} read={{ status: 'ready', data: rows }} selectedId={selected}
       onInspect={select} onEdit={date => edit(date ?? today)} />
     {editing && <WeightEditor initial={editing} today={today}
       load={async date => ok(rows.filter(row => row.measured_on === date))}
@@ -122,7 +122,7 @@ function WeightExample({ initial }: { initial: Omit<Reading, 'revision'>[] }) {
 }
 
 export function MixedWeights() {
-  return <WeightExample initial={[
+  return <WeightExample label="Body weight, mixed units and a gap" initial={[
     { measured_on: '2026-11-04', amount: 78, unit: 'kg' },
     { measured_on: '2026-11-05', amount: 171.5, unit: 'lb' },
     { measured_on: '2026-12-19', amount: 77.6, unit: 'kg' },
@@ -131,5 +131,5 @@ export function MixedWeights() {
 }
 
 export function EmptyWeights() {
-  return <WeightExample initial={[]} />
+  return <WeightExample label="Body weight, no readings" initial={[]} />
 }

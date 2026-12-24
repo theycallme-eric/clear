@@ -32,6 +32,7 @@ function describeChange(change: number, count: number) {
 }
 
 interface Props {
+  regionLabel?: string
   range: TrendRange
   read: Read
   logRef?: RefObject<HTMLButtonElement | null>
@@ -40,8 +41,8 @@ interface Props {
   onEdit: (date?: string) => void
 }
 
-export function BodyWeight({ range, read, logRef, selectedId, onInspect, onEdit }: Props) {
-  return <section aria-label="Body weight" className="hy-stack-tight">
+export function BodyWeight({ regionLabel = 'Body weight', range, read, logRef, selectedId, onInspect, onEdit }: Props) {
+  return <section aria-label={regionLabel} className="hy-stack-tight">
     <div className="hy-inline">
       <span className="hy-label">Body weight</span>
       <Button buttonRef={logRef} size="sm" onClick={() => onEdit()}>Log weight</Button>

@@ -273,17 +273,23 @@ test('AC-065/066 owner retry, stale edit, isolated peer and fresh login without 
     }
   })
 
-test('Body weight gallery edits stay local to the chosen specimen', async ({ page, visit }) => {
+test('Body weight gallery edits stay local to the chosen specimen', async ({ page, visit, checkA11y }) => {
   const calls: string[] = []
   page.on('request', request => {
     if (/rpc\/(read_body_weights|save_body_weight)/.test(request.url())) calls.push(request.method())
   })
   await visit('/gallery/app?component=BodyWeight')
+  const mixed = page.getByRole('region', { name: 'Body weight, mixed units and a gap', exact: true })
+  const empty = page.getByRole('region', { name: 'Body weight, no readings', exact: true })
+  await expect(mixed).toBeVisible()
+  await expect(empty).toBeVisible()
+  await expect(panel(page)).toHaveCount(0)
+  await checkA11y()
   await edit(page, '2026-12-20').tap()
   await expect(input(page)).toHaveValue('171.7')
   await input(page).fill('172')
   await button(page, 'Update weight').tap()
-  await expect(panel(page).filter({ hasText: 'Recorded as 172 lb' })).toHaveCount(1)
-  await expect(panel(page).filter({ hasText: 'No weights in this range.' })).toHaveCount(1)
+  await expect(mixed.filter({ hasText: 'Recorded as 172 lb' })).toHaveCount(1)
+  await expect(empty.filter({ hasText: 'No weights in this range.' })).toHaveCount(1)
   expect(calls).toEqual([])
 })
