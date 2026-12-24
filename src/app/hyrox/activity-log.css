@@ -1,0 +1,40 @@
+/* Leave the title and actions at their intrinsic sizes. Only the wrapper
+   around FittedScrollRegion yields space to the keyboard and larger text. */
+.hx-log-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(calc(100% - var(--spacing-600)), 25rem);
+  overflow: visible;
+  inset-block-start: calc(var(--log-top, 0%) + env(safe-area-inset-top));
+  inset-block-end: calc(100% - var(--log-top, 0%) - var(--log-height, 100%) + env(safe-area-inset-bottom));
+  max-height: calc(min(100dvh, var(--log-height, 100dvh)) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--spacing-400));
+  overflow-wrap: anywhere;
+}
+.hx-log-dialog > .clr-bleed,
+.hx-log-dialog > .clr-bleed > .clr-chamfer > div:has(> .clr-fitted-scroll) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+}
+.hx-log-dialog > .clr-bleed > .clr-chamfer {
+  min-width: 0 !important;
+  min-height: 0;
+  padding-block: min(var(--spacing-600), 4dvh) !important;
+}
+.hx-log-dialog .clr-actions,
+.hx-log-dialog h2 { flex-shrink: 0; }
+
+.hx-log-body { padding: var(--spacing-200) var(--spacing-100); }
+.hx-log-body fieldset { border: none; min-inline-size: 0; padding: 0; margin: 0; }
+.hx-log-body,
+.hx-log-body fieldset {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-300);
+}
+.hx-log-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr));
+  align-items: end;
+  gap: var(--spacing-300);
+}
