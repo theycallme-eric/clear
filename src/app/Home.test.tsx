@@ -490,6 +490,7 @@ describe('Home', () => {
           id: 'b0000009-0000-4000-8000-000000000000',
           location_id: LOCATION_ID,
           date: suggestionDay(),
+          completed_at: new Date().toISOString(),
         }),
       ],
     })
@@ -630,6 +631,7 @@ describe('Home on the 0.14.3 hierarchy (REQ-018, REQ-009)', () => {
           id: 'b0000009-0000-4000-8000-000000000000',
           location_id: LOCATION_ID,
           date: suggestionDay(),
+          completed_at: new Date().toISOString(),
         }),
       ],
     })

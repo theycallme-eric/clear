@@ -9,11 +9,8 @@
  * `RootLayout`'s, `PageHeader` is `AppHeader` with the page title, semantic daily
  * regions use Cards, and collections use the shared folder tabs and list frame.
  *
- * **One read answers three questions.** The week strip, the recent three and
- * the next-workout entry are all derivations of HIST-01's first page
- * (`src/state/home.ts`, `src/state/session-suggestion.ts`), asked for once
- * through the shared `useHistoryQuery` and never re-fetched per region. A
- * region is not a query.
+ * Recent workouts and the next-workout entry share HIST-01's first page.
+ * The week uses the complete owner training projection across both sources.
  *
  * Four behaviours here are the requirement rather than the layout:
  *
@@ -80,6 +77,7 @@ import {
   TextAction,
   Zap,
 } from '../design-system/index'
+import { useAuth } from '../state/auth-context'
 import { favoriteRunsQueryKey, useFavoritesQuery } from '../state/favorite-queries'
 import {
   favoriteEntries,
@@ -94,7 +92,7 @@ import {
   daysTrained,
   recentWorkouts,
   sessionDetailPath,
-  weekStrip,
+  weekFromDates,
   type WeekDay,
 } from '../state/home'
 import type { HistorySessionEntry } from '../state/history'
@@ -152,6 +150,8 @@ import { useArrivalStagger } from '../ui/motion'
 import { Select } from '../ui/select'
 import { ViewStateSwitch } from '../ui/view-state'
 import { WeekStrip } from '../ui/week-strip'
+import { useTrackDate } from './hyrox/lifecycle-date'
+import { useTrainingRead } from './hyrox/training-read'
 import { ResumableSession } from './ResumableSession'
 import { LoggingOverlay } from '../ui/logging-overlay'
 import { Screen } from './Screen'
@@ -221,7 +221,7 @@ export const REST_DAY_LOG_TITLE = 'Log rest day'
 
 export function Home() {
   const history = useHistoryQuery()
-  const restDays = useRestDaysQuery()
+  const { user } = useAuth()
   const activeSession = useActiveSessionQuery()
   const navigate = useNavigate()
 
@@ -235,19 +235,6 @@ export function Home() {
   const sessions: readonly WorkoutSessionRow[] | null =
     history.state.status === 'ready' ? history.state.data.sessions : null
 
-  // Derived once per answer rather than per render: three walks over the same
-  // page, and the page only changes when the read does.
-  const marks = useMemo(
-    () =>
-      restDays.state.status === 'ready'
-        ? restDayIndex(restDays.state.data)
-        : null,
-    [restDays.state],
-  )
-  const week = useMemo(
-    () => weekStrip(sessions ?? [], { restDays: marks ?? undefined }),
-    [marks, sessions],
-  )
   const recents = useMemo(() => recentWorkouts(sessions ?? []), [sessions])
   // U20: the one next-workout entry. Unread or failed history has no entry,
   // and the primary action then opens Generate on its own defaults.
@@ -303,7 +290,7 @@ export function Home() {
             fallback={<NextWorkoutEntry query={history} next={next} />}
           />
 
-          <TrainingWeek query={history} restDays={restDays} week={week} />
+          <TrainingWeek key={user?.id} owner={user?.id ?? ''} />
 
           {/* FAV-01: the favorites tab lives beside the recents rather than in
               a screen of its own. Both are lists of workouts the user has
@@ -363,15 +350,25 @@ function RouteAction({ to, children, state }: { to: To; children: ReactNode; sta
  * the strip is *told*: nothing yet, nothing this week, this is what happened,
  * or the read failed and here is the retry.
  */
-function TrainingWeek({
-  query,
-  restDays,
-  week,
-}: {
-  query: HistoryQuery
-  restDays: ReturnType<typeof useRestDaysQuery>
-  week: readonly WeekDay[]
-}) {
+function TrainingWeek({ owner }: { owner: string }) {
+  const restDays = useRestDaysQuery()
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+  const today = useTrackDate(timeZone)
+  const marks = useMemo(
+    () =>
+      restDays.state.status === 'ready'
+        ? restDayIndex(restDays.state.data)
+        : null,
+    [restDays.state],
+  )
+  const clock = useMemo(() => ({ now: new Date(), timeZone, marks: marks ?? undefined, today }), [today, timeZone, marks])
+  const query = useTrainingRead(owner, clock)
+  const week = useMemo(
+    () => query.state.status === 'ready' && marks
+      ? weekFromDates(query.state.data.trainedDays, clock.today, marks)
+      : [],
+    [query.state, clock.today, marks],
+  )
   const trained = daysTrained(week)
   const { search } = useLocation()
 
@@ -414,7 +411,8 @@ function TrainingWeek({
         </ViewStateSwitch>
         <RestDayControl
           today={week.find((day) => day.isToday)}
-          read={restDays.state.status}
+          key={today}
+          read={query.state.status === 'ready' ? restDays.state.status : query.state.status}
         />
       </div>
     </Card>

@@ -7,6 +7,8 @@ import { render, type RenderResult } from '@testing-library/react'
 import { StrictMode, useMemo, type ReactElement, type ReactNode } from 'react'
 import { MemoryRouter, RouterProvider } from 'react-router-dom'
 
+import { TrainingReaderContext } from '../app/hyrox/training-read'
+import { ok } from '../state/errors'
 import { ErrorBoundary } from '../app/ErrorBoundary'
 import { createTestRouter } from '../app/router'
 import type { AuthClient } from '../data/auth'
@@ -169,7 +171,12 @@ export function AppProviders({
                         <GenerationClientContext value={generationClient}>
                           {/* Same Round 7 presentation the product runtime mounts */}
                           <WorkoutExperiencePresentationProvider value={PRODUCT_PRESENTATION}>
-                            {children}
+                            <TrainingReaderContext value={async owner => {
+                              const page = await workoutClients.history.page(owner, { limit: Number.MAX_SAFE_INTEGER })
+                              return page.ok ? ok({ sessions: page.value.sessions, activities: [] }) : page
+                            }}>
+                              {children}
+                            </TrainingReaderContext>
                           </WorkoutExperiencePresentationProvider>
                         </GenerationClientContext>
                       </UserConstraintsContext>

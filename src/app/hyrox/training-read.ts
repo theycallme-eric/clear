@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { createContext, use, useCallback, useMemo } from 'react'
 import { createHistoryClient } from '../../data/history'
 import { configFromEnv } from '../../data/supabase'
 import { createError, err, ErrorCode, ok, type Result } from '../../state/errors'
@@ -40,10 +40,13 @@ export async function loadTraining(owner: string): Promise<Result<TrainingRows>>
   return activities.ok ? ok({ sessions, activities: activities.value }) : activities
 }
 
+export const TrainingReaderContext = createContext(loadTraining)
+
 export function useTrainingRead(owner: string, clock: TrainingClock): QueryResult<ReturnType<typeof projectTraining>> {
   const key = owner ? trainingKey(owner) : null
   useReleaseOnExit(key)
-  const { state, refetch } = useQuery(key, useCallback(() => loadTraining(owner), [owner]))
+  const read = use(TrainingReaderContext)
+  const { state, refetch } = useQuery(key, useCallback(() => read(owner), [read, owner]))
   const { now, timeZone, marks } = clock
   const projected = useMemo(() => {
     if (state.status !== 'ready') return state

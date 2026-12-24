@@ -1,13 +1,8 @@
 /**
  * HOME-01 — what Home says, as a pure function of the sessions it was given.
  *
- * Three derivations, one read. Home asks HIST-01's `useHistoryQuery` once and
- * this module answers the three questions the screen puts to it — which days of
- * this week were trained, which workouts were the last three, and whether there
- * is a session worth repeating. None of them is a second request, and none of
- * them is a second idea of what a session row means: the week and the recents
- * are read through `historyEntries`, so the ordering, the training day and the
- * status a row resolves to are HIST-01's everywhere they appear.
+ * Home uses the account training projection for its week. Session-only
+ * consumers and recents retain HIST-01's row ordering and statuses.
  *
  * Two decisions worth stating, because neither is in the schema:
  *
@@ -109,7 +104,6 @@ export function weekStrip(
   rows: readonly WorkoutSessionRow[],
   options: HomeOptions = {},
 ): WeekDay[] {
-  const today = todayIn(options)
   const performed = new Set(
     historyEntries(rows, options)
       .filter(isSessionEntry)
@@ -117,11 +111,19 @@ export function weekStrip(
       .map((entry) => entry.day),
   )
 
+  return weekFromDates(performed, todayIn(options), options.restDays)
+}
+
+export function weekFromDates(
+  performed: ReadonlySet<LocalDay>,
+  today: LocalDay,
+  restDays?: RestDayIndex,
+): WeekDay[] {
   const days: LocalDay[] = [startOfWeek(today)]
   while (days.length < WEEK_STRIP_DAYS) days.push(nextDay(days[days.length - 1]))
 
   return days.map((day) => {
-    const reason = options.restDays?.get(day) ?? null
+    const reason = performed.has(day) ? null : restDays?.get(day) ?? null
 
     return {
       day,

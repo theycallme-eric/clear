@@ -44,7 +44,7 @@ function completed(index: number, daysBack: number, overrides: Partial<WorkoutSe
     date: day,
     created_at: `${day}T08:00:00.000Z`,
     started_at: `${day}T09:00:00.000Z`,
-    completed_at: `${day}T10:00:00.000Z`,
+    completed_at: daysBack === 0 ? new Date().toISOString() : `${day}T10:00:00.000Z`,
     ...overrides,
   })
 }
