@@ -77,6 +77,7 @@ examples, not complete screen/state coverage. API details live in the linked sou
 | SessionSectionCard | [src/ui/session-detail.tsx](../../../src/ui/session-detail.tsx) | Frames one historical workout section with its blocks, outcomes, prescriptions, lineage, and logged sets. |
 | SetEffortChoice | [src/ui/set-effort.tsx](../../../src/ui/set-effort.tsx) | Asks one set’s optional effort as Frown / Meh / Smile — too hard, about right, too easy — with the words in each option’s accessible name only. |
 | SetEffortReading | [src/ui/set-effort.tsx](../../../src/ui/set-effort.tsx) | Reads a saved set’s effort back beside its result as the face, named for a screen reader. |
+| StrengthTrends | [src/ui/hyrox/StrengthTrends.tsx](../../../src/ui/hyrox/StrengthTrends.tsx) | Compare strength session time and average heart rate alongside whole-workout effort. |
 | StructureResultBadge | [src/ui/session-detail.tsx](../../../src/ui/session-detail.tsx) | Pairs the workout structure with its logged outcome and perceived effort without treating absent scores as zero. |
 | SummaryFact | [src/ui/composition.tsx](../../../src/ui/composition.tsx) | One reading in SummaryFacts: optional system glyph, a term (visible or for readers only) and its value. |
 | SummaryFacts | [src/ui/composition.tsx](../../../src/ui/composition.tsx) | Compact workout facts: each glyph-led reading stays whole and wraps into additional visible rows. No carousel or hidden facts. |
