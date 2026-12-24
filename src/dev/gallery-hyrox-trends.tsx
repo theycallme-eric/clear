@@ -1,6 +1,8 @@
+import { WeightEditor } from '../app/hyrox/WeightEditor'
+import { ok } from '../state/errors'
 import { BodyWeight } from '../ui/hyrox/BodyWeight'
 import { useState } from 'react'
-import { customRange, preset, type TrendRange } from '../ui/hyrox/trend-series'
+import { customRange, inRange, preset, type TrendRange } from '../ui/hyrox/trend-series'
 import { RangeField } from '../ui/hyrox/TrendControls'
 import type { HyroxActivity } from '../state/schemas'
 import { RunTrends } from '../ui/hyrox/RunTrends'
@@ -92,15 +94,42 @@ export function EmptyStrength() {
   </div>
 }
 
+type Reading = { measured_on: string, amount: number, unit: 'lb' | 'kg', revision: number }
+
+function WeightExample({ label, initial }: { label: string, initial: Omit<Reading, 'revision'>[] }) {
+  const [range, change] = useState(() => preset(initial.length ? '60' : '30', today))
+  const [rows, setRows] = useState<Reading[]>(() => initial.map(row => ({ ...row, revision: 1 })))
+  const [editing, edit] = useState<string>()
+  const [selected, select] = useState<string>()
+  return <>
+    <BodyWeight regionLabel={label} range={range} read={{ status: 'ready', data: rows }} selectedId={selected}
+      onInspect={select} onEdit={date => edit(date ?? today)} />
+    {editing && <WeightEditor initial={editing} today={today}
+      load={async date => ok(rows.filter(row => row.measured_on === date))}
+      save={async (date, amount, unit, revision) => {
+        const next = { measured_on: date, amount, unit, revision: (revision ?? 0) + 1 }
+        setRows([...rows.filter(row => row.measured_on !== date), next]
+          .sort((a, b) => a.measured_on.localeCompare(b.measured_on)))
+        return ok(next)
+      }}
+      finish={date => {
+        edit(undefined)
+        if (!date) return
+        if (!inRange(range, date)) change(preset('all', today))
+        select(date)
+      }} />}
+  </>
+}
+
 export function MixedWeights() {
-  return <BodyWeight range={preset('60', today)} read={{ status: 'ready', data: [
+  return <WeightExample label="Body weight, mixed units and a gap" initial={[
     { measured_on: '2026-11-04', amount: 78, unit: 'kg' },
     { measured_on: '2026-11-05', amount: 171.5, unit: 'lb' },
     { measured_on: '2026-12-19', amount: 77.6, unit: 'kg' },
     { measured_on: '2026-12-20', amount: 171.7, unit: 'lb' },
-  ] }} />
+  ]} />
 }
 
 export function EmptyWeights() {
-  return <BodyWeight range={preset('30', today)} read={{ status: 'ready', data: [] }} />
+  return <WeightExample label="Body weight, no readings" initial={[]} />
 }

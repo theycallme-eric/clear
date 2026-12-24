@@ -1,7 +1,9 @@
+import type { RefObject } from 'react'
+import { Button } from '../../design-system/index'
 import type { WeightReading } from '../../state/schemas'
 import { addDays } from './flexible-plan-model'
 import { TrendPlot } from './TrendPlot'
-import { rangeName, type TrendRange } from './trend-series'
+import { rangeName, trendDate, type TrendRange } from './trend-series'
 
 type Reading = Pick<WeightReading, 'measured_on' | 'unit' | 'amount'>
 type Read = { status: 'loading' } | { status: 'failed', retry: () => void }
@@ -29,15 +31,30 @@ function describeChange(change: number, count: number) {
   return delta + ' across ' + count + ' weigh-ins'
 }
 
-export function BodyWeight({ range, read }: { range: TrendRange, read: Read }) {
-  return <section aria-label="Body weight" className="hy-stack-tight">
-    <span className="hy-label">Body weight</span>
+interface Props {
+  regionLabel?: string
+  range: TrendRange
+  read: Read
+  logRef?: RefObject<HTMLButtonElement | null>
+  selectedId?: string
+  onInspect?: (date: string) => void
+  onEdit: (date?: string) => void
+}
+
+export function BodyWeight({ regionLabel = 'Body weight', range, read, logRef, selectedId, onInspect, onEdit }: Props) {
+  return <section aria-label={regionLabel} className="hy-stack-tight">
+    <div className="hy-inline">
+      <span className="hy-label">Body weight</span>
+      <Button buttonRef={logRef} size="sm" onClick={() => onEdit()}>Log weight</Button>
+    </div>
     <span className="hy-review-small">{rangeName(range)}</span>
     <TrendPlot label="Body weight" unit="lb" range={range} empty="No weights in this range."
       read={read.status === 'ready' ? { status: 'ready', pages: [measurements(read.data)] } : read}
       describeChange={describeChange}
-      context={({ original }) => original && <span className="hy-review-small" aria-live="polite">
-        Recorded as {original.amount} {original.unit}
-      </span>} />
+      selectedId={selectedId} onInspect={point => onInspect?.(point.date)}
+      context={({ original, date }) => original && <div className="hy-inline">
+        <span className="hy-review-small" aria-live="polite">Recorded as {original.amount} {original.unit}</span>
+        <Button size="sm" aria-label={'Edit weight for ' + trendDate(date)} onClick={() => onEdit(date)}>Edit</Button>
+      </div>} />
   </section>
 }
