@@ -30,7 +30,7 @@ function Planner({ initial, start = date, plan = sample }: { initial: 'day' | 'w
           return workout && <WrittenWorkout workout={workout} bare />
         }} />
     </> : <PlanCalendar state={state} date={selected} view={view} onView={setView}
-      onToday={() => setSelected(date)} onDate={setSelected} onOpen={day => { setSelected(day); setView('day') }} />}
+      today={date} onDate={setSelected} onOpen={day => { setSelected(day); setView('day') }} />}
   </HeadingSection>
 }
 export function DayExample() { return <Planner initial="day" /> }

@@ -1,14 +1,100 @@
-import {useEffect,useRef,useState} from 'react';
-import {Button,Chip} from '../../design-system/index';
-import {Card} from '../card';
-import {ListFrame,ListRow} from '../composition';
-import {MonthCalendar,type CalendarStatus} from './MonthCalendar';
-import {addDays,dayType,dayStatus,onDate,shortDate,weekDates,type FlexState} from './flexible-plan-model';
-const TYPES:Record<string,string>={run:'Run',workout:'Strength',both:'Both',rest:'Rest',unplanned:'Unplanned'};
-export function SessionRow({state,date,onOpen}:{state:FlexState;date:string;onOpen:(date:string)=>void}){const sessions=onDate(state,date),status=dayStatus(state,date);return <ListRow style={{padding:0}}><button type="button" className="hx-session-row" onClick={()=>onOpen(date)} aria-label={'Open '+shortDate(date)+', '+TYPES[dayType(state,date)]+(sessions.length?', '+sessions.map(s=>s.title).join(' and '):'')}><span className="hy-label clr-hyrox-calendar__key"><span>{shortDate(date)}</span><span data-type={dayType(state,date)}>{TYPES[dayType(state,date)]}</span></span>{sessions.length>0&&<span>{sessions.map(c=>c.title+(c.optional?' (optional)':'')).join(' + ')}</span>}{status&&<span className="hy-review-small">{({todo:'To do',partial:'Partly complete',done:'Complete'} as Record<string,string>)[status]}</span>}</button></ListRow>}
-export function PlanCalendar({state,date,view,onView,onToday,onDate:pick,onOpen}:{state:FlexState;date:string;view:'month'|'week';onView:(view:'month'|'week')=>void;onToday:()=>void;onDate:(date:string)=>void;onOpen:(date:string)=>void}){
- const host=useRef<HTMLDivElement>(null),[todayRequest,setTodayRequest]=useState(0);
- useEffect(()=>{if(!todayRequest)return;const el=host.current?.querySelector<HTMLElement>('button[aria-current="date"]')||host.current?.querySelector<HTMLElement>('.hx-session-row');el?.focus()},[date,todayRequest,view]);
- const types:Record<string,string>={},statuses:Record<string,CalendarStatus>={};for(const d of new Set([...state.knownDates,...state.sessions.map(c=>c.date)])){types[d]=dayType(state,d);const status=dayStatus(state,d);if(status)statuses[d]=status}
- return <div className="hy-stack" ref={host}><div className="hy-choices"><Chip selected={view==='month'} onClick={()=>onView('month')}>Month</Chip><Chip selected={view==='week'} onClick={()=>onView('week')}>Week</Chip><Button size="sm" onClick={()=>{onToday();setTodayRequest(n=>n+1)}}>Today</Button></div>{view==='month'?<MonthCalendar optionalDates={state.knownDates.filter(d=>onDate(state,d).length>0&&onDate(state,d).every(c=>c.optional))} bare month={date.slice(0,7)} selectedDate={date} dayTypes={types} dayStatuses={statuses} onMonth={m=>pick(m+'-01')} onDate={pick} onOpen={d=>onOpen(d||date)}/>:<Card heading="Weekly schedule" meta={weekDates(date)[0]}><div className="hx-week-nav"><Button size="sm" onClick={()=>pick(addDays(date,-7))}>Previous week</Button><Button size="sm" onClick={()=>pick(addDays(date,7))}>Next week</Button></div><ListFrame>{weekDates(date).map(d=><SessionRow key={d} state={state} date={d} onOpen={onOpen}/>)}</ListFrame></Card>}</div>
+import { Button } from '../../design-system/index'
+import { MonthCalendar, type CalendarStatus } from './MonthCalendar'
+import { addDays, dayType, dayStatus, onDate, shortDate, weekDates, type FlexState } from './flexible-plan-model'
+
+const types = { run: 'Run', workout: 'Strength', both: 'Both', rest: 'Rest', unplanned: 'Unplanned' }
+const statuses = { todo: 'To do', partial: 'Partial', done: 'Done' }
+const descriptions = { todo: 'To do', partial: 'Partly complete', done: 'Complete' }
+
+interface RowProps {
+  state: FlexState
+  date: string
+  onOpen: (date: string) => void
+  selected?: boolean
+}
+
+export function SessionRow({ state, date, onOpen, selected }: RowProps) {
+  const sessions = onDate(state, date)
+  const status = dayStatus(state, date)
+  const type = dayType(state, date)
+  const description = [
+    ...sessions.filter(s => s.optional).map(s => s.title + ' optional'),
+    status && descriptions[status],
+  ].filter(Boolean).join(', ')
+  const label = ['Open ' + shortDate(date), types[type], sessions.map(s => s.title).join(' and ')].filter(Boolean)
+  return (
+    <button type="button" className="hx-session-row" onClick={() => onOpen(date)}
+      aria-current={selected ? 'date' : undefined} aria-label={label.join(', ')} aria-description={description || undefined}>
+      <span className="hx-session-date">
+        <span className="hy-label">{shortDate(date)}</span>
+        <span data-type={type}>{types[type]}</span>
+        {status && <span className="hy-review-small">{statuses[status]}</span>}
+      </span>
+      {sessions.length > 0 && <strong>{sessions.map(s => s.title + (s.optional ? ' (optional)' : '')).join(' + ')}</strong>}
+    </button>
+  )
+}
+
+interface PlanCalendarProps extends RowProps {
+  today: string
+  view: 'month' | 'week'
+  onView: (view: 'month' | 'week') => void
+  onDate: (date: string) => void
+}
+
+function monthDay(date: string) {
+  return new Date(date + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+}
+
+function CalendarControl({ date, view, onView, onDate: pick }: PlanCalendarProps) {
+  const week = weekDates(date)
+  const month = view === 'month'
+  const sideStyle = { paddingInline: 'var(--spacing-100)', letterSpacing: 0 }
+  const other = month ? 'week' : 'month'
+  const title = month
+    ? new Date(date + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+    : monthDay(week[0]) + ' – ' + monthDay(week[6])
+  function change(step: number) {
+    if (!month) return pick(addDays(date, step * 7))
+    const first = new Date(date.slice(0, 7) + '-01T00:00:00Z')
+    first.setUTCMonth(first.getUTCMonth() + step)
+    pick(first.toISOString().slice(0, 10))
+  }
+  return (
+    <div className="hx-calendar-nav">
+      <Button size="sm" style={sideStyle} aria-label={'Previous ' + view} onClick={() => change(-1)}>
+        <span className="hx-long">Previous</span><span className="hx-short">Prev</span>
+      </Button>
+      <button className="hx-date-action" type="button" aria-label={'View ' + other + ', ' + title} onClick={() => onView(other)}>
+        <strong>{title}</strong><span>View {other}</span>
+      </button>
+      <Button size="sm" style={sideStyle} aria-label={'Next ' + view} onClick={() => change(1)}>Next</Button>
+    </div>
+  )
+}
+
+export function PlanCalendar(props: PlanCalendarProps) {
+  const { state, date, today, view, onDate: pick, onOpen } = props
+  const dayTypes: Record<string, string> = {}
+  const dayStatuses: Record<string, CalendarStatus> = {}
+  const optionalDates: string[] = []
+  for (const day of new Set([...state.knownDates, ...state.sessions.map(s => s.date)])) {
+    dayTypes[day] = dayType(state, day)
+    const status = dayStatus(state, day)
+    if (status) dayStatuses[day] = status
+    else if (dayTypes[day] !== 'rest') optionalDates.push(day)
+  }
+  return (
+    <div className="hy-stack hx-plan-calendar">
+      {Object.keys(dayTypes).length > 0 && <SessionRow state={state} date={date} onOpen={onOpen} selected />}
+      <CalendarControl {...props} />
+      {view === 'month'
+        ? <MonthCalendar bare externalNavigation today={today} optionalDates={optionalDates}
+            month={date.slice(0, 7)} selectedDate={date} dayTypes={dayTypes} dayStatuses={dayStatuses}
+            onMonth={m => pick(m + '-01')} onDate={pick} onOpen={d => onOpen(d || date)} />
+        : <div className="hx-week">
+            {weekDates(date).map(day => <SessionRow key={day} state={state} date={day} selected={day === date} onOpen={onOpen} />)}
+          </div>}
+    </div>
+  )
 }
