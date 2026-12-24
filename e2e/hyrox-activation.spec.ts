@@ -134,9 +134,12 @@ async function saved(page: Page, today: string) {
   await expect(page.getByRole('tabpanel', { name: 'Plan' })).toHaveAttribute('data-date', today)
   const main = page.getByRole('main')
   await expect(main).toContainText(plan.goal)
-  await expect(main).toContainText('Started · ' + today)
   await expect(main).toContainText('4 days to race')
+  await expect(main).toContainText('0 of 4 required sessions')
+  await page.getByRole('tab', { name: 'Progress' }).tap()
+  await expect(main).toContainText('Started · ' + today)
   await expect(main).toContainText('5 sessions')
+  await page.getByRole('tab', { name: 'Plan' }).tap()
   await expect(main).not.toContainText('Before start')
 }
 

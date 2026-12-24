@@ -2000,6 +2000,16 @@ function SharedCountdownExample() {
 
 export const GALLERY_ENTRIES: readonly GalleryEntry[] = [
   {
+    component: 'PreparationSummary',
+    requirement: 'REQ-005',
+    module: 'src/ui/hyrox/PreparationSummary.tsx',
+    summary: 'Race countdown with required session credit and an optional-only schedule.',
+    specimens: [
+      { state: 'Partial credit', Render: hyrox.PartialPreparation },
+      { state: 'Optional only', Render: hyrox.OptionalPreparation },
+    ],
+  },
+  {
     component: 'FolderTabCard',
     requirement: 'REQ-001',
     module: 'src/ui/folder-tabs.tsx',

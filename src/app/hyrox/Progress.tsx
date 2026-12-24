@@ -5,15 +5,21 @@ import { Card } from '../../ui/card'
 import { addDays, paceLabel, weekDates } from '../../ui/hyrox/flexible-plan-model'
 import { TrainingProgress } from '../../ui/hyrox/TrainingProgress'
 import { Select } from '../../ui/select'
+import { ActivationSummary } from './ActivationSummary'
+import { History } from './History'
 import { CalendarData, type CalendarDataProps } from './CalendarData'
 import type { Workspace } from './navigation'
 import { elapsed, milePace, observation, purpose } from './progress-observations'
 import './progress.css'
 
 export function Progress(props: Workspace) {
-  return <CalendarData {...props}>
-    {data => <Report {...props} {...data} />}
-  </CalendarData>
+  return <div className="hy-stack">
+    <CalendarData {...props}>
+      {data => <Report {...props} {...data} />}
+    </CalendarData>
+    <History {...props} />
+    <ActivationSummary track={props.track} />
+  </div>
 }
 
 function Report({ date, overview, track, activities, state }: Workspace & CalendarDataProps) {
