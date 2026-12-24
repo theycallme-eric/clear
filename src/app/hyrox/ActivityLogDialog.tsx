@@ -134,7 +134,7 @@ function Editor<T extends LogDraft>(props: LogProps<T>) {
     </>}>
     <FittedScrollRegion>
       <div ref={body} className="hy-stack-tight hx-log-body">
-        {other && <SegmentedChoice label="Activity type" disabled={disabled} value={draft.modality}
+        {other && <SegmentedChoice label="Activity type" disabled={fields.disabled} value={draft.modality}
           options={[{ value: 'run', label: 'Run' }, { value: 'strength', label: 'Strength' }]}
           onChange={() => { setOther(current); setCurrent(other) }} />}
         {message && <p role="alert" tabIndex={props.fieldsLocked ? 0 : -1} ref={feedback}>{message}</p>}
