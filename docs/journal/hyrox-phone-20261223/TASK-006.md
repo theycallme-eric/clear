@@ -16,3 +16,11 @@ npm ci installed 262 packages with 22 audit findings. Updated e2e/hyrox-calendar
 After the Button correction, npm run typecheck and npm run build passed. A 120s host lock timeout ran no tests. Retried node_modules/.bin/playwright test --project=mobile hyrox-calendar.spec.ts under the lock. Five passed in 8.4s, one hosted test skipped without backend access. The 390×844 screenshot now shows Previous on one line with equal side controls. The 320×480 reduced-motion test checked keyboard traversal, a 32px bottom gap, scaled labels and direct day navigation. git diff --check passed.
 
 The initial selection uses the existing track-local date, retaining explicit dates and off-plan browsing. No changes to account data, routing, the tab focus owner or the design-system import. Controller to verify the whole candidate including the isolated backend owner test without skips. Physical phone rendering and visual acceptance remain with Eric.
+
+## Repair 1
+
+The controller's hosted run passed five cases including owner isolation. The weekly test measured 12px of scrolling content padding instead of 32px on all three attempts. The earlier local pass could sample the loading screen [inferred]. Screen.tsx and shell.css move inset ownership to the pinned bottom edge when the loaded week overflows. The previous padding check did not establish that the loaded week reserved the inset.
+
+Changed only e2e/hyrox-calendar.spec.ts and this note. Wait for the actual selected weekly row before applying the same shell inset simulation as the assignment spec. Require a 32px shell inset, a rendered 32px pinned edge and full visibility of that edge. No product CSS changes. The first lock request timed out after 120 seconds without running tests. Retrying under the same lock.
+
+Locked node_modules/.bin/playwright test --project=mobile hyrox-calendar.spec.ts with intercepted synthetic configuration passed five cases in 8.6s, including weekly navigation in 7.4s. One hosted owner check skipped locally. git diff --check passed. Controller to repeat hosted verification on the repaired candidate. No open product decision.
