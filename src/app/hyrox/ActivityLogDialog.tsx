@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, Input } from '../../design-system/index'
-import { hyroxCivilDateSchema, type HyroxActual } from '../../state/schemas'
+import type { HyroxActual } from '../../state/schemas'
 import { AppDialog } from '../../ui/app-dialog'
 import { CivilDateField } from '../../ui/CivilDateField'
 import { FittedScrollRegion } from '../../ui/fitted-scroll-region'
 import { SegmentedChoice } from '../../ui/SegmentedChoice'
+import { logIssue } from './log-time'
 import './activity-log.css'
 
 export interface LogDraft {
@@ -44,15 +45,6 @@ export interface LogProps<T extends LogDraft> {
 }
 
 type Entry<T> = { draft: T, error?: string, conflict?: string, blocked?: string }
-
-function issue({ date, time, hr }: LogDraft, today: string) {
-  if (!hyroxCivilDateSchema.safeParse(date).success || date > today) return 'Choose a date through today.'
-  if (time) {
-    const match = time.trim().match(/^(?:(\d{1,2}):)?(\d{1,3}):([0-5]\d)$/)
-    if (!match || (match[1] && +match[2] > 59) || !/[1-9]/.test(time)) return 'Enter mm:ss or h:mm:ss.'
-  }
-  if (hr && (!/^\d+$/.test(hr.trim()) || +hr < 1 || +hr > 250)) return 'Enter a whole number from 1 to 250 bpm.'
-}
 
 /** Mount for one editing session. Key by activity ID when changing targets in place. */
 export function ActivityLogDialog<T extends LogDraft>(props: LogProps<T>) {
@@ -106,7 +98,7 @@ function Editor<T extends LogDraft>(props: LogProps<T>) {
 
   async function save() {
     if (disabled || request.current || conflict || blocked) return
-    const problem = issue(draft, props.today) || props.validate?.(draft)
+    const problem = logIssue(draft, props.today) || props.validate?.(draft)
     if (problem) return setCurrent({ draft, error: problem })
     const controller = new AbortController()
     request.current = controller
