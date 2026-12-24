@@ -2717,3 +2717,21 @@ export const hyroxActivitySchema = z.object({
     return { ...row, actual }
   })
 export type HyroxActivity = z.infer<typeof hyroxActivitySchema>
+
+// A measurement belongs to a civil day independently of any plan or activity.
+const weightFields = { amount: z.number().positive(), unit: z.enum(['lb', 'kg']) }
+const weightInput = { ...weightFields, userId: z.uuid(), date: hyroxCivilDateSchema }
+export const weightMutationSchema = z.discriminatedUnion('action', [
+  z.strictObject({ ...weightInput, action: z.literal('insert') }),
+  z.strictObject({ ...weightInput, action: z.literal('correct'), revision: z.int32().positive() }),
+])
+export const weightReadingSchema = z.object({
+  ...weightFields, user_id: z.uuid(), measured_on: hyroxCivilDateSchema,
+  revision: z.int32().positive(), updated_at: timestamp,
+})
+export const weightRangeSchema = z.strictObject({
+  userId: z.uuid(), from: hyroxCivilDateSchema.optional(), to: hyroxCivilDateSchema.optional(),
+}).refine(({ from, to }) => !from || !to || from <= to)
+export type WeightMutation = z.infer<typeof weightMutationSchema>
+export type WeightReading = z.infer<typeof weightReadingSchema>
+export type WeightRange = Omit<z.infer<typeof weightRangeSchema>, 'userId'>

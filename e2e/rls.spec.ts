@@ -133,6 +133,7 @@ test.describe('row-level security', () => {
   }
 
   const timestampPatch = (table: string, value: unknown) => {
+    if (table === 'body_weights') return { amount: 89.5 }
     if (table === 'hyrox_tracks') return { revision: 3, paused: false }
     if (table === 'exercise_set_logs') return { actual_reps: value }
     // TASK-015: MIG-B grants the authenticated role no `created_at` update, so
@@ -186,6 +187,17 @@ test.describe('row-level security', () => {
 
         if (ownerWrite === 'read-only') {
           await expectDirectOwnerWritesDenied(table, before)
+          return
+        }
+
+        if (ownerWrite === 'weight-rpc') {
+          await expectDirectOwnerWritesDenied(table, before)
+          const p_request = { action: 'correct', userId: users.b.id, date: before.measured_on,
+            amount: 148.625, unit: 'lb', revision: before.revision }
+          const response = await client.rpcAs('save_body_weight', { p_request }, tokens.b)
+          expect(response.status).toBe(200)
+          expect(response.body).toMatchObject({ user_id: users.b.id, amount: 148.625, unit: 'lb', revision: 2 })
+          expect(await ownedRow(table)).toEqual([response.body])
           return
         }
 
@@ -397,7 +409,7 @@ test.describe('row-level security', () => {
   })
 })
 
-function activityFixture(task: 'hx002' | 'hx011') {
+function activityFixture(task: 'hx002' | 'hx011' | 'hx013') {
   test.skip(!backend.available, backend.reason)
   test.setTimeout(120_000)
   const admin = backend.client()
@@ -572,6 +584,61 @@ test('@hx-movement strength observations follow one activity revision and receip
     expect((await request(fresh, rpc, { ...correct, revision: 5, mutationId: randomUUID(),
       actual: { ...legacy, strengthVersion: 1 } })).status).toBe(200)
     expect((await read()).strength_extension).toBeNull()
+  } finally {
+    await Promise.all(ids.map(id => admin.deleteUser(id)))
+  }
+})
+
+test('@hx-weight independent measurements survive concurrent writes, reload and client rollback', async () => {
+  const { admin, ids, account, request } = activityFixture('hx013')
+  try {
+    const a = await account()
+    const b = await account()
+    const write = 'rpc/save_body_weight'
+    const read = 'rpc/read_body_weights'
+    const date = '2028-02-29'
+    const insert = { action: 'insert', userId: a.id, date, amount: 69.12345, unit: 'kg' }
+    const first = await Promise.all([request(a.token, write, insert), request(a.token, write, insert)])
+    expect(first[0]).toMatchObject({ status: 200, data: { user_id: a.id, measured_on: date,
+      amount: insert.amount, unit: 'kg', revision: 1, updated_at: expect.any(String) } })
+    expect(first[1]).toEqual(first[0])
+    expect(await request(a.token, write, insert)).toEqual(first[0])
+    const second = await request(b.token, write, { ...insert, userId: b.id, amount: 188.75, unit: 'lb' })
+    expect(second).toMatchObject({ status: 200, data: { user_id: b.id, measured_on: date, amount: 188.75, unit: 'lb' } })
+    const correction = { ...insert, action: 'correct', revision: 1, amount: 152.3125, unit: 'lb' }
+    for (const token of [b.token, '']) {
+      for (const [path, payload] of [[read, { userId: a.id }], [write, insert], [write, correction]] as const) {
+        expect([401, 403]).toContain((await request(token, path, payload)).status)
+      }
+    }
+    for (const bad of [{ amount: 0 }, { amount: -2 }, { amount: '70' }, { date: '2027-02-29' },
+      { unit: 'oz' }, { action: 'correct' }, { action: 'correct', revision: null }, { revision: 1 }]) {
+      expect((await request(a.token, write, { ...insert, ...bad })).status).toBe(400)
+    }
+    expect((await request(a.token, write, { ...insert, amount: 80 })).status).toBe(409)
+    const edits = await Promise.all([correction, { ...correction, amount: 155.6125 }]
+      .map(input => request(a.token, write, input)))
+    expect(edits.map(edit => edit.status).sort()).toEqual([200, 409])
+    const winner = edits.find(edit => edit.status === 200)!.data
+    expect(winner).toMatchObject({ revision: 2, unit: 'lb', measured_on: date })
+    expect([152.3125, 155.6125]).toContain(winner.amount)
+    expect(Date.parse(winner.updated_at)).toBeGreaterThan(Date.parse(first[0].data.updated_at))
+    expect((await request(a.token, write, correction)).status).toBe(409)
+    expect((await request(a.token, write, insert)).status).toBe(409)
+    const fresh = (await admin.mintSession(a.address)).accessToken
+    for (const day of ['2028-03-01', '2028-02-28']) {
+      expect((await request(fresh, write, { ...insert, date: day })).status).toBe(200)
+    }
+    expect(await request(fresh, read, { userId: a.id, from: date, to: date })).toEqual({ status: 200, data: [winner] })
+    expect(await request(fresh, read, { userId: a.id, after: date })).toMatchObject({
+      status: 200, data: [{ measured_on: '2028-03-01' }],
+    })
+    expect(await request(b.token, 'body_weights')).toEqual({ status: 200, data: [second.data] })
+    // A rolled-back client still performs its old queries without knowing about measurements.
+    for (const table of ['hyrox_activities', 'hyrox_activity_mutations', 'workout_sessions', 'exercise_set_logs',
+      'load_anchors', 'training_contexts']) {
+      expect(await request(fresh, table), table).toEqual({ status: 200, data: [] })
+    }
   } finally {
     await Promise.all(ids.map(id => admin.deleteUser(id)))
   }

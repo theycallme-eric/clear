@@ -47,6 +47,7 @@
     "supabase/migrations/20261222000035_hyrox_activity.sql",
     "supabase/migrations/20261223000036_hyrox_summary.sql",
     "supabase/migrations/20261223000037_hyrox_strength.sql",
+    "supabase/migrations/20261223000038_body_weights.sql",
     "supabase/seed/010_exercise_definitions.sql",
     "supabase/seed/030_exercise_pattern_weights.sql",
     "src/state/onboarding.ts"

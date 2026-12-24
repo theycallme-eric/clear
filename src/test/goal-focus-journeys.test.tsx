@@ -605,6 +605,7 @@ describe('REQ-015 — the recovery stayed inside its scope', () => {
       '20261222000035_hyrox_activity.sql',
       '20261223000036_hyrox_summary.sql',
       '20261223000037_hyrox_strength.sql',
+      '20261223000038_body_weights.sql',
     ])
   })
 })
