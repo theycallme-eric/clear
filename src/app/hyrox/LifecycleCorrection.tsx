@@ -3,6 +3,7 @@ import { Button, Input } from '../../design-system/index'
 import { useQueryClient } from '../../state/query'
 import { hyroxActualSchema, type HyroxActivity } from '../../state/schemas'
 import { Card } from '../../ui/card'
+import { CivilDateField } from '../../ui/CivilDateField'
 import { Select } from '../../ui/select'
 import { ErrorView, LoadingView } from '../../ui/view-state'
 import { correctionRequest, saveActivity } from './activity-store'
@@ -10,11 +11,12 @@ import type { Workspace } from './navigation'
 import { useActivities } from './useActivities'
 
 interface Controls {
+  today: string
   disabled: boolean
   onBusy: (busy: boolean) => void
 }
 
-function Correction({ record, disabled, onBusy, reload }: Controls & {
+function Correction({ record, today, disabled, onBusy, reload }: Controls & {
   record: HyroxActivity, reload: (saved: boolean) => void,
 }) {
   const client = useQueryClient()
@@ -55,7 +57,8 @@ function Correction({ record, disabled, onBusy, reload }: Controls & {
   }
   return (
     <>
-      <Input label="Activity date" type="date" value={date} disabled={disabled || saving || conflict}
+      <CivilDateField label="Activity date" kind="performed" today={today} value={date}
+        disabled={disabled || saving || conflict}
         onChange={value => { intent.current = null; setError(''); setDate(value) }} />
       <Input label="Activity note" multiline rows={2} value={note} disabled={disabled || saving || conflict}
         onChange={value => { intent.current = null; setError(''); setNote(value) }} />
@@ -90,7 +93,7 @@ export function LifecycleCorrection({ owner, track, ...controls }: Controls & Pi
             <Select label="Recorded session" value={record.id} disabled={busy || controls.disabled}
               options={records.map(r => ({ value: r.id, label: r.actual.date + ' · ' + r.actual.title }))}
               onChange={value => { setId(value); setSaved(false) }} />
-            <Correction key={record.id} record={record} disabled={controls.disabled}
+            <Correction today={controls.today} key={record.id} record={record} disabled={controls.disabled}
               onBusy={value => { setBusy(value); controls.onBusy(value); if (value) setSaved(false) }}
               reload={success => { setSaved(success); if (!success) refetch() }} />
           </>}

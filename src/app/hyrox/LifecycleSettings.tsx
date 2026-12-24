@@ -4,6 +4,7 @@ import { ErrorCode } from '../../state/errors'
 import { localToday } from '../../state/hyrox/schedule'
 import type { HyroxTrack } from '../../state/schemas'
 import { Card } from '../../ui/card'
+import { CivilDateField } from '../../ui/CivilDateField'
 import { addDays } from '../../ui/hyrox/flexible-plan-model'
 import { loadTrack, withTracks } from './access'
 import { loadActivities } from './activity-access'
@@ -39,7 +40,8 @@ function Fields({ track, today, draft, change, disabled }: Pick<Workspace, 'trac
     d.date !== track.plan.raceDate && d.components.length)
   return (
     <>
-      <Input label="Race date" type="date" value={draft.raceDate} min={today}
+      <CivilDateField label="Race date" kind="race" value={draft.raceDate} today={today}
+        min={today < track.activation_date ? track.activation_date : today}
         disabled={disabled} onChange={raceDate => change({ raceDate })} />
       <Input label="Preparation goal (optional)" multiline rows={2} value={draft.goal}
         disabled={disabled} onChange={goal => change({ goal })} />
@@ -151,7 +153,7 @@ export function LifecycleSettings({ track, owner, today, reload, overview }: Wor
           )}
         </div>
       </Card>
-      {inactive && <LifecycleCorrection owner={owner} track={track} disabled={busy} onBusy={setCorrecting} />}
+      {inactive && <LifecycleCorrection today={today} owner={owner} track={track} disabled={busy} onBusy={setCorrecting} />}
     </>
   )
 }

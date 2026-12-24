@@ -93,7 +93,7 @@ for (const short of [false, true]) {
       expect(await content.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
       await checkA11y()
       await page.getByRole('button', { name: 'Track settings' }).tap()
-      await expect(page.getByLabel('Race date', { exact: true })).toHaveValue(raceDate)
+      await expect(page.getByRole('button', { name: 'Race date, Sun, Mar 3, 2024', exact: true })).toBeVisible()
     })
 }
 
