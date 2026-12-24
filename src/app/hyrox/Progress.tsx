@@ -8,6 +8,7 @@ import { inRange, preset, type TrendRange } from '../../ui/hyrox/trend-series'
 import { TrainingProgress } from '../../ui/hyrox/TrainingProgress'
 import { WeeklyPlan } from '../../ui/hyrox/WeeklyPlan'
 import { ActivationSummary } from './ActivationSummary'
+import { PastActivity } from './PastActivity'
 import { History } from './History'
 import { CalendarData, type CalendarDataProps } from './CalendarData'
 import type { Workspace } from './navigation'
@@ -23,7 +24,7 @@ export function Progress(props: Workspace) {
   </div>
 }
 
-function Report({ date, overview, today, track, activities, state }: Workspace & CalendarDataProps) {
+function Report({ owner, date, overview, today, track, activities, state }: Workspace & CalendarDataProps) {
   const [activity, choose] = useState<'run' | 'strength'>('run')
   const [window, setWindow] = useState<TrendRange>(() => preset('all', today))
   const range = window.value === 'custom' ? window : preset(window.value, today)
@@ -38,6 +39,7 @@ function Report({ date, overview, today, track, activities, state }: Workspace &
   return <section aria-label="Weekly and comparable progress" className="hy-stack" style={{ overflowWrap: 'anywhere' }}>
     {goal && <Card heading="Preparation goal"><p>{goal}</p></Card>}
     <WeeklyPlan date={date} state={state} onDate={date => overview({ date })} />
+    <PastActivity key={owner} owner={owner} today={today} initial={activity} />
     <section aria-label="Trends" className="hy-stack-tight">
       <span className="hy-label">Trends</span>
       <SegmentedChoice label="Trend activity" value={activity} onChange={choose}
