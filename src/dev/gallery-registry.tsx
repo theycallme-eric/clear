@@ -2030,6 +2030,16 @@ export const GALLERY_ENTRIES: readonly GalleryEntry[] = [
     ],
   },
   {
+    component: 'CivilDateField',
+    requirement: 'REQ-004',
+    module: 'src/ui/CivilDateField.tsx',
+    summary: 'Pick a date inline. Performed dates stop at plan-local today. Schedule and race dates follow their own bounds.',
+    specimens: [
+      { state: 'Performed on', Render: hyrox.PerformedDate },
+      { state: 'Future race', Render: hyrox.RaceDate },
+    ],
+  },
+  {
     component: 'SegmentedChoice',
     requirement: 'REQ-003',
     module: 'src/ui/SegmentedChoice.tsx',

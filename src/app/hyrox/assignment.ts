@@ -1,5 +1,6 @@
 import { practiceCatalog } from '../../state/hyrox/practice'
-import { strengthCatalog } from '../../state/hyrox/recipes'
+import { performedWorkout, strengthCatalog } from '../../state/hyrox/recipes'
+import type { HyroxActivity } from '../../state/schemas'
 import type { ScheduledComponent } from './calendar'
 
 type Hybrid = Extract<ScheduledComponent, { sessionKind: 'hybrid' }>
@@ -40,4 +41,23 @@ export function durationChoice(component: Adjustable, minutes: Minutes): Adjusta
   const target = strengthCatalog.find(r =>
     r.focus === component.focus && r.variant === component.variant && r.minutes === minutes)
   return target && { ...component, strengthId: target.id, chosenMinutes: minutes }
+}
+
+// The plan identifies the imported catalog. New checkoffs also name the
+// effective recipe. Older activities retain their original dose and revision.
+export function savedStrengthWorkout(row: HyroxActivity) {
+  const saved = row.planned
+  if (saved?.source !== 'planned' || row.actual.modality !== 'strength') return
+  const component = saved.component
+  if (component.kind !== 'workout' || component.sessionKind !== 'strength' ||
+      saved.contentId !== component.strengthId) return
+  const recipe = row.actual.recipe
+  if (recipe && (recipe.id !== saved.contentId || recipe.plannedMinutes !== component.chosenMinutes)) return
+  const workout = performedWorkout({
+    contentId: saved.contentId, contentRevision: recipe?.contentRevision ?? saved.contentRevision,
+    doseOverrides: saved.doseOverrides ?? component.doseOverrides,
+  })
+  if (workout?.variant !== component.variant || workout.family !== component.focus ||
+      workout.targetMinutes !== component.chosenMinutes) return
+  return workout
 }

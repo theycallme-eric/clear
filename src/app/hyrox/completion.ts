@@ -1,4 +1,7 @@
+import { assignedWorkout } from '../../state/hyrox/recipes'
+import type { QueryClient } from '../../state/query'
 import type { HyroxActivityMutation } from '../../state/schemas'
+import { refreshActivityHeads } from './activity-store'
 import type { SessionSlotProps } from './DaySlots'
 
 type Entry = Pick<SessionSlotProps, 'owner' | 'track' | 'component' | 'activities' | 'credit' | 'day'>
@@ -22,12 +25,26 @@ export function completionRequest(
     row.planned.contentRevision === track.plan.contentRevision &&
     JSON.stringify(row.planned.component) === JSON.stringify(component))
   if (saved) return { ...intent, action: 'restore', id: saved.id, revision: saved.revision }
+  let recipe
+  if (component.kind === 'workout' && component.sessionKind === 'strength') {
+    const workout = assignedWorkout(component)
+    if (workout) recipe = {
+      id: workout.id, contentRevision: workout.contentRevision, plannedMinutes: component.chosenMinutes,
+    }
+  }
   return {
     ...intent, action: 'record', id: crypto.randomUUID(),
     link: { source: 'planned', trackId: track.id, trackRevision: track.revision, componentId: component.id },
     actual: {
       title, date: performedDate, modality: component.kind === 'run' ? 'run' : component.sessionKind,
+      ...(recipe && { recipe }),
       observations: {},
     },
   }
+}
+
+// The duration selector reloads the track and its activity heads together.
+export async function refreshCompletion(client: QueryClient, owner: string) {
+  const heads = await refreshActivityHeads(client, owner)
+  return heads.ok ? heads.value : undefined
 }

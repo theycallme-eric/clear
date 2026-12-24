@@ -2,13 +2,15 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { createElement, type ReactNode } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { appAuthClients } from '../app/auth-client'
+import { savedStrengthWorkout } from '../app/hyrox/assignment'
 import { loadActivities, withActivities } from '../app/hyrox/activity-access'
 import { correctionRequest, saveActivity } from '../app/hyrox/activity-store'
-import { completionRequest } from '../app/hyrox/completion'
+import { completionRequest, refreshCompletion } from '../app/hyrox/completion'
 import { draftOf, parseDetails, reconcile } from '../app/hyrox/details'
+import { useActivities } from '../app/hyrox/useActivities'
 import { ok } from '../state/errors'
 import { replaceStrengthDetails } from '../state/hyrox/movement-data'
-import { useActivities } from '../app/hyrox/useActivities'
+import { effectiveStrengthRevision, strengthRevision } from '../state/hyrox/recipes'
 import { QueryClient, QueryClientContext } from '../state/query'
 import type { HyroxActivity, HyroxTrack } from '../state/schemas'
 
@@ -246,4 +248,40 @@ it('requires the confirmed row to carry the explicit link, never a match inferre
   expect(cache.getState(key)).toEqual({ status: 'ready', data: [] })
   expect(await saveActivity(cache, owner, outside)).toEqual(ok({ row: linked, conflict: false }))
   expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({ p_request: outside })
+})
+
+it('reopens the effective 5 × 5 checkoff on its performed date without inventing completed sets', async () => {
+  const strength = { id: 'lift', kind: 'workout', sessionKind: 'strength', strengthId: 'HXS-UPPER-A-30',
+    focus: 'upper', variant: 'A', chosenMinutes: 30, doseOverrides: { mainSetsCap: 1 } } as const
+  const plan = { ...track.plan, contentRevision: strengthRevision, days: [{ date: day, components: [strength] }] }
+  const entry = { owner, track: { ...track, plan }, day, component: strength, activities: [] }
+  const performed = '2026-12-02'
+  const record = completionRequest(entry, 'Upper', performed)
+  if (record.action !== 'record') throw Error('Expected a new checkoff')
+  const recipe = { id: strength.strengthId, contentRevision: effectiveStrengthRevision, plannedMinutes: 30 }
+  expect(record.actual).toEqual({ title: 'Upper', modality: 'strength', date: performed, recipe, observations: {} })
+  const planned = { date: day, source: 'planned', contentRevision: strengthRevision,
+    component: strength, contentId: strength.strengthId, doseOverrides: strength.doseOverrides }
+  const stored = { ...lift, id: record.id, component_id: strength.id, track_id: track.id, planned,
+    actual: { title: 'Upper', modality: 'strength', date: performed, observations: {} }, strength_extension: { recipe } }
+  fetch.mockResolvedValueOnce(Response.json({ mutationId: record.mutationId, replayed: false }))
+    .mockResolvedValueOnce(Response.json([stored]))
+  const saved = await saveActivity(cache, owner, record)
+  if (!saved.ok || !saved.value.row) throw Error('Expected a saved activity')
+  const { row } = saved.value
+  expect(row.planned).toEqual(planned)
+  expect(row.actual).toEqual(record.actual)
+  expect(savedStrengthWorkout(row)?.main[0]).toMatchObject({ sets: 5, reps: '5' })
+  const correction = parseDetails(row.actual, { ...draftOf(row.actual), note: 'Reviewed' })
+  expect(correction).toEqual({ ...record.actual, observations: { note: 'Reviewed' } })
+})
+
+it('refreshes duration-edit heads in place and drops a response after owner change', async () => {
+  fetch.mockResolvedValueOnce(Response.json([lift])).mockImplementationOnce(async () => {
+    current = other
+    return Response.json([{ ...lift, revision: 2 }])
+  })
+  expect(await refreshCompletion(cache, owner)).toEqual([lift])
+  expect(await refreshCompletion(cache, owner)).toBeUndefined()
+  expect(cache.getState(key)).toEqual({ status: 'ready', data: [lift] })
 })

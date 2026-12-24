@@ -1,13 +1,17 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Button, Chip } from '../../design-system/index'
 import { ErrorCode } from '../../state/errors'
-import { assignedWorkout, performedWorkout, strengthRevision } from '../../state/hyrox/recipes'
+import { assignedWorkout, strengthRevision } from '../../state/hyrox/recipes'
+import { useQueryClient } from '../../state/query'
 import type { HyroxActivityMutation } from '../../state/schemas'
+import { SegmentedChoice } from '../../ui/SegmentedChoice'
 import { FOCUS_LABELS } from '../../ui/hyrox/flexible-plan-model'
 import { RunPrescription } from '../../ui/hyrox/RunPrescription'
 import { WrittenWorkout } from '../../ui/hyrox/WrittenWorkout'
+import { loadTrack } from './access'
+import { refreshCompletion } from './completion'
 import { withActivities } from './activity-access'
-import { durationChoice, practiceDose, type Adjustable, type Minutes } from './assignment'
+import { durationChoice, practiceDose, savedStrengthWorkout, type Adjustable, type Minutes } from './assignment'
 import type { SessionSlotProps } from './DaySlots'
 
 type Edit = Extract<HyroxActivityMutation, { action: 'edit' }>
@@ -18,10 +22,21 @@ function Duration({ entry, component, selected }: {
 }) {
   const [change, setChange] = useState<Change>()
   const { track, owner, session, reload, reloadActivities, credit, readOnly } = entry
+  const client = useQueryClient()
+  const host = useRef<HTMLDivElement>(null)
+  const returnFocus = useRef(false)
+  useLayoutEffect(() => {
+    if (!returnFocus.current || change?.status === 'saving') return
+    returnFocus.current = false
+    if (document.activeElement !== document.body) return
+    host.current?.querySelector<HTMLButtonElement>(
+      change ? 'button:not(:disabled):not([aria-pressed])' : 'button[aria-pressed=true]',
+    )?.focus()
+  }, [change])
   if (readOnly || credit) return null
   const choices = ([30, 45, 60] as const).flatMap(minutes => {
     const choice = durationChoice(component, minutes)
-    return choice ? [{ minutes, choice }] : []
+    return choice ? [{ value: minutes, label: minutes + ' min', choice }] : []
   })
   if (!choices.length) return null
 
@@ -31,9 +46,22 @@ function Duration({ entry, component, selected }: {
   }
 
   async function save(minutes: Minutes, request: Edit) {
+    returnFocus.current = !!host.current?.contains(document.activeElement)
     setChange({ minutes, request, status: 'saving' })
     const result = await withActivities(owner, activities => activities.save(request))
-    if (result.ok) return refresh()
+    if (result.ok) {
+      // Keep the control mounted for focus and the shared selection transition.
+      // A replay may already have been superseded, so read both heads back.
+      const key = 'hyrox-track:' + owner
+      const before = client.getState(key)
+      const [next, rows] = await Promise.all([loadTrack(owner), refreshCompletion(client, owner)])
+      if (!next.ok || !next.value || !rows || before.status !== 'ready' || client.getState(key) !== before) {
+        return refresh()
+      }
+      client.setData(key, next.value)
+      setChange(undefined)
+      return
+    }
     const conflict = result.error.code === ErrorCode.PERSISTENCE_CONFLICT
     setChange({ minutes, request, status: conflict ? 'conflict' : 'failed' })
   }
@@ -51,17 +79,25 @@ function Duration({ entry, component, selected }: {
     })
   }
 
+  const [first, second, third] = choices
+  const disabled = change?.status === 'saving' || change?.status === 'conflict'
   return (
-    <>
-      <div className="hy-choices" role="group" aria-label="Time available">
-        {choices.map(({ minutes, choice }) => (
-          <Chip key={minutes} selected={minutes === selected} aria-label={session.title + ' ' + minutes + ' minutes'}
-            disabled={change?.status === 'saving' || change?.status === 'conflict'}
-            onClick={() => choose(minutes, choice)}>
-            {minutes} min
-          </Chip>
-        ))}
-      </div>
+    <div ref={host} className="hy-stack-tight">
+      {second ? (
+        <SegmentedChoice
+          label={session.title + ' duration'}
+          options={third ? [first, second, third] : [first, second]}
+          value={selected ?? ''}
+          disabled={disabled}
+          onChange={value => {
+            const option = choices.find(item => item.value === value)
+            if (option) choose(option.value, option.choice)
+          }}
+        />
+      ) : (
+        <Chip selected={first.value === selected} disabled={disabled}
+          onClick={() => choose(first.value, first.choice)}>{first.label}</Chip>
+      )}
       {change?.status === 'saving' && <p role="status">Saving {change.minutes} minutes…</p>}
       {change?.status === 'failed' && (
         <div className="hy-stack-tight">
@@ -75,7 +111,7 @@ function Duration({ entry, component, selected }: {
           <Button size="sm" onClick={refresh}>Reload schedule</Button>
         </div>
       )}
-    </>
+    </div>
   )
 }
 
@@ -108,8 +144,8 @@ export function AssignmentSlot(entry: SessionSlotProps) {
   }
 
   if (c.sessionKind === 'strength') {
-    const workout = saved
-      ? performedWorkout({ contentId: saved.contentId, contentRevision: saved.contentRevision, doseOverrides: saved.doseOverrides ?? c.doseOverrides })
+    const workout = credit
+      ? savedStrengthWorkout(credit)
       : track.plan.contentRevision === strengthRevision && assignedWorkout(c)
     if (!workout) return unavailable
     const label = Object.entries(FOCUS_LABELS).find(([key]) => key === workout.family)?.[1]

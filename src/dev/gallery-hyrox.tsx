@@ -7,3 +7,4 @@ export { CalendarExample, DayExample, EmptyMonth, OutsideWeek, PickerExample, Re
 export { IntervalRun, LibraryExample, RunExample, SelectedLibrary, ShortStrength, StrengthExample } from './gallery-hyrox-workouts'
 export { EmptyProgress, ProgressExample } from './gallery-hyrox-progress'
 export { ActivityChoice, DurationChoice, LockedDuration, TrendChoice, WeightChoice } from './gallery-hyrox-choice'
+export { PerformedDate, RaceDate } from './gallery-hyrox-date'

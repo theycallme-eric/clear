@@ -15,6 +15,7 @@ examples, not complete screen/state coverage. API details live in the linked sou
 | Card | [src/ui/card.tsx](../../../src/ui/card.tsx) | The public 0.14.3 Card: one mandatory fixed-width bar, a corner picked from its height and the 70% card ground. The card imposes no heading level on its content. |
 | CardActions | [src/ui/card.tsx](../../../src/ui/card.tsx) | The reusable action edge inside a card, keeping single- and multi-action placement consistent across flows. |
 | CheckboxGroup | [src/ui/checkbox-group.tsx](../../../src/ui/checkbox-group.tsx) | A native fieldset and legend for related checkboxes without a second visual frame around controls. |
+| CivilDateField | [src/ui/CivilDateField.tsx](../../../src/ui/CivilDateField.tsx) | Pick a date inline. Performed dates stop at plan-local today. Schedule and race dates follow their own bounds. |
 | CollapsibleSection | [src/ui/collapsible-section.tsx](../../../src/ui/collapsible-section.tsx) | App-owned disclosure. Collapsed content keeps its place in document order, so find-in-page and a linear read still reach it. |
 | ConditioningScoreLine | [src/ui/conditioning-score.tsx](../../../src/ui/conditioning-score.tsx) | Names the normalized score for timed conditioning and shows a comparison only when an identical repeat provides one. |
 | ConfirmDialog | [src/ui/blocking-dialog.tsx](../../../src/ui/blocking-dialog.tsx) | A decision that blocks. Cancel comes first in DOM order, so the choice a stray Enter takes is the safe one. |
