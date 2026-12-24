@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import { useParams } from 'react-router-dom'
 
 import { ArrowLeft, Button, IconButton } from '../design-system/index'
@@ -14,7 +14,6 @@ import { Screen } from './Screen'
 import { loadTrack } from './hyrox/access'
 import { Day } from './hyrox/Day'
 import { EditPlanFocus } from './hyrox/EditPlanFocus'
-import { History } from './hyrox/History'
 import { Library } from './hyrox/Library'
 import { useTrackDate } from './hyrox/lifecycle-date'
 import { Lifecycle } from './hyrox/Lifecycle'
@@ -36,38 +35,77 @@ const idBase = 'hyrox-connected'
 
 function Overview(props: Workspace) {
   const active = tabs.indexOf(props.tab)
-  // Browser history changes selection without TabBar activation.
-  useEffect(() => {
-    if (document.activeElement?.id.startsWith(idBase + '-tab-')) {
-      document.getElementById(idBase + '-tab-' + active)?.focus()
+  const previous = useRef(active)
+  const host = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const frame = host.current
+    const scroller = frame?.closest<HTMLElement>('.clr-scroll-region__scroller')
+    if (!frame || !scroller) return
+    // A shorter panel would clamp scrollTop during the switch. Reserve only
+    // the visible space below the tabs, never a long panel's full height.
+    const reserve = () => {
+      const bounds = scroller.getBoundingClientRect()
+      const top = frame.getBoundingClientRect().top
+      const space = bounds.bottom - Math.max(top, bounds.top)
+      frame.style.minHeight = scroller.scrollTop > 0 ? Math.max(0, space) + 'px' : ''
     }
+    scroller.addEventListener('scroll', reserve)
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(reserve)
+    observer?.observe(scroller)
+    return () => {
+      observer?.disconnect()
+      scroller.removeEventListener('scroll', reserve)
+    }
+  }, [])
+  useLayoutEffect(() => {
+    if (previous.current === active) return
+    previous.current = active
+    // History can hide the previously focused panel, including a focused child.
+    const target = document.getElementById(idBase + '-tab-' + active)
+    const region = host.current?.closest('.clr-scroll-region__scroller')?.getBoundingClientRect()
+    const tab = target?.getBoundingClientRect()
+    // Native focus reveals an offscreen tab. Keep the region still when it is already visible.
+    target?.focus({ preventScroll: !!region && !!tab && tab.top >= region.top && tab.bottom <= region.bottom })
   }, [active])
 
   const panels = [
     <Plan {...props} />,
     <Library {...props} />,
-    <div className="hy-stack"><Progress {...props} /><History {...props} /></div>,
+    <Progress {...props} />,
   ]
   return (
     <>
       <Lifecycle {...props} />
-      <FolderTabCard
-        tabs={['Plan', 'Workouts', 'Progress']}
-        active={active}
-        onChange={index => {
-          if (index !== active) props.overview({ tab: tabs[index] })
-        }}
-        idBase={idBase}
-      >
-        {panels.map((content, index) => (
-          <TabPanel
-            key={tabs[index]} idBase={idBase} index={index} active={active}
-            data-date={props.date} data-view={props.view}
-          >
-            {content}
-          </TabPanel>
-        ))}
-      </FolderTabCard>
+      <div ref={host} style={{ minWidth: 0 }}>
+        <FolderTabCard
+          aria-label="HYROX preparation"
+          tabs={['Plan', 'Workouts', 'Progress']}
+          active={active}
+          onKeyDownCapture={event => {
+            if (event.key !== 'Tab' || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return
+            // Default Tab focus can center a tall panel and push its header out of view.
+            const panel = document.getElementById(idBase + '-panel-' + active)
+            const scroller = host.current?.closest('.clr-scroll-region__scroller')
+            if (panel && scroller && panel.getBoundingClientRect().top < scroller.getBoundingClientRect().bottom) {
+              event.preventDefault()
+              panel.focus({ preventScroll: true })
+            }
+          }}
+          onChange={index => {
+            if (index !== active) props.overview({ tab: tabs[index] })
+          }}
+          idBase={idBase}
+        >
+          {panels.map((content, index) => (
+            <TabPanel
+              key={tabs[index]} idBase={idBase} index={index} active={active}
+              data-date={props.date} data-view={props.view}
+            >
+              {content}
+            </TabPanel>
+          ))}
+        </FolderTabCard>
+      </div>
     </>
   )
 }

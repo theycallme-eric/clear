@@ -8,3 +8,4 @@ export { IntervalRun, LibraryExample, RunExample, SelectedLibrary, ShortStrength
 export { EmptyProgress, ProgressExample } from './gallery-hyrox-progress'
 export { ActivityChoice, DurationChoice, LockedDuration, TrendChoice, WeightChoice } from './gallery-hyrox-choice'
 export { PerformedDate, RaceDate } from './gallery-hyrox-date'
+export { OptionalPreparation, PartialPreparation } from './gallery-hyrox-overview'
