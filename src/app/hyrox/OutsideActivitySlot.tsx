@@ -5,8 +5,7 @@ import { useQueryClient } from '../../state/query'
 import type { HyroxActivityMutation, HyroxActivity } from '../../state/schemas'
 import { Card } from '../../ui/card'
 import { Select } from '../../ui/select'
-import { withActivities } from './activity-access'
-import { refreshCompletion } from './completion'
+import { saveActivity } from './activity-store'
 import type { DaySlotProps } from './DaySlots'
 import { actual, blank, modalities, type Load } from './outside-activity'
 
@@ -76,7 +75,7 @@ export function OutsideActivitySlot(props: DaySlotProps) {
     setPending(true)
     setError('')
     try {
-      const result = await withActivities(owner, db => db.save(request))
+      const result = await saveActivity(client, owner, request)
       if (!result.ok && (result.error.code === ErrorCode.PERSISTENCE_CONFLICT ||
           result.error.code === ErrorCode.VALIDATION_CONSTRAINT)) {
         setRetry(undefined)
@@ -85,8 +84,7 @@ export function OutsideActivitySlot(props: DaySlotProps) {
         return
       }
       if (!result.ok) throw Error()
-      const rows = await refreshCompletion(client, owner)
-      const record = rows?.find(row => row.id === request.id)
+      const record = result.value.row
       if (!record) throw Error()
       reset()
       setSaved(!record.voided)

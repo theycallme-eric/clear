@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Input } from '../../design-system/index'
-import { ErrorCode } from '../../state/errors'
 import { useQueryClient } from '../../state/query'
-import type { HyroxActivity, HyroxActivityMutation } from '../../state/schemas'
+import type { HyroxActivity } from '../../state/schemas'
 import { Select } from '../../ui/select'
-import { withActivities } from './activity-access'
-import { refreshCompletion } from './completion'
+import { correctionRequest, saveActivity } from './activity-store'
 import type { SessionSlotProps } from './DaySlots'
 import { convert, derivedPace, draftOf, parseDetails, reconcile, type Draft } from './details'
 
@@ -38,7 +36,7 @@ function ActualDetails({ initial, owner, active, close }: { initial: HyroxActivi
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
   const [blocked, setBlocked] = useState(false)
-  const intent = useRef<HyroxActivityMutation | null>(null)
+  const intent = useRef<ReturnType<typeof correctionRequest> | null>(null)
   const busy = useRef(false)
   const date = useRef<HTMLInputElement>(null)
   useEffect(() => { date.current?.focus() }, [])
@@ -62,26 +60,21 @@ function ActualDetails({ initial, owner, active, close }: { initial: HyroxActivi
       setError((e as Error).message)
       return
     }
-    const request = intent.current ??= {
-      action: 'correct', userId: owner, mutationId: crypto.randomUUID(),
-      id: base.id, revision: base.revision, actual,
-    }
+    const request = intent.current ??= correctionRequest(base, actual)
     busy.current = true
     setStatus('Saving details…')
     setError('')
     try {
-      const result = await withActivities(owner, db => db.save(request))
-      if (!result.ok && result.error.code !== ErrorCode.PERSISTENCE_CONFLICT) return setError(retry)
-      const heads = await refreshCompletion(client, owner)
-      if (!heads) return setError(retry)
-      const row = heads.find(item => item.id === base.id)
+      const result = await saveActivity(client, owner, request)
+      if (!result.ok) return setError(retry)
+      const { row, conflict } = result.value
       intent.current = null
       if (!row || row.voided) {
         setBlocked(true)
         return setError('This completion is no longer available. Copy your draft before closing.')
       }
       setBase(row)
-      if (!result.ok || row.revision !== base.revision + 1) {
+      if (conflict) {
         const { next, conflicts } = reconcile(base.actual, draft, row.actual)
         setDraft(next)
         return setError('This record changed. Review your draft before saving again.' +
