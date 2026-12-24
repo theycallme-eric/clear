@@ -531,6 +531,8 @@ describe('Home on the 0.14.3 hierarchy (REQ-018, REQ-009)', () => {
   }
 
   function populatedHome() {
+    const yesterday = new Date()
+    yesterday.setDate(yesterday.getDate() - 1)
     const workout = createWorkoutDouble({
       session: null,
       historyRows: [
@@ -538,6 +540,7 @@ describe('Home on the 0.14.3 hierarchy (REQ-018, REQ-009)', () => {
           id: 'b0000004-0000-4000-8000-000000000000',
           location_id: LOCATION_ID,
           date: '2026-09-24',
+          completed_at: yesterday.toISOString(),
         }),
       ],
     })
@@ -603,8 +606,6 @@ describe('Home on the 0.14.3 hierarchy (REQ-018, REQ-009)', () => {
     await populatedHome()
 
     // A non-breaking space binds the count to its unit; the rest may wrap.
-    // (The fixture's session falls outside this week; the browser lane
-    // checks the week's "n of 7 days" on a populated week.)
     const text = cardOf('This week').textContent ?? ''
     expect(text).toMatch(/Current streak: \d+\xa0days?/)
   })
