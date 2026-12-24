@@ -2,8 +2,8 @@ import { useRef, useState } from 'react'
 import { Button, Checkbox } from '../../design-system/index'
 import { ErrorCode } from '../../state/errors'
 import { useQueryClient } from '../../state/query'
-import { withActivities } from './activity-access'
-import { completionRequest, refreshCompletion } from './completion'
+import { saveActivity } from './activity-store'
+import { completionRequest } from './completion'
 import type { SessionSlotProps } from './DaySlots'
 import './checkoff.css'
 
@@ -21,18 +21,13 @@ export function CheckoffSlot(entry: SessionSlotProps) {
   async function save() {
     if (disabled || saving.current) return
     saving.current = true
-    const request = change?.status === 'retry' ? change.request : completionRequest(entry, session.title)
+    const performed = entry.day > entry.today ? entry.today : entry.day
+    const request = change?.status === 'retry' ? change.request : completionRequest(entry, session.title, performed)
     setChange({ request, status: 'pending' })
     try {
-      const result = await withActivities(owner, db => db.save(request))
-      if (!result.ok) {
-        const conflict = result.error.code === ErrorCode.PERSISTENCE_CONFLICT
-        setChange({ request, status: conflict ? 'reload' : 'retry' })
-        return
-      }
-      const heads = await refreshCompletion(client, owner)
-      const row = heads?.find(a => a.id === request.id)
-      setChange({ request, status: row && row.voided === (request.action === 'void') ? 'saved' : 'reload' })
+      const result = await saveActivity(client, owner, request)
+      const conflict = result.ok ? result.value.conflict : result.error.code === ErrorCode.PERSISTENCE_CONFLICT
+      setChange({ request, status: conflict ? 'reload' : result.ok ? 'saved' : 'retry' })
     } finally {
       saving.current = false
     }
