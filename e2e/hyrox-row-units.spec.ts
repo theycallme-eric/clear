@@ -78,7 +78,9 @@ test('Phone movement suffix retains exact typed values, blank fields and indepen
   await page.addStyleTag({ content: ':root { font-size: 125% !important; }' })
   await logLift(page).press('Enter')
   const { bench, dialog, cable, curl, save, cancel } = workout(page)
-  await bench.weight.press('Tab')
+  await bench.weight.tap()
+  await expect(bench.weight).toBeFocused()
+  await page.keyboard.press('Tab')
   await expect(bench.unit).toBeFocused()
   await expect(bench.unit.locator('option')).toHaveText(['LB', 'KG'])
   expect(await bench.unit.evaluate(el => {
@@ -118,6 +120,7 @@ test('Phone movement suffix retains exact typed values, blank fields and indepen
   await expect.poll(() => scroller.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
   await expect(save).toBeInViewport({ ratio: 1 })
   await save.tap()
+  await expect.poll(() => data.requests.length).toBe(1)
   await expect(dialog.getByRole('alert')).toContainText(/try again/i)
   await expect(curl.unit).toHaveValue('lb')
   data.status = 200
