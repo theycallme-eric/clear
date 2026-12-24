@@ -58,8 +58,18 @@ test('@hx-progress paused week, retry, exact purpose, sparse values and load con
     return route.fulfill({ headers: { 'access-control-allow-origin': '*' },
       status: !tracks && fail ? 503 : 200, json: tracks ? [track] : heads })
   })
+  await page.route('**/rpc/read_body_weights*', route => {
+    if (route.request().method() === 'OPTIONS') return route.fallback()
+    const { from = '', to, after = '' } = route.request().postDataJSON().p_request
+    const json = [start, '2023-12-31'].map((measured_on, i) => ({
+      measured_on, user_id: track.user_id, amount: 161 + i, unit: 'lb', revision: 1,
+      updated_at: measured_on + 'T12:00:00Z',
+    })).filter(row => row.measured_on >= from && row.measured_on <= to && row.measured_on > after)
+    return route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json })
+  })
   await visit(path)
   const panel = page.getByRole('region', { name: 'Weekly and comparable progress' })
+  await expect(page.getByRole('button', { name: 'Try again' }).first()).toBeVisible()
   await expect(panel).toHaveCount(0)
   fail = false
   await page.getByRole('button', { name: 'Try again' }).first().press('Enter')
@@ -82,10 +92,14 @@ test('@hx-progress paused week, retry, exact purpose, sparse values and load con
   await expect(panel).toContainText('140 bpm')
   await expect(panel).toContainText('Add one more entry')
   const range = panel.getByRole('combobox', { name: 'Date range' })
+  const weights = panel.getByRole('region', { name: 'Body weight' })
+  await expect(weights).toContainText('+1 lb across 2 weigh-ins')
   await range.selectOption('custom')
   await page.getByRole('button', { name: /^From,/ }).tap()
   await page.getByRole('button', { name: 'Sat, Dec 30, 2023', exact: true }).tap()
   await page.getByRole('button', { name: 'Apply dates' }).tap()
+  await expect(weights).toContainText('162 lb')
+  await expect(weights).not.toContainText('161 lb')
   await expect(panel).not.toContainText('Hills')
   await expect(panel).toContainText('Run 1/1 · Workout 0/1')
   await panel.getByLabel('Run purpose').selectOption({ label: 'Tempo' })
@@ -108,7 +122,13 @@ test('@hx-progress paused week, retry, exact purpose, sparse values and load con
   await panel.getByRole('button', { name: 'Next week' }).tap()
   await expect(panel).toContainText('Run 1/1 · Workout 0/1')
   await range.selectOption('custom')
+  await page.getByRole('button', { name: /^From,/ }).tap()
+  await page.getByRole('button', { name: 'Tue, Dec 26, 2023', exact: true }).tap()
   await page.getByRole('button', { name: /^Through,/ }).tap()
+  await page.getByRole('button', { name: 'Mon, Dec 25, 2023', exact: true }).tap()
+  await expect(page.getByRole('button', { name: 'Apply dates' })).toBeDisabled()
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('on or after')
+  await page.getByRole('button', { name: /^From,/ }).tap()
   await page.getByRole('button', { name: 'Mon, Dec 25, 2023', exact: true }).tap()
   await page.getByRole('button', { name: 'Apply dates' }).tap()
   await panel.getByRole('button', { name: 'Runs', exact: true }).tap()
@@ -119,6 +139,8 @@ test('@hx-progress paused week, retry, exact purpose, sparse values and load con
   await expect(panel.getByRole('slider')).toHaveCount(0)
   await panel.getByRole('button', { name: 'Exercise load values' }).tap()
   await expect(loads.locator('tbody tr')).toHaveCount(1)
+  await expect(weights).toContainText('161 lb')
+  await expect(weights).not.toContainText('162 lb')
   await expect(loads).toContainText('Dec 25, 2023')
   await expect(loads).toContainText('10 kg')
   await expect(loads).toContainText('22.05')

@@ -43,7 +43,7 @@ export function TrendPlot<T extends Observation>(props: TrendProps<T>) {
     <p role="alert">Could not load {label}.</p>
     <Button onClick={read.retry}>Retry</Button>
   </div>
-  return <Readings key={[label, range.from, range.through].join('/')} {...props} pages={read.pages} />
+  return <Readings key={[label, range.value, range.from, range.through].join('/')} {...props} pages={read.pages} />
 }
 
 function Readings<T extends Observation>({
