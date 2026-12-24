@@ -1,0 +1,42 @@
+.clr-civil,
+.clr-civil > [role="group"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-200);
+}
+
+.clr-civil > .clr-bleed,
+.clr-civil > .clr-bleed > button,
+.clr-civil__nav button { width: 100%; }
+
+.clr-civil__nav {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr 1fr;
+  align-items: center;
+  gap: var(--spacing-100);
+  font: var(--font-weight-bold) var(--label-sm-size)/1.2 var(--font-data);
+  text-transform: uppercase;
+  text-align: center;
+}
+
+.clr-civil__days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--spacing-100);
+  text-align: center;
+}
+
+.clr-civil__days button {
+  border: none;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+  color: var(--text-paragraph);
+  font: var(--font-weight-bold) var(--label-sm-size)/calc(var(--control-height) + var(--spacing-100)) var(--font-data);
+}
+
+.clr-civil__days button[aria-pressed="true"] { color: var(--text-selected); }
+.clr-civil__days button:disabled { opacity: .35; cursor: default; }
+.clr-civil__days button:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+}
