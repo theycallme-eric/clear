@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Button } from '../../design-system/index'
 import { createError } from '../../state/errors'
 import type { HyroxActivity } from '../../state/schemas'
@@ -83,12 +83,16 @@ function Records(props: Workspace) {
 }
 
 export function History(props: Workspace) {
+  const navigate = useNavigate()
   const [query] = useSearchParams()
   const expanded = query.get('history') === 'open'
   return (
-    <CollapsibleSection label="Workout history" expanded={expanded}
-      onExpandedChange={open => props.overview({ history: open ? 'open' : 'closed' })}>
-      {expanded && <Records key={props.owner} {...props} />}
-    </CollapsibleSection>
+    <>
+      <Button onClick={() => void navigate('/history', { state: { progress: query.toString() } })}>View CLEAR history</Button>
+      <CollapsibleSection label="Workout history" expanded={expanded}
+        onExpandedChange={open => props.overview({ history: open ? 'open' : 'closed' })}>
+        {expanded && <Records key={props.owner} {...props} />}
+      </CollapsibleSection>
+    </>
   )
 }

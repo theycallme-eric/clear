@@ -95,6 +95,7 @@ const LONG_TITLE_STYLE: CSSProperties = {
 }
 
 export interface WorkoutListItemProps {
+  sourceLabel?: string
   entry: HistoryEntry
   /**
    * Where this workout opens, when it opens anywhere. HOME-01's recents and
@@ -125,6 +126,7 @@ export function WorkoutListItem({
   onOpen,
   opening = false,
   as,
+  sourceLabel,
   layout = 'chronology',
 }: WorkoutListItemProps) {
   return entry.kind === 'rest' ? (
@@ -132,17 +134,19 @@ export function WorkoutListItem({
   ) : layout === 'recent' ? (
     <RecentSessionItem entry={entry} to={to} onOpen={onOpen} opening={opening} as={as} />
   ) : (
-    <SessionItem entry={entry} to={to} onOpen={onOpen} opening={opening} as={as} />
+    <SessionItem sourceLabel={sourceLabel} entry={entry} to={to} onOpen={onOpen} opening={opening} as={as} />
   )
 }
 
 function SessionItem({
+  sourceLabel,
   entry,
   to,
   onOpen,
   opening,
   as,
 }: {
+  sourceLabel?: string
   entry: HistorySessionEntry
   to?: string
   onOpen?: (entry: HistorySessionEntry) => void
@@ -190,6 +194,7 @@ function SessionItem({
             </Link>
           )}
         </Heading>
+        {sourceLabel && <span className="clr-text-data-xs">{sourceLabel}</span>}
         {!presentation && statusNode}
       </div>
       {/* Decision 7 (A3 TASK-103, C53): under Round 7 the status then the

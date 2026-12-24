@@ -128,15 +128,21 @@ export function historyEntries(
 ): HistoryEntry[] {
   if (rows.length === 0) return []
 
-  const sessions = [...rows].sort(compareSessions).map(sessionEntry)
+  return withHistoryGaps([...rows].sort(compareSessions).map(sessionEntry), todayIn(options))
+}
+
+/** Entries must already be newest first, including the chosen source tie-breaks. */
+export function withHistoryGaps<T extends { day: LocalDay }>(
+  sessions: readonly T[], today: LocalDay,
+): (T | HistoryRestEntry)[] {
+  if (!sessions.length) return []
 
   // The walk starts at today, or at the newest session when one is dated ahead
   // of it — a workout prescribed for tomorrow is still the top of the list.
-  const today = todayIn(options)
   const newest = sessions[0].day
   const start = newest > today ? newest : today
 
-  const byDay = new Map<LocalDay, HistorySessionEntry[]>()
+  const byDay = new Map<LocalDay, T[]>()
   for (const session of sessions) {
     const existing = byDay.get(session.day)
     if (existing === undefined) byDay.set(session.day, [session])
@@ -144,7 +150,7 @@ export function historyEntries(
   }
 
   const oldest = sessions[sessions.length - 1].day
-  const entries: HistoryEntry[] = []
+  const entries: (T | HistoryRestEntry)[] = []
 
   // The walk: one calendar day at a time from `start` down to the oldest row
   // read. It stops there rather than at some horizon of its own — a rest day
@@ -222,7 +228,7 @@ function rowIntensity(row: HistorySessionRow): number | null {
   )
 }
 
-function sessionEntry(row: HistorySessionRow): HistorySessionEntry {
+export function sessionEntry(row: HistorySessionRow): HistorySessionEntry {
   return {
     kind: 'session',
     key: `session:${row.id}`,
