@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, type Ref } from 'react'
 import { Input } from '../../design-system/index'
 import { Select } from '../../ui/select'
 import { convert } from './details'
@@ -6,10 +6,11 @@ import type { LiftRow } from './lift-draft'
 
 interface Props {
   row: LiftRow
+  inputRef?: Ref<HTMLInputElement | HTMLTextAreaElement>
   update: (change: Partial<LiftRow>) => void
 }
 
-export function MovementWeight({ row, update }: Props) {
+export function MovementWeight({ row, inputRef, update }: Props) {
   const description = useId()
   const name = row.movement.exercise + ' weight'
   const unitName = row.unit === 'kg' ? 'Kilograms' : 'Pounds'
@@ -36,7 +37,7 @@ export function MovementWeight({ row, update }: Props) {
 
   return <>
     <span hidden id={description}>{unitName}</span>
-    <Input label="Weight" aria-label={name} aria-describedby={description} inputMode="decimal"
+    <Input inputRef={inputRef} label="Weight" aria-label={name} aria-describedby={description} inputMode="decimal"
       value={row.weight} onChange={setWeight} unit={
         <Select inUnitCap aria-label={name + ' unit, ' + unitName.toLowerCase()} value={row.unit} onChange={switchUnit}>
           <option value="lb">LB</option><option value="kg">KG</option>

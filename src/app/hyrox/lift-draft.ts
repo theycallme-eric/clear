@@ -85,6 +85,10 @@ export function liftDraft(actual: HyroxActual, recipe?: Prescription): LiftDraft
   }
 }
 
+export function validLiftWeight(weight: string) {
+  return /^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(weight) && Number.isFinite(+weight) && +weight > 0
+}
+
 function confirmed(row: LiftRow): HyroxMovement[] {
   const { movement, sets, weight, unit, basis, prescription } = row
   if (row.archived || (!sets && !weight)) return []
@@ -96,7 +100,7 @@ function confirmed(row: LiftRow): HyroxMovement[] {
   if (sets && (!/^\d+$/.test(sets) || !Number.isSafeInteger(+sets) || +sets <= 0)) {
     throw Error(movement.exercise + ' needs a positive whole number of sets.')
   }
-  if (weight && (!/^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(weight) || !Number.isFinite(+weight) || +weight <= 0 || !basis)) {
+  if (weight && (!validLiftWeight(weight) || !basis)) {
     throw Error('Enter a positive weight for ' + movement.exercise + '.')
   }
   return [{
