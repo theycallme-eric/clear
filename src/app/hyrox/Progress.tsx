@@ -9,6 +9,7 @@ import { TrainingProgress } from '../../ui/hyrox/TrainingProgress'
 import { WeeklyPlan } from '../../ui/hyrox/WeeklyPlan'
 import { ActivationSummary } from './ActivationSummary'
 import { PastActivity } from './PastActivity'
+import { PreviousWorkouts } from './PreviousWorkouts'
 import { History } from './History'
 import { CalendarData, type CalendarDataProps } from './CalendarData'
 import type { Workspace } from './navigation'
@@ -52,5 +53,6 @@ function Report({ owner, date, overview, today, track, activities, state }: Work
         <p className="hy-note">Use distinct exercise names for per-hand and total loads. The chart converts kg to lb.</p>
       </>}
     </section>
+    <PreviousWorkouts key={owner + '-previous'} owner={owner} today={today} activities={current} />
   </section>
 }
