@@ -5,8 +5,7 @@ import { Card } from '../../ui/card'
 import { RunTrends } from '../../ui/hyrox/RunTrends'
 import { StrengthTrends } from '../../ui/hyrox/StrengthTrends'
 import { RangeField } from '../../ui/hyrox/TrendControls'
-import { inRange, preset, type TrendRange } from '../../ui/hyrox/trend-series'
-import { TrainingProgress } from '../../ui/hyrox/TrainingProgress'
+import { preset, type TrendRange } from '../../ui/hyrox/trend-series'
 import { WeeklyPlan } from '../../ui/hyrox/WeeklyPlan'
 import { ActivationSummary } from './ActivationSummary'
 import { PastActivity } from './PastActivity'
@@ -14,7 +13,6 @@ import { PreviousWorkouts } from './PreviousWorkouts'
 import { History } from './History'
 import { CalendarData, type CalendarDataProps } from './CalendarData'
 import type { Workspace } from './navigation'
-import { observation } from './progress-observations'
 
 export function Progress(props: Workspace) {
   return <div className="hy-stack">
@@ -47,12 +45,7 @@ function Report({ owner, date, overview, today, track, activities, state }: Work
       <SegmentedChoice label="Trend activity" value={activity} onChange={choose}
         options={[{ value: 'run', label: 'Runs' }, { value: 'strength', label: 'Strength' }]} />
       {activity === 'run' ? <RunTrends activities={current} range={range} dateControl={dateControl} /> :
-        <StrengthTrends activities={current} range={range} dateControl={dateControl} loads={<>
-          <TrainingProgress loadsOnly state={{ ...state, activities: current
-            .filter(row => (!row.track_id || row.track_id === track.id) && inRange(range, row.actual.date))
-            .map(observation) }} />
-          <p className="hy-note">Use distinct exercise names for per-hand and total loads. The chart converts kg to lb.</p>
-        </>} />}
+        <StrengthTrends activities={current} range={range} dateControl={dateControl} />}
     </section>
     <PreviousWorkouts key={owner + '-previous'} owner={owner} today={today} activities={current} />
   </section>
