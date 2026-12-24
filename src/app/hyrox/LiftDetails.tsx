@@ -48,12 +48,12 @@ export function LiftFields({ draft, patch, disabled }: Fields) {
         placeholder={String(row.target ?? '–')} onChange={sets => update({ sets, suggested: false })} />
       {row.basis ? <Input label="Weight" aria-label={name + ' weight'} inputMode="decimal"
         value={row.weight} onChange={setWeight} unit={
-          <select aria-label={name + ' weight unit'} value={row.unit} onChange={event => {
-            const unit = event.target.value === 'kg' ? 'kg' : 'lb'
+          <Select inUnitCap aria-label={name + ' weight unit'} value={row.unit} onChange={value => {
+            const unit = value === 'kg' ? 'kg' : 'lb'
             update({ unit, weight: convert(row.weight, row.unit, unit) })
           }}>
             <option value="lb">LB</option><option value="kg">KG</option>
-          </select>
+          </Select>
         } /> : <span className="hy-review-small">Bodyweight</span>}
       {row.extra && <Button variant="quiet" size="sm" aria-label={'Remove ' + name}
         onClick={() => patch({ rows: rows.filter(r => r !== row) })}>Remove</Button>}

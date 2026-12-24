@@ -63,6 +63,22 @@ test('Manual lift keeps credit, validates completed sets and retries the same co
   await dialog.getByLabel('Front squat sets').fill('1')
   await checkA11y()
   await weight.fill('100')
+  const unit = dialog.getByRole('combobox', { name: 'Barbell bench press weight unit' })
+  await weight.press('Tab')
+  await expect(unit).toBeFocused()
+  await expect(unit.locator('option')).toHaveText(['LB', 'KG'])
+  await expect(unit).toHaveValue('lb')
+  expect(await unit.evaluate(element => {
+    const cap = element.closest('.clr-field__unit')
+    return !!cap && cap.children.length === 1 && cap.firstElementChild === element &&
+      element.clientWidth >= cap.clientWidth - 1 && element.clientHeight >= cap.clientHeight - 1
+  })).toBe(true)
+  await unit.selectOption('kg')
+  expect(Number(await weight.inputValue())).toBeCloseTo(45.359237)
+  await expect(dialog.getByLabel('Cable row weight unit')).toHaveValue('lb')
+  await unit.selectOption('lb')
+  await expect(weight).toHaveValue('100')
+  await expect(sets).toHaveValue('5')
   await page.setViewportSize({ width: 320, height: 360 })
   await expect.poll(() => dialog.evaluate(el => {
     const rect = el.getBoundingClientRect()
