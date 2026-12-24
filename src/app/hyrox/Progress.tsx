@@ -10,6 +10,7 @@ import { WeeklyPlan } from '../../ui/hyrox/WeeklyPlan'
 import { ActivationSummary } from './ActivationSummary'
 import { PastActivity } from './PastActivity'
 import { PreviousWorkouts } from './PreviousWorkouts'
+import { WeightChart } from './WeightChart'
 import { History } from './History'
 import { CalendarData, type CalendarDataProps } from './CalendarData'
 import type { Workspace } from './navigation'
@@ -47,6 +48,7 @@ function Report({ owner, date, overview, today, track, activities, state }: Work
       {activity === 'run' ? <RunTrends activities={current} range={range} dateControl={dateControl} /> :
         <StrengthTrends activities={current} range={range} dateControl={dateControl} />}
     </section>
+    <WeightChart owner={owner} range={range} />
     <PreviousWorkouts key={owner + '-previous'} owner={owner} today={today} activities={current} />
   </section>
 }
