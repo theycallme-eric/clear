@@ -2153,6 +2153,16 @@ export const GALLERY_ENTRIES: readonly GalleryEntry[] = [
     ],
   },
   {
+    component: 'ExerciseLoads',
+    requirement: 'REQ-031',
+    module: 'src/ui/hyrox/ExerciseLoads.tsx',
+    summary: 'Inspect compatible exercise loads with original units and separate name-only history.',
+    specimens: [
+      { state: 'Mixed units and name-only history', Render: () => <hyrox.StrengthSessions loads /> },
+      { state: 'No exercise loads', Render: hyrox.EmptyStrength },
+    ],
+  },
+  {
     component: 'StrengthTrends',
     requirement: 'REQ-030',
     module: 'src/ui/hyrox/StrengthTrends.tsx',

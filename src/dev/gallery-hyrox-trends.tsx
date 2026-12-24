@@ -59,7 +59,7 @@ function RunExamplePlot({ empty = false }: { empty?: boolean }) {
 export function MixedRuns() { return <RunExamplePlot /> }
 export function NoRuns() { return <RunExamplePlot empty /> }
 
-export function StrengthSessions() {
+export function StrengthSessions({ loads = false }: { loads?: boolean } = {}) {
   const [range, setRange] = useState(() => preset('all', today))
   const lift = (date: string, title: string, observations: HyroxActivity['actual']['observations']): HyroxActivity => ({
     id: date, user_id: 'sample', revision: 1, voided: false, track_id: null, component_id: null, planned: null,
@@ -67,7 +67,14 @@ export function StrengthSessions() {
   })
   return <div className="hy-stack-tight">
     <StrengthTrends range={range} dateControl={<RangeField range={range} today={today} onChange={setRange} />}
-      activities={[
+      activities={loads ? [
+        lift('2026-11-01', 'Upper', { elapsedSeconds: 2040, effort: 'too_hard', movements: [
+          { exerciseId: 'press', exercise: 'Strict press', equipment: 'dumbbells', basis: 'per hand', load: 8, unit: 'kg', sets: 3 },
+        ] }),
+        lift(today, 'Full body', { elapsedSeconds: 1870, effort: 'about_right', movements: [
+          { exerciseId: 'press', exercise: 'Strict press', equipment: 'dumbbells', basis: 'per hand', load: 20, unit: 'lb', sets: 2 },
+        ], loads: [{ exercise: 'Press', load: 30, unit: 'lb' }] }),
+      ] : [
         lift('2026-10-01', 'Upper', { elapsedSeconds: 2400, hr: 132 }),
         lift('2026-10-10', 'Lower', { elapsedSeconds: 2180 }),
         lift('2026-11-03', 'Core', { effort: 'too_easy' }),

@@ -35,5 +35,5 @@ export function useTrainingWeek() {
     query.refetch()
     restDays.refetch()
   }
-  return { state, refetch, today }
+  return { state, refetch, today, training: query.state }
 }

@@ -4,6 +4,7 @@ import type { HyroxActivity, HyroxActual } from '../../state/schemas'
 import { CollapsibleSection } from '../collapsible-section'
 import { Select } from '../select'
 import { SET_EFFORT_CHOICES } from '../set-effort'
+import { ExerciseLoads } from './ExerciseLoads'
 import { TrendPlot } from './TrendPlot'
 import { inRange, trendDate, type TrendRange } from './trend-series'
 
@@ -11,7 +12,6 @@ interface StrengthProps {
   activities: readonly HyroxActivity[]
   range: TrendRange
   dateControl: ReactNode
-  loads?: ReactNode
 }
 
 function summary({ title, observations: o }: HyroxActual, shown?: string) {
@@ -23,8 +23,8 @@ function summary({ title, observations: o }: HyroxActual, shown?: string) {
   ].filter(Boolean).join(' · ')
 }
 
-export function StrengthTrends({ activities, range, dateControl, loads }: StrengthProps) {
-  const [metric, setMetric] = useState(loads ? 'Load' : 'Workout time')
+export function StrengthTrends({ activities, range, dateControl }: StrengthProps) {
+  const [metric, setMetric] = useState('Load')
   const time = metric === 'Workout time'
   const unit = time ? 'min:sec' : 'bpm'
   const format = time ? elapsed : String
@@ -36,7 +36,7 @@ export function StrengthTrends({ activities, range, dateControl, loads }: Streng
     }))
     .sort((a, b) => a.date.localeCompare(b.date))
   const latest = rows.slice().reverse().find(row => row.value !== undefined)
-  const metrics = loads ? ['Load', 'Workout time', 'Avg HR'] : ['Workout time', 'Avg HR']
+  const metrics = ['Load', 'Workout time', 'Avg HR']
   return <>
     <div className="hy-stack-tight" style={{
       gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 9rem), 1fr))', alignItems: 'end',
@@ -45,7 +45,7 @@ export function StrengthTrends({ activities, range, dateControl, loads }: Streng
       <Select label="Metric" value={metric} onChange={setMetric}
         options={metrics.map(label => ({ label, value: label }))} />
     </div>
-    {metric === 'Load' ? loads : <>
+    {metric === 'Load' ? <ExerciseLoads activities={activities} range={range} /> : <>
       <span className="hy-note">Strength sessions</span>
       <TrendPlot label={'Strength sessions · ' + metric} unit={unit} format={format} range={range}
         read={{ status: 'ready', pages: [rows] }}

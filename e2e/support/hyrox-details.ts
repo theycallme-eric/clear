@@ -75,7 +75,7 @@ async function local(page: Page, baseURL: string, today = dateKey) {
 }
 
 
-export async function provision(client: ReturnType<typeof backend.client>, ids: string[], task: 'hx15' | 'hx16' | 'hx17' | 'hx27' | 'hx18' | 'hx29' | 'hx36' | 'hx20' | 'hx37' | 'hx21' | 'hx30' | 'hx22' | 'hx25' = 'hx15') {
+export async function provision(client: ReturnType<typeof backend.client>, ids: string[], task: 'hx15' | 'hx16' | 'hx17' | 'hx27' | 'hx18' | 'hx29' | 'hx36' | 'hx20' | 'hx37' | 'hx21' | 'hx30' | 'hx22' | 'hx31' | 'hx25' = 'hx15') {
   const email = 'clear-e2e-' + namespaceId() + '-' + task + '-' + randomUUID().slice(0, 10) + '@example.com'
   const { id } = await client.ensureConfirmedUser(email)
   ids.push(id)

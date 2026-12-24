@@ -3,28 +3,9 @@ import type { HyroxActivity } from '../../state/schemas'
 import { CollapsibleSection } from '../../ui/collapsible-section'
 import { ListFrame, ListRow } from '../../ui/composition'
 import { trendDate } from '../../ui/hyrox/trend-series'
-import { SET_EFFORT_CHOICES } from '../../ui/set-effort'
 import { LiftDetails } from './LiftDetails'
 import { RunDetails } from './RunDetails'
-import { elapsed } from './progress-observations'
-
-function summary({ observations: o }: HyroxActivity['actual']) {
-  const sets = o.movements?.reduce((sum, m) => sum + (m.sets ?? 0), 0)
-  const movement = o.movements?.find(m => m.load)
-  const first = movement ?? o.loads?.[0]
-  const count = (o.movements?.filter(m => m.load).length ?? 0) + (o.loads?.length ?? 0)
-  return [
-    o.distance && o.distance + ' ' + o.distanceUnit,
-    o.cadenceSpm && o.cadenceSpm + ' spm',
-    o.hr && o.hr + ' bpm',
-    sets && (sets === 1 ? '1 set' : sets + ' sets'),
-    first && first.load + ' ' + first.unit + (movement?.basis === 'per hand' ? ' per hand' : '') +
-      (count > 1 ? ' +' + (count - 1) : ''),
-    o.elapsedSeconds && elapsed(o.elapsedSeconds),
-    o.paceSeconds && elapsed(o.paceSeconds) + ' / ' + o.paceUnit,
-    SET_EFFORT_CHOICES.find(choice => choice.value === o.effort)?.label,
-  ].filter(Boolean).join(' · ') || o.note || 'Add details'
-}
+import { previousSummary } from './merged-history'
 
 interface Props {
   owner: string
@@ -46,7 +27,7 @@ export function PreviousWorkouts({ owner, today, activities }: Props) {
       {expanded && !rows.length && <p className="hy-note">No previous runs or strength workouts yet.</p>}
       {expanded && rows.length > 0 && <ListFrame>{rows.map(row => {
         const { title, date } = row.actual
-        const facts = summary(row.actual)
+        const facts = previousSummary(row.actual)
         return <ListRow key={row.id} as="button" className="hx-session-row"
           aria-label={'Edit ' + title + ' on ' + trendDate(date) + ' · ' + facts}
           onClick={() => setEditing(row)}>
