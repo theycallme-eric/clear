@@ -7,7 +7,7 @@ import { SetEffortChoice } from '../../ui/set-effort'
 import { ActivityLogDialog, type LogProps, type LogResult } from './ActivityLogDialog'
 import { correctionRequest, saveActivity } from './activity-store'
 import { savedStrengthWorkout } from './assignment'
-import { convert } from './details'
+import { MovementWeight } from './MovementWeight'
 import { liftCatalog, liftDetails, liftDraft, liftRow, movementKey, rebaseLift, type LiftDraft, type LiftRow } from './lift-draft'
 import './lift-details.css'
 
@@ -29,12 +29,6 @@ export function LiftFields({ draft, patch, disabled }: Fields) {
     function update(change: Partial<LiftRow>) {
       patch({ rows: rows.map(r => r === row ? { ...row, ...change } : r) })
     }
-    function setWeight(weight: string) {
-      const suggest = !row.weight && +weight > 0 && !row.sets && row.suggested === undefined && row.target
-      if (suggest) update({ weight, sets: String(row.target), suggested: true })
-      else if (!weight && row.suggested) update({ weight, sets: '', suggested: undefined })
-      else update({ weight })
-    }
     return <div className="hx-lift" key={movementKey(row.movement) + index}>
       <div className="hx-lift-name">
         {!row.extra && index === 0 && <span className="hy-label">Main lift</span>}
@@ -46,15 +40,7 @@ export function LiftFields({ draft, patch, disabled }: Fields) {
       </div>
       <Input label="Sets" aria-label={name + ' sets'} inputMode="numeric" value={row.sets}
         placeholder={String(row.target ?? '–')} onChange={sets => update({ sets, suggested: false })} />
-      {row.basis ? <Input label="Weight" aria-label={name + ' weight'} inputMode="decimal"
-        value={row.weight} onChange={setWeight} unit={
-          <Select inUnitCap aria-label={name + ' weight unit'} value={row.unit} onChange={value => {
-            const unit = value === 'kg' ? 'kg' : 'lb'
-            update({ unit, weight: convert(row.weight, row.unit, unit) })
-          }}>
-            <option value="lb">LB</option><option value="kg">KG</option>
-          </Select>
-        } /> : <span className="hy-review-small">Bodyweight</span>}
+      {row.basis ? <MovementWeight row={row} update={update} /> : <span className="hy-review-small">Bodyweight</span>}
       {row.extra && <Button variant="quiet" size="sm" aria-label={'Remove ' + name}
         onClick={() => patch({ rows: rows.filter(r => r !== row) })}>Remove</Button>}
     </div>
