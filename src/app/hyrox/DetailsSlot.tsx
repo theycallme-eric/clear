@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button, Input } from '../../design-system/index'
 import { useQueryClient } from '../../state/query'
 import type { HyroxActivity } from '../../state/schemas'
+import { CivilDateField } from '../../ui/CivilDateField'
 import { Select } from '../../ui/select'
 import { correctionRequest, saveActivity } from './activity-store'
 import type { SessionSlotProps } from './DaySlots'
@@ -25,7 +26,7 @@ export function DetailsSlot({ session, credit, owner, today }: SessionSlotProps)
         ? <RunDetails key={record.id} initial={record} owner={owner} today={today} active={credit?.id === record.id} close={close} />
         : record.actual.modality === 'strength'
           ? <LiftDetails key={record.id} initial={record} owner={owner} today={today} active={credit?.id === record.id} close={close} />
-          : <ActualDetails key={record.id} initial={record} owner={owner} active={credit?.id === record.id} close={close} />)}
+          : <ActualDetails today={today} key={record.id} initial={record} owner={owner} active={credit?.id === record.id} close={close} />)}
     </>
   )
 }
@@ -35,7 +36,9 @@ const options = (units: string[]) => [{ value: '', label: 'Choose unit', disable
 const loadOptions = options(['kg', 'lb'])
 const retry = 'Couldn’t confirm details. Check your connection and try again.'
 
-function ActualDetails({ initial, owner, active, close }: { initial: HyroxActivity, owner: string, active: boolean, close: () => void }) {
+function ActualDetails({ initial, owner, today, active, close }: {
+  initial: HyroxActivity, owner: string, today: string, active: boolean, close: () => void
+}) {
   const client = useQueryClient()
   const [base, setBase] = useState(initial)
   const [draft, setDraft] = useState(() => draftOf(initial.actual))
@@ -44,7 +47,7 @@ function ActualDetails({ initial, owner, active, close }: { initial: HyroxActivi
   const [blocked, setBlocked] = useState(false)
   const intent = useRef<ReturnType<typeof correctionRequest> | null>(null)
   const busy = useRef(false)
-  const date = useRef<HTMLInputElement>(null)
+  const date = useRef<HTMLButtonElement>(null)
   useEffect(() => { date.current?.focus() }, [])
   const pending = status === 'Saving details…'
   function patch(fields: Partial<Draft>) {
@@ -58,6 +61,7 @@ function ActualDetails({ initial, owner, active, close }: { initial: HyroxActivi
   }
   async function save() {
     if (busy.current || blocked || !active) return
+    if (draft.date > today) return setError('Choose a date through today.')
     let actual
     try {
       actual = parseDetails(base.actual, draft)
@@ -98,7 +102,7 @@ function ActualDetails({ initial, owner, active, close }: { initial: HyroxActivi
   return (
     <section aria-label="Actual details" className="hy-stack-tight hy-editor"
       style={{ flexBasis: '100%', minWidth: 0, order: 2 }}>
-      <Input inputRef={date} label="Actual date" type="date" disabled={pending} value={draft.date}
+      <CivilDateField inputRef={date} label="Performed on" kind="performed" today={today} disabled={pending} value={draft.date}
         onChange={date => patch({ date })} />
       <Input label="Elapsed time" inputMode="decimal" unit="sec" disabled={pending} value={draft.elapsed}
         onChange={elapsed => patch({ elapsed })} />

@@ -29,6 +29,10 @@ export interface LogProps<T extends LogDraft> {
   /** Supply the opposite Run/Strength draft only for Add past activity. */
   alternate?: T
   saveLabel?: string
+  /** Outside records have a name and a wider selection of activity types. */
+  identity?: Slot<T>
+  /** Keep an unacknowledged record immutable while allowing receipt retry. */
+  fieldsLocked?: boolean
   runImport?: Slot<T>
   modality?: Slot<T>
   movements?: Slot<T>
@@ -93,9 +97,10 @@ function Editor<T extends LogDraft>(props: LogProps<T>) {
   useLayoutEffect(() => { if (message) feedback.current?.focus() }, [message])
 
   function patch(change: Partial<T> | Partial<LogDraft>) {
-    if (disabled) return
+    if (disabled || props.fieldsLocked) return
+    const modality = props.identity && !other ? change.modality ?? draft.modality : draft.modality
     setCurrent(entry => entry.draft.modality !== draft.modality ? entry : {
-      ...entry, error: undefined, draft: { ...entry.draft, ...change, modality: draft.modality },
+      ...entry, error: undefined, draft: { ...entry.draft, ...change, modality },
     })
   }
 
@@ -126,7 +131,7 @@ function Editor<T extends LogDraft>(props: LogProps<T>) {
     }
   }
 
-  const fields = { draft, patch, disabled }
+  const fields = { draft, patch, disabled: disabled || !!props.fieldsLocked }
   return <AppDialog open={open} title={props.title} className="hx-log-dialog"
     onCancel={event => { event.preventDefault(); if (!request.current) setOpen(false) }}
     onAfterClose={() => { opener.current?.focus(); props.onClose() }}
@@ -140,16 +145,17 @@ function Editor<T extends LogDraft>(props: LogProps<T>) {
         {other && <SegmentedChoice label="Activity type" disabled={disabled} value={draft.modality}
           options={[{ value: 'run', label: 'Run' }, { value: 'strength', label: 'Strength' }]}
           onChange={() => { setOther(current); setCurrent(other) }} />}
-        {message && <p role="alert" tabIndex={-1} ref={feedback}>{message}</p>}
+        {message && <p role="alert" tabIndex={props.fieldsLocked ? 0 : -1} ref={feedback}>{message}</p>}
         {conflict && <Button onClick={() => setCurrent({ draft })}>Use my draft</Button>}
-        <fieldset key={draft.modality} className="hy-stack-tight" disabled={disabled}>
+        {props.identity?.(fields)}
+        <fieldset key={draft.modality} className="hy-stack-tight" disabled={fields.disabled}>
           {draft.modality === 'run' && props.runImport?.(fields)}
           <CivilDateField kind="performed" label="Performed on" today={props.today}
-            value={draft.date} onChange={date => patch({ date })} disabled={disabled} />
-          <div className="hx-log-metrics">
+            value={draft.date} onChange={date => patch({ date })} disabled={fields.disabled} />
+          {(draft.modality === 'run' || draft.modality === 'strength') && <div className="hx-log-metrics">
             <Input label="Time" placeholder="mm:ss" value={draft.time} onChange={time => patch({ time })} />
             <Input label="Avg HR" inputMode="numeric" unit="bpm" value={draft.hr} onChange={hr => patch({ hr })} />
-          </div>
+          </div>}
           {props.modality?.(fields)}
           {draft.modality === 'strength' && props.movements?.(fields)}
           {props.matching?.(fields)}
