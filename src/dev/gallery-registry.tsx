@@ -2143,6 +2143,26 @@ export const GALLERY_ENTRIES: readonly GalleryEntry[] = [
     ],
   },
   {
+    component: 'RangeField',
+    requirement: 'REQ-028',
+    module: 'src/ui/hyrox/TrendControls.tsx',
+    summary: 'Choose a rolling range or apply inclusive civil dates.',
+    specimens: [
+      { state: '60 days', Render: hyrox.PresetWindow },
+      { state: 'Custom dates', Render: hyrox.CustomWindow },
+    ],
+  },
+  {
+    component: 'TrendPlot',
+    requirement: 'REQ-028',
+    module: 'src/ui/hyrox/TrendPlot.tsx',
+    summary: 'Inspect dated measurements by touch or keyboard.',
+    specimens: [
+      { state: 'Cadence with a gap', Render: hyrox.DatedTrend },
+      { state: 'Body weight baseline', Render: hyrox.SingleTrend },
+    ],
+  },
+  {
     component: 'WeeklyPlan',
     requirement: 'REQ-027',
     module: 'src/ui/hyrox/WeeklyPlan.tsx',

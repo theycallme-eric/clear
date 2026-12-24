@@ -1,0 +1,15 @@
+# TASK-028 · #878 · Common series and range model
+
+On v2/clear-hyrox-phone-20261223/task-028-a1 at c1b4f130, provide shared civil windows and accessible independent plots for Progress. This task-owned record satisfies the daily journal requirement.
+
+Confirmed TrainingProgress's private chart uses equal index spacing and a static table. Neither it nor WeeklyPlan supplies date-aware point selection. Reuse the chart styles, shared Select, CivilDateField, AppDialog and FittedScrollRegion. Progress route adoption remains with downstream consumers. Installed 276 packages via `npm ci --no-audit --no-fund`. Next implement against the named AC-054 and AC-055 tests.
+
+Initial `npm test -- hyrox-series.test.tsx` could not resolve trend-series before implementation. Implemented reusable range model, RangeField and TrendPlot and registered gallery examples. Six focused cases passed. `node scripts/gallery-index.mjs` and `node scripts/gallery-index.mjs --check` generated and verified 88 entries. `npm test -- src/test/design-system-097-deprecations.test.ts src/test/design-system-0.9.7.test.tsx src/dev/gallery-registry.test.tsx` passed 36/36. `npm run typecheck` passed. Added coverage for tapping coincident same-day observations.
+
+## Result
+
+The seventh test first failed because taps at equal coordinates always picked the first session. Repeated taps now cycle through coincident observations. Final `npm test -- hyrox-series.test.tsx` passed 7/7, including DST, year and leap boundaries, invalid and same-day endpoints, custom Apply and Cancel, multiple pages, gaps, date spacing, retry, baseline, change, independent touch and keyboard selection. Repeated the same gallery and deprecation command above, 36/36 passed. `node scripts/gallery-index.mjs --check` verified 88 registered entries. `npm run typecheck`, `npm run lint` (172 warnings, zero errors) and `git diff --check` passed. No old tests changed. No GitHub or backend changes.
+
+For consumers use src/ui/hyrox/trend-series.ts preset('all', today) and customRange(from, through, today) with track-local today. RangeField in TrendControls.tsx takes range, today and onChange. TrendPlot takes range, label, unit and read with status loading, failed with retry, or ready with pages. Both existing readers exhaust cursors, so pass [rows] once complete. Supply observation id, date and normalized value, retaining missing values as gaps. Additional fields reach context and onInspect. Use selectedId for controlled inspection and format or describeChange for metric-specific wording. [inferred] Same-day entries retain source order. Distinct plots own their selection. AppDialog inherits motion and reduced motion. Inspection is immediate.
+
+No open product questions. Controller to run full verification. Physical phone fit, gestures and appearance remain for owner UAT at /gallery/app?component=RangeField and /gallery/app?component=TrendPlot. Route adoption, live account reads and end-to-end journeys belong to TASK-029 through TASK-034.
