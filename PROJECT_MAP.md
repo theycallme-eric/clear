@@ -5,7 +5,7 @@ This is the honest ENV-01 scaffold. Update it only when a directory boundary or 
 | Path | Boundary | New files belong here when… |
 |---|---|---|
 | `src/app/` | App composition and routing | adding a route, screen, or route-level boundary |
-| `src/app/hyrox/` | `Hyrox.tsx` composes the protected workspace. `navigation.ts` owns overview URL and return state. `access.ts` binds the live account and trusted catalog to `src/data/hyrox-track.ts`. | adding a HYROX route section or panel under the shared shell |
+| `src/app/hyrox/` | `Hyrox.tsx` composes the protected workspace. `navigation.ts` owns overview URL and return state. `access.ts` binds the live account and trusted catalog to `src/data/hyrox-track.ts`. `weight-access.ts` binds the live account to `src/data/hyrox-weight-store.ts` for independent daily measurements in `body_weights`. | adding a HYROX route section or panel under the shared shell |
 | `src/gallery/` | Independent public visual-library entry; no account/session clients or test providers | mounting shared component examples outside product startup; the existing register/renderers in `src/dev/` stay shared |
 | `src/data/` | External data and persistence | talking to Supabase, the catalog, or another backend |
 | `src/state/` | Client state, and the cross-process contracts it is parsed from | adding a query hook, state machine, cross-screen workflow, or the schema a payload crossing a boundary is validated by |

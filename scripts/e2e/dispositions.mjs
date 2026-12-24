@@ -35,7 +35,7 @@ import { resolve } from 'node:path'
  *   the owner, or `null` when ownership is inherited through a parent chain
  * @property {boolean} [seeded] cross-user only: whether the harness can build
  *   a row of it from the schema alone, giving the denial a positive control
- * @property {'direct' | 'observation-rpc' | 'read-only'} [ownerWrite] the
+ * @property {'direct' | 'observation-rpc' | 'weight-rpc' | 'read-only'} [ownerWrite] the
  *   owner's supported write boundary; omitted means ordinary direct writes
  */
 
@@ -204,6 +204,15 @@ export const TABLE_DISPOSITIONS = [
     why: 'immutable private activity requests retain corrections and protect retries',
   },
 
+  {
+    table: 'body_weights',
+    standing: 'cross-user',
+    ownerColumn: 'user_id',
+    seeded: true,
+    ownerWrite: 'weight-rpc',
+    why: 'private daily measurements require an owner and a current revision for corrections',
+  },
+
   // The catalog. Shared, read-only to `authenticated`, written by the seeding
   // task with the service role — no `user_id` exists to cross.
   {
@@ -236,7 +245,7 @@ export const TABLE_DISPOSITIONS = [
 /**
  * The user-owned tables, in the shape the RLS matrix drives itself from.
  *
- * @returns {{ table: string, ownerColumn: string | null, seeded: boolean, ownerWrite: 'direct' | 'observation-rpc' | 'read-only' }[]}
+ * @returns {{ table: string, ownerColumn: string | null, seeded: boolean, ownerWrite: 'direct' | 'observation-rpc' | 'weight-rpc' | 'read-only' }[]}
  */
 export function standingMatrix(dispositions = TABLE_DISPOSITIONS) {
   return dispositions

@@ -76,6 +76,8 @@ export function createSupabaseDouble(options: SupabaseDoubleOptions = {}) {
   const primaryKeyOf = (table: string, row: FakeRow) =>
     table === 'location_equipment'
       ? `${String(row.location_id)}:${String(row.equipment_id)}`
+      : table === 'body_weights'
+        ? `${String(row.user_id)}:${String(row.measured_on)}`
       : table === 'load_anchors'
         ? `${String(row.user_id)}:${String(row.exercise_id)}:${String(row.equipment_used)}`
       : table === 'hyrox_activity_mutations'

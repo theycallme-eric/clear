@@ -45,6 +45,7 @@
  *   supabase/migrations/20261222000035_hyrox_activity.sql
  *   supabase/migrations/20261223000036_hyrox_summary.sql
  *   supabase/migrations/20261223000037_hyrox_strength.sql
+ *   supabase/migrations/20261223000038_body_weights.sql
  */
 
 export type Json =
@@ -144,6 +145,32 @@ export type Database = {
           notes?: string | null
           created_at?: string
           effort?: Database['public']['Enums']['set_effort'] | null
+        }
+      }
+      body_weights: {
+        Row: {
+          user_id: string
+          measured_on: string
+          amount: number
+          unit: string
+          revision: number
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          measured_on: string
+          amount: number
+          unit: string
+          revision?: number
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string
+          measured_on?: string
+          amount?: number
+          unit?: string
+          revision?: number
+          updated_at?: string
         }
       }
       component_pattern_map: {
@@ -1240,6 +1267,12 @@ export type Database = {
         }
         Returns: Json
       }
+      read_body_weights: {
+        Args: {
+          p_request: Json
+        }
+        Returns: Json
+      }
       record_favorite_completion: {
         Args: {
           p_session_id: string
@@ -1249,6 +1282,12 @@ export type Database = {
       resume_session: {
         Args: {
           p_user_id: string
+        }
+        Returns: Json
+      }
+      save_body_weight: {
+        Args: {
+          p_request: Json
         }
         Returns: Json
       }
