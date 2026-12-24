@@ -397,33 +397,38 @@ test.describe('row-level security', () => {
   })
 })
 
+function activityFixture(task: 'hx002' | 'hx011') {
+  test.skip(!backend.available, backend.reason)
+  test.setTimeout(120_000)
+  const admin = backend.client()
+  const { url, anonKey } = backend.publicProject()
+  const email = () => 'clear-e2e-' + namespaceId() + '-' + task + '-' + randomUUID().slice(0, 10) + '@example.com'
+  const ids: string[] = []
+  async function account() {
+    const address = email()
+    const { id } = await admin.ensureConfirmedUser(address)
+    ids.push(id)
+    return { address, id, token: (await admin.mintSession(address)).accessToken }
+  }
+  async function request(token: string, path: string, input?: object) {
+    const res = await fetch(new URL('/rest/v1/' + path, url), {
+      redirect: 'error', method: input ? 'POST' : 'GET',
+      headers: { apikey: anonKey, 'Content-Type': 'application/json',
+        ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+      body: input && JSON.stringify({ p_request: input }),
+    })
+    return { status: res.status, data: await res.json() }
+  }
+  return { admin, ids, account, request }
+}
+
 const base = { title: 'TASK-002', date: '2026-12-01' }
 for (const [modality, observations] of [
   ['run', { cadenceSpm: 172 }],
   ['strength', { hr: 138 }],
 ] as const) {
   test('@hx-summary-alone ' + modality + ' ' + Object.keys(observations)[0], async () => {
-    test.skip(!backend.available, backend.reason)
-    test.setTimeout(120_000)
-    const admin = backend.client()
-    const { url, anonKey } = backend.publicProject()
-    const email = () => 'clear-e2e-' + namespaceId() + '-hx002-' + randomUUID().slice(0, 10) + '@example.com'
-    const ids: string[] = []
-    async function account() {
-      const address = email()
-      const { id } = await admin.ensureConfirmedUser(address)
-      ids.push(id)
-      return { address, id, token: (await admin.mintSession(address)).accessToken }
-    }
-    async function request(token: string, path: string, input?: object) {
-      const res = await fetch(new URL('/rest/v1/' + path, url), {
-        redirect: 'error', method: input ? 'POST' : 'GET',
-        headers: { apikey: anonKey, 'Content-Type': 'application/json',
-          ...(token ? { Authorization: 'Bearer ' + token } : {}) },
-        body: input && JSON.stringify({ p_request: input }),
-      })
-      return { status: res.status, data: await res.json() }
-    }
+    const { admin, ids, account, request } = activityFixture('hx002')
     try {
       const owner = await account()
       const other = await account()
@@ -499,3 +504,75 @@ for (const [modality, observations] of [
     }
   })
 }
+
+test('@hx-movement strength observations follow one activity revision and receipt', async () => {
+  const { admin, ids, account, request } = activityFixture('hx011')
+  try {
+    const owner = await account()
+    const other = await account()
+    const rpc = 'rpc/mutate_hyrox_activity'
+    const recipe = { id: 'HXS-UPPER-A-30', contentRevision: 'draft-2026-12-21-bench-5x5', plannedMinutes: 30 }
+    const press = { exerciseId: 'bench-press', exercise: 'Bench press', equipment: 'barbell, bench',
+      sets: 3, load: 125, basis: 'total', unit: 'lb', prescribed: { text: '5', assumed: true } }
+    const movements = [press,
+      { exerciseId: 'strict-press', exercise: 'Press', equipment: 'dumbbells', modifier: 'neutral', variant: 'standing',
+        load: 12.5, basis: 'per hand', unit: 'kg', prescribed: { text: '8–12', assumed: true } },
+      { exerciseId: 'plank', exercise: 'Plank', equipment: 'bodyweight', sets: 2, prescribed: { text: '45 s', assumed: true } }]
+    const legacy = { title: 'TASK-011', date: '2026-12-01', modality: 'strength',
+      observations: { elapsedSeconds: 1504, note: 'Kept', loads: [{ exercise: 'Press ?', load: 20, unit: 'lb' }] } }
+    const actual = { ...legacy, recipe, observations: { ...legacy.observations, hr: 130, effort: 'about_right', movements } }
+    const record = { action: 'record', userId: owner.id, mutationId: randomUUID(), id: randomUUID(), actual }
+    const path = 'hyrox_activities?id=eq.' + record.id
+    expect(await request(owner.token, rpc, record)).toEqual({ status: 200, data: { mutationId: record.mutationId, replayed: false } })
+    const fresh = (await admin.mintSession(owner.address)).accessToken
+    const read = async () => {
+      const result = await request(fresh, path)
+      expect(result.status).toBe(200)
+      expect(result.data).toHaveLength(1)
+      return result.data[0]
+    }
+    expect((await read()).actual).toEqual(legacy)
+    expect(hyroxActivitySchema.parse(await read()).actual).toEqual(actual)
+    expect(await request(other.token, path)).toEqual({ status: 200, data: [] })
+    expect([401, 403]).toContain((await request('', path)).status)
+    expect([401, 403]).toContain((await request('', rpc, record)).status)
+    expect((await request(other.token, rpc, record)).status).toBe(403)
+    expect((await request(fresh, rpc, record)).data).toEqual({ mutationId: record.mutationId, replayed: true })
+    expect((await request(fresh, rpc, { ...record, actual: legacy })).status).toBe(409)
+    const correct = { ...record, action: 'correct', revision: 1, mutationId: randomUUID(), actual: legacy }
+    expect((await request(fresh, rpc, correct)).status).toBe(200)
+    expect(hyroxActivitySchema.parse(await read()).actual).toEqual(actual)
+    expect((await request(fresh, rpc, { ...correct, mutationId: randomUUID() })).status).toBe(409)
+    const edit = { ...correct, mutationId: randomUUID(), revision: 2 }
+    for (const bad of [{ ...actual, recipe: { ...recipe, plannedMinutes: 20 } },
+      { ...actual, recipe: { id: recipe.id } }, { ...legacy, observations: { effort: 'hard' } },
+      { ...legacy, observations: { movements: [] } }, { ...legacy, observations: { movements: null } },
+      ...[{ sets: 0 }, { sets: 1.1 }, { sets: '3' }, { sets: null }, { sets: 9007199254740992 },
+        { load: 0 }, { load: -1 }, { unit: 'g' }, { basis: undefined }, { exerciseId: ' ' }, { equipment: null },
+        { prescribed: { text: '5', assumed: false } }, { actualReps: 5 }, { rpe: 7 }].map(fields =>
+        ({ ...actual, observations: { hr: 145, movements: [movements[1], { ...press, ...fields }] } }))]) {
+      expect((await request(fresh, rpc, { ...edit, actual: bad })).status).toBe(400)
+    }
+    for (const modality of ['run', 'hybrid', 'other', 'external', 'race']) {
+      expect((await request(fresh, rpc, { ...record, id: randomUUID(), mutationId: randomUUID(),
+        actual: { ...legacy, modality, observations: { movements } } })).status).toBe(400)
+    }
+    expect(hyroxActivitySchema.parse(await read())).toMatchObject({ revision: 2, actual })
+    const updated = { ...legacy, date: '2026-11-30', observations: { ...legacy.observations, movements: [movements[2]] } }
+    const replacement = { ...edit, actual: { ...updated, strengthVersion: 1, summaryVersion: 2 } }
+    expect((await request(fresh, rpc, replacement)).status).toBe(200)
+    expect((await request(fresh, rpc, replacement)).data).toEqual({ mutationId: edit.mutationId, replayed: true })
+    const after = await read()
+    expect(after.revision).toBe(3)
+    expect(hyroxActivitySchema.parse(after).actual).toEqual(updated)
+    for (const [action, revision] of [['void', 3], ['restore', 4]] as const) {
+      expect((await request(fresh, rpc, { action, revision, userId: owner.id, id: record.id, mutationId: randomUUID() })).status).toBe(200)
+      expect(hyroxActivitySchema.parse(await read()).actual).toEqual(updated)
+    }
+    expect((await request(fresh, rpc, { ...correct, revision: 5, mutationId: randomUUID(),
+      actual: { ...legacy, strengthVersion: 1 } })).status).toBe(200)
+    expect((await read()).strength_extension).toBeNull()
+  } finally {
+    await Promise.all(ids.map(id => admin.deleteUser(id)))
+  }
+})

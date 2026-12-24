@@ -682,6 +682,7 @@ describe('AC-V4-005-03 equipment, limitations and eligibility stay enforced inde
       '20261222000034_hyrox_track.sql',
       '20261222000035_hyrox_activity.sql',
       '20261223000036_hyrox_summary.sql',
+      '20261223000037_hyrox_strength.sql',
     ])
     for (const file of after) {
       expect(read(`supabase/migrations/${file}`)).not.toMatch(/generation_(candidates|equipment|candidate_sets|sections)|equipment_tier|user_constraints/)
