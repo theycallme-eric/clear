@@ -18,6 +18,8 @@ export function RunImport(props: Props) {
   return runReaderAvailable() ? <Reader {...props} /> : null
 }
 
+const applied = 'Suggestions applied.'
+
 function Reader(props: Props) {
   const picker = useRef<HTMLInputElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -59,7 +61,7 @@ function Reader(props: Props) {
     if (result.status !== 'read') return setMessage('Reader unavailable. Try again or enter details manually.')
     if (result.value.status === 'mismatch') return setMessage('This looks like another activity. Choose a run.')
     if (!Object.keys(result.value.observations).length) return setMessage('No run measurements found. Try a clearer screenshot.')
-    setMessage('Review the suggestions before applying them.')
+    setMessage('')
     setReview(result.value)
   }
 
@@ -67,7 +69,7 @@ function Reader(props: Props) {
     attempt.current?.abort()
     setReading(false)
     setReview(undefined)
-    setMessage(change ? 'Suggestions applied. Check your details before saving.' : '')
+    setMessage(change ? applied : '')
     if (change) props.patch(change)
     trigger.current?.focus()
   }
@@ -78,7 +80,9 @@ function Reader(props: Props) {
     <Button size="sm" buttonRef={trigger} onClick={() => reading || review ? finish() : picker.current?.click()}>
       {reading ? 'Cancel reading' : review ? 'Discard suggestions' : 'Upload screenshot'}
     </Button>
-    {message && <p role="status" className="hy-review-small">{message}</p>}
+    {message && <p role="status" className="hy-review-small">
+      {message === applied && !props.draft.purpose ? 'Choose a run type to save.' : message}
+    </p>}
     {review && <Review {...props} suggestions={review} apply={finish} />}
   </>
 }
@@ -104,8 +108,6 @@ function Review({ draft, suggestions, linkedDate, apply }: Props & {
   suggestions: Suggestions, apply: (change: Partial<RunDraft>) => void
 }) {
   const [choices, choose] = useState<Partial<Record<Metric, { current: string, value: string }>>>({})
-  const [date, confirmDate] = useState('')
-  const [purpose, confirmPurpose] = useState('')
   const suggested = runDraft(draftOf({ modality: 'run', title: 'Run',
     date: suggestions.date ?? '', observations: suggestions.observations }))
   const change: Partial<RunDraft> = {}
@@ -115,6 +117,15 @@ function Review({ draft, suggestions, linkedDate, apply }: Props & {
     if (!next) return null
     const current = describe(draft, key)
     const choice = choices[key]
+    const onChange = (value: string) => choose({ ...choices, [key]: { current, value } })
+    // Only an explicit opt-in may replace the editable Performed on date.
+    if (key === 'date') {
+      if (current === next) return null
+      const use = choice?.current === current && choice.value === 'use'
+      if (use) change.date = next
+      return <Checkbox key={key} label={'Use screenshot date · ' + next} checked={use}
+        onChange={checked => onChange(checked ? 'use' : 'keep')} />
+    }
     const conflict = !!current && current !== next
     const value = choice?.current === current ? choice.value : conflict ? '' : 'use'
     if (!value) unresolved = true
@@ -124,7 +135,6 @@ function Review({ draft, suggestions, linkedDate, apply }: Props & {
       if (key === 'pace') change.paceUnit = suggested.paceUnit
       if (key === 'time') change.elapsed = suggested.elapsed
     }
-    const onChange = (value: string) => choose({ ...choices, [key]: { current, value } })
     if (conflict) return <Select key={key} label={'Choose ' + labels[key]} value={value} onChange={onChange}
       helperText={'Current ' + current + ' · Screenshot ' + next}
       options={[{ value: '', label: 'Choose a value', disabled: true },
@@ -133,19 +143,12 @@ function Review({ draft, suggestions, linkedDate, apply }: Props & {
     return <Checkbox key={key} label={'Use ' + labels[key] + ' · ' + next}
       checked={value === 'use'} onChange={checked => onChange(checked ? 'use' : 'keep')} />
   })
-  const performed = change.date ?? draft.date
   return <>
     {rows}
     {suggestions.calculatedPace && <p className="hy-review-small">
       Calculated from screenshot time and distance · {suggestions.calculatedPace}
     </p>}
     {linkedDate && <p className="hy-review-small">Linked session stays on {linkedDate}.</p>}
-    <Checkbox label={'Confirm date · ' + performed} checked={date === performed}
-      onChange={checked => confirmDate(checked ? performed : '')} />
-    {draft.purpose ? <Checkbox label={'Confirm run type · ' + draft.purpose} checked={purpose === draft.purpose}
-      onChange={checked => confirmPurpose(checked ? draft.purpose : '')} />
-      : <p className="hy-review-small">Choose a run type below, then confirm it here.</p>}
-    <Button disabled={unresolved || date !== performed || !draft.purpose || purpose !== draft.purpose}
-      onClick={() => apply(change)}>Apply suggestions</Button>
+    <Button disabled={unresolved} onClick={() => apply(change)}>Apply suggestions</Button>
   </>
 }

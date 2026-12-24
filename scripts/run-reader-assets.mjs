@@ -10,7 +10,12 @@ for (const level of ['log', 'error', 'warn', 'debug', 'info']) {
   self.console[level] = () => {}
 }
 const load = self.fetch.bind(self)
-self.fetch = url => load(url, { mode: 'same-origin', redirect: 'error', credentials: 'omit' })
+// Only this static language asset needs the browser's preview access cookie.
+const language = self.location.origin + '/ocr/v7/eng.traineddata.gz'
+self.fetch = url => {
+  if (url !== language) return Promise.reject(new Error('Unsupported reader asset'))
+  return load(language, { method: 'GET', mode: 'same-origin', redirect: 'error', credentials: 'same-origin', referrerPolicy: 'no-referrer' })
+}
 self.importScripts('./worker.min.js')
 `
 
@@ -34,10 +39,13 @@ const files = new Map([
 export function runReaderAssets() {
   return {
     name: 'clear:run-reader-assets',
-    // Controlled inspection only: npm run build -- --mode run-reader-inspection.
-    // Ordinary dev and production builds stay manual pending iPhone Safari review.
+    // Roll back to manual entry with npm run build -- --mode run-reader-off.
     config(_config, { mode }) {
-      return { define: { __CLEAR_RUN_READER__: mode === 'run-reader-inspection' } }
+      return {
+        define: { __CLEAR_RUN_READER__: mode !== 'run-reader-off' },
+        // Concurrent Vite servers must not replace each other's optimized modules.
+        ...(mode === 'run-reader-off' && { cacheDir: 'node_modules/.vite-run-reader-off' }),
+      }
     },
     generateBundle() {
       for (const [name, read] of files) {

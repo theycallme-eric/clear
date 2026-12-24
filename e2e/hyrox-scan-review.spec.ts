@@ -19,33 +19,39 @@ const apply = (page: Page) => button(page, 'Apply suggestions')
 const previous = (page: Page) => page.getByRole('button', { name: 'Review or edit previous workouts' })
 const edit = (page: Page, title: string) => page.getByRole('button', { name: 'Edit ' + title + ' on ' })
 
-test('Ordinary app stays manual with no reader requests', async ({ page, visit, baseURL }) => {
-  const data = await local(page, baseURL!)
+const screenshotDate = (page: Page) => form(page).getByRole('checkbox', { name: /Use screenshot date/ })
+const performed = (page: Page) => form(page).getByRole('button', { name: /^Performed on,/ })
+
+async function manualEntry(page: Page, visit: (path: string) => Promise<void>, origin: string, enabled: boolean) {
+  const data = await local(page, origin)
   data.status = 200
   let scans = 0
   page.on('worker', () => scans++)
   page.on('request', r => { if (r.url().includes('/ocr/')) scans++ })
-  await visit(path + dateKey)
+  await visit(origin + path + dateKey)
   await logRun(page).tap()
-  await expect(file(page)).toHaveCount(0)
-  await expect(form(page).getByText(/upload screenshot/i)).toHaveCount(0)
+  await expect(file(page)).toHaveCount(enabled ? 1 : 0)
+  await expect(form(page).getByText(/upload screenshot/i)).toHaveCount(enabled ? 1 : 0)
   await hr(page).fill('141')
   await button(page, 'Save details').tap()
   await expect(form(page)).toHaveCount(0)
   expect(data.heads[0].actual.observations.hr).toBe(141)
-  await visit(progress)
+  await visit(origin + progress)
   await add(page).tap()
-  await expect(file(page)).toHaveCount(0)
+  await expect(file(page)).toHaveCount(enabled ? 1 : 0)
   await button(page, 'Strength').tap()
+  await expect(file(page)).toHaveCount(0)
   await hr(page).fill('128')
   await expect(hr(page)).toHaveValue('128')
   expect(scans).toBe(0)
+}
+
+test('Ordinary app supports manual entry without starting the reader', async ({ page, visit, baseURL }) => {
+  await manualEntry(page, visit, new URL(baseURL!).origin, true)
 })
 
-// The opt-in is a separate private Vite instance. Never alter the ordinary
-// server, send fixtures to a deployment, or override a browser feature flag.
-if (!readE2eEnv().usesExternalTarget) test.describe('Private run reader', () => {
-  test.describe.configure({ mode: 'default', timeout: 60_000 })
+// Exercise the rollback build on a separate loopback server.
+if (!readE2eEnv().usesExternalTarget) test.describe('Reader disabled', () => {
   let origin: string
   let close: () => Promise<void>
   // eslint-disable-next-line no-empty-pattern
@@ -56,7 +62,7 @@ if (!readE2eEnv().usesExternalTarget) test.describe('Private run reader', () => 
     const port = 5860 + info.parallelIndex
     origin = LOCAL_BASE_URL.replace(':5173', ':' + port)
     const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', String(port),
-      '--strictPort', '--mode', 'run-reader-inspection'], {
+      '--strictPort', '--mode', 'run-reader-off'], {
       env: { PATH: process.env.PATH, HOME: process.env.HOME,
         VITE_SUPABASE_URL: project.url, VITE_SUPABASE_ANON_KEY: project.anonKey },
       stdio: 'ignore',
@@ -67,6 +73,16 @@ if (!readE2eEnv().usesExternalTarget) test.describe('Private run reader', () => 
     expect(server.exitCode).toBeNull()
   })
   test.afterAll(async () => { await close?.() })
+
+  test('Off switch keeps manual run and lift logging with no reader requests', async ({ page, visit }) => {
+    await manualEntry(page, visit, origin, false)
+  })
+})
+
+// Exercise the ordinary app. Keep synthetic uploads on the local server only.
+if (!readE2eEnv().usesExternalTarget) test.describe('Private run reader', () => {
+  test.describe.configure({ mode: 'default', timeout: 60_000 })
+  const origin = LOCAL_BASE_URL
 
   // Watch the whole journey, including failure, Save, navigation and retry.
   // Record only a count. No request body, filename or error value is attached.
@@ -105,11 +121,12 @@ if (!readE2eEnv().usesExternalTarget) test.describe('Private run reader', () => 
     await logRun(page).press('Enter')
     await hr(page).fill('153')
     await form(page).getByLabel('Activity note').fill('Manual')
+    await scanAndDiscard(page, 'jpeg')
     await scan(page, 'png')
-    await expect(form(page).getByText(/Linked session.*2023-12-26/)).toBeVisible()
+    await expect(screenshotDate(page)).not.toBeChecked()
     await expect(hr(page)).toHaveValue('153')
-    await form(page).getByLabel('Choose performed date').selectOption('use')
-    await confirm(page)
+    await expect(form(page).getByText(/Linked session.*2023-12-26/)).toBeVisible()
+    await screenshotDate(page).check()
     await expect(apply(page)).toBeDisabled()
     const choice = form(page).getByLabel('Choose average heart rate')
     await choice.selectOption('use')
@@ -145,9 +162,10 @@ if (!readE2eEnv().usesExternalTarget) test.describe('Private run reader', () => 
     await page.reload()
     await logRun(page).tap()
     await expect(hr(page)).toHaveValue('154')
+    await scanAndDiscard(page, 'png')
     await scan(page, 'jpeg')
+    await expect(screenshotDate(page)).toHaveCount(0)
     await form(page).getByLabel('Choose average heart rate').selectOption('use')
-    await confirm(page)
     await apply(page).tap()
     await button(page, 'Save details').tap()
     await expect(form(page)).toHaveCount(0)
@@ -155,8 +173,8 @@ if (!readE2eEnv().usesExternalTarget) test.describe('Private run reader', () => 
     await previous(page).tap()
     await edit(page, 'Track session').tap()
     await expect(hr(page)).toHaveValue('145')
+    await scanAndDiscard(page, 'jpeg')
     await scan(page, 'png')
-    await confirm(page)
     await apply(page).tap()
     await hr(page).fill('155')
     await button(page, 'Save details').tap()
@@ -213,6 +231,51 @@ if (!readE2eEnv().usesExternalTarget) test.describe('Private run reader', () => 
     expect(data.requests).toHaveLength(0)
   })
 
+  test('Protected reader accepts only the local language asset and reads small paired rows', async ({ page, visit }) => {
+    const data = await past(page, origin)
+    await visit(origin + progress)
+    await add(page).tap()
+    const language = origin + '/ocr/v7/eng.traineddata.gz'
+    let denied = 0
+    let redirects = 0
+    let granted = 0
+    await page.route(origin + '/reader-sign-in', route => { redirects++; return route.abort() })
+    await page.route(language, async route => {
+      const req = route.request()
+      if (await req.headerValue('cookie') !== 'reader_test=synthetic') {
+        denied++
+        return route.fulfill({ status: 302, headers: { Location: '/reader-sign-in' } })
+      }
+      expect(req.method()).toBe('GET')
+      expect(req.postData()).toBeNull()
+      expect(await req.headerValue('referer')).toBeNull()
+      granted++
+      await route.continue()
+    })
+    await choose(page)
+    await expect(form(page).getByRole('status')).toContainText('unavailable')
+    expect(denied).toBe(1)
+    expect(redirects).toBe(0)
+    await page.context().addCookies([{ name: 'reader_test', value: 'synthetic', httpOnly: true, url: language }])
+    for (const format of ['jpeg', 'png']) {
+      await scan(page, format, 'paired')
+      await expect(screenshotDate(page)).toHaveCount(0)
+      await apply(page).tap()
+      await expect(performed(page)).toHaveAccessibleName(/Dec 25/)
+      await form(page).getByLabel('Run type').selectOption('tempo')
+      await expect(form(page).getByRole('status')).toContainText('Suggestions applied.')
+      for (const [label, value] of [['Time', '25:10'], ['Distance', '5'], ['Avg cadence', '172'],
+        ['Avg pace', '5:02'], ['Avg HR', '145']]) {
+        await expect(form(page).getByLabel(label, { exact: true })).toHaveValue(value)
+      }
+      await button(page, 'Cancel').tap()
+      await expect(form(page)).toHaveCount(0)
+      await add(page).tap()
+    }
+    expect(granted).toBe(2)
+    expect(data.requests).toHaveLength(0)
+  })
+
   test('Past run can discard, revise purpose and exclude a suggested value before Save', async ({ page, visit }) => {
     const data = await past(page, origin)
     await visit(origin + progress)
@@ -226,13 +289,11 @@ if (!readE2eEnv().usesExternalTarget) test.describe('Private run reader', () => 
     await expect(hr(page)).toHaveValue('151')
     await expect(form(page).getByLabel('Time', { exact: true })).toHaveValue('')
     await scan(page, 'jpeg')
-    await form(page).getByLabel('Choose performed date').selectOption('use')
+    await screenshotDate(page).check()
     await form(page).getByLabel('Choose average heart rate').selectOption('keep')
-    await confirm(page)
     await form(page).getByRole('checkbox', { name: /Use average cadence/ }).uncheck()
     await type.selectOption('long')
-    await expect(apply(page)).toBeDisabled()
-    await form(page).getByRole('checkbox', { name: /Confirm run type/ }).check()
+    await expect(apply(page)).toBeEnabled()
     await apply(page).tap()
     expect(data.requests).toHaveLength(0)
     await button(page, 'Save activity').tap()
@@ -253,11 +314,17 @@ if (!readE2eEnv().usesExternalTarget) test.describe('Private run reader', () => 
     await visit(origin + progress)
     await add(page).tap()
     await scan(page, 'jpeg')
-    await form(page).getByLabel('Choose performed date').selectOption('use')
-    await expect(apply(page)).toBeDisabled()
-    await form(page).getByLabel('Run type').selectOption('tempo')
-    await confirm(page)
+    await screenshotDate(page).check()
+    await expect(apply(page)).toBeEnabled()
     await apply(page).tap()
+    await expect(performed(page)).toHaveAccessibleName(/Dec 24/)
+    await expect(form(page).getByLabel('Run type')).toHaveValue('')
+    await expect(form(page).getByRole('status')).toContainText('Choose a run type to save.')
+    await button(page, 'Save activity').tap()
+    await expect(form(page).getByRole('alert')).toContainText('Choose a run type.')
+    expect(data.requests).toHaveLength(0)
+    await form(page).getByLabel('Run type').selectOption('tempo')
+    await expect(form(page).getByRole('status')).toHaveCount(0)
     await expect(hr(page)).toHaveValue('145')
     let requests = 0
     page.on('worker', () => requests++)
@@ -300,17 +367,15 @@ if (!readE2eEnv().usesExternalTarget) test.describe('Private run reader', () => 
       await expect(runCheck(page)).toBeChecked()
       await logRun(page).tap()
       await scan(page, 'png')
-      await form(page).getByLabel('Choose performed date').selectOption('keep')
-      await confirm(page)
+      await expect(screenshotDate(page)).not.toBeChecked()
       await apply(page).tap()
       await button(page, 'Save details').tap()
       await expect(form(page)).toHaveCount(0)
       await visit(origin + progress)
       await add(page).tap()
       await scan(page, 'jpeg')
-      await form(page).getByLabel('Choose performed date').selectOption('use')
+      await screenshotDate(page).check()
       await form(page).getByLabel('Run type').selectOption('tempo')
-      await confirm(page)
       await apply(page).tap()
       const attempts: unknown[] = []
       await page.route('**/rest/v1/rpc/mutate_hyrox_activity*', async route => {
@@ -374,21 +439,23 @@ async function past(page: Page, origin: string) {
 const metrics = { elapsedSeconds: 1510, distance: 5, distanceUnit: 'km', cadenceSpm: 172,
   paceSeconds: 302, paceUnit: 'km', hr: 145 }
 
-async function confirm(page: Page) {
-  await form(page).getByRole('checkbox', { name: /Confirm date/ }).check()
-  await form(page).getByRole('checkbox', { name: /Confirm run type/ }).check()
-}
-
 // Generate only in memory, without sending pixels or recognition output to the test runner.
 async function choose(page: Page, format = 'png', kind = 'run') {
   await file(page).evaluate(async (input: HTMLInputElement, { format, kind }) => {
-    const canvas = new OffscreenCanvas(960, 760)
+    const canvas = kind === 'paired' ? new OffscreenCanvas(600, 1100) : new OffscreenCanvas(960, 760)
     const ctx = canvas.getContext('2d')!
     ctx.fillStyle = 'white'
     ctx.fillRect(0, 0, canvas.width, canvas.height)
     ctx.fillStyle = 'black'
     ctx.font = '48px Arial'
-    if (kind !== 'blank') {
+    if (kind === 'paired') {
+      ctx.font = '32px Arial'
+      const rows = [['Outdoor Run'], ['Workout Details'], ['Workout Time', 'Distance'],
+        ['25:10', '5 km'], ['Active Calories', 'Total Calories'], ['221 CAL', '269 CAL'],
+        ['Avg. Cadence', 'Avg. Pace'], ['172 SPM', '5:02 / km'], ['Avg. Heart Rate'], ['145 BPM'],
+        ['Splits'], ['PRIVATEQUARTZ']]
+      rows.forEach((row, i) => row.forEach((cell, j) => ctx.fillText(cell, 25 + j * 295, 65 + i * 83)))
+    } else if (kind !== 'blank') {
       const lines = [kind === 'wrong' ? 'Cycling' : 'Outdoor Run', 'Date: 2023-12-24',
         'Workout Time: 25:10', 'Distance: 5 km', 'Average Cadence: 172 spm',
         'Average Pace: 5:02 / km', 'Average Heart Rate: 145 bpm', 'PRIVATEQUARTZ']
@@ -403,8 +470,13 @@ async function choose(page: Page, format = 'png', kind = 'run') {
   await expect(file(page)).toHaveValue('')
 }
 
-async function scan(page: Page, format: string) {
-  const activity = { leaked: false, errors: 0, workers: 0, stopped: 0, requests: 0 }
+async function scanAndDiscard(page: Page, format: string) {
+  await scan(page, format)
+  await button(page, 'Discard suggestions').tap()
+}
+
+async function scan(page: Page, format: string, kind = 'run') {
+  const activity = { unexpected: [] as string[], errors: 0, workers: 0, stopped: 0, requests: 0 }
   page.on('pageerror', () => activity.errors++)
   page.on('worker', worker => {
     activity.workers++
@@ -414,19 +486,21 @@ async function scan(page: Page, format: string) {
   page.on('request', req => {
     const url = new URL(req.url())
     if (!reading) return
-    if (url.origin !== locationOrigin || req.method() !== 'GET' || url.search ||
+    if (url.origin !== locationOrigin || req.method() !== 'GET' || url.search || req.postDataBuffer() !== null ||
         !/^\/ocr\/v7\/(reader\.js|worker\.min\.js|tesseract-core-lstm\.wasm\.js|eng\.traineddata\.gz)$/.test(url.pathname)) {
-      activity.leaked = true
+      // Keep the failure diagnosable without storing URLs or payloads.
+      activity.unexpected.push((url.origin === locationOrigin ? 'local ' : 'external ') + req.resourceType())
     }
     activity.requests++
   })
   const locationOrigin = new URL(page.url()).origin
   await expect(button(page, 'Upload screenshot')).toBeVisible()
-  await choose(page, format)
+  await choose(page, format, kind)
   await expect(apply(page)).toBeVisible({ timeout: 20000 })
   reading = false
+  await expect(form(page).getByRole('checkbox', { name: /Confirm (date|run type)/ })).toHaveCount(0)
   await expect.poll(() => activity.stopped).toBe(1)
-  expect(activity).toEqual({ leaked: false, errors: 0, workers: 1, stopped: 1, requests: 4 })
+  expect(activity).toEqual({ unexpected: [], errors: 0, workers: 1, stopped: 1, requests: 4 })
   await checkStorage(page)
 }
 
