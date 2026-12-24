@@ -18,7 +18,7 @@
  * the successful checks flicker back to pending, which would be the boot screen
  * lying about work it already has in hand.
  */
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 
 import { useAuth } from './auth-context'
 import {
@@ -55,14 +55,19 @@ function checkFrom<T>(state: QueryState<T>, detail: (data: T) => string): BootCh
 }
 
 export function useAppBoot(): AppBoot {
-  const { status } = useAuth()
+  const { status, user } = useAuth()
   // Only a signed-in visitor has any of this to read. The queries are disabled
   // rather than skipped, so the hooks below are unconditional and a session
   // that settles mid-boot starts them without a remount.
   const initializing = status === 'authenticated'
 
   const profile = useProfileQuery(initializing)
-  const history = useHistoryQuery(initializing)
+  // History is an initialization check. Once the router has the screen, a
+  // workout write must invalidate history without tearing down the editor.
+  // Retain only the check detail, never rows, and discard it on owner change.
+  const [completed, setCompleted] = useState<{ owner: string, history: BootCheck }>()
+  if (completed && (!initializing || completed.owner !== user?.id)) setCompleted(undefined)
+  const history = useHistoryQuery(initializing && !completed)
   const locations = useLocationsQuery(initializing)
   const constraints = useConstraintsQuery(initializing)
 
@@ -84,13 +89,15 @@ export function useAppBoot(): AppBoot {
     }
   }
 
-  return {
-    view: bootView({
-      profile: checkFrom(profile.state, profileDetail),
-      history: checkFrom(history.state, historyDetail),
-      equipment: checkFrom(locations.state, equipmentDetail),
-      constraints: checkFrom(constraints.state, constraintsDetail),
-    }),
-    retry,
+  const historyCheck = completed?.history ?? checkFrom(history.state, historyDetail)
+  const view = bootView({
+    profile: checkFrom(profile.state, profileDetail),
+    history: historyCheck,
+    equipment: checkFrom(locations.state, equipmentDetail),
+    constraints: checkFrom(constraints.state, constraintsDetail),
+  })
+  if (!completed && user && view.status === 'ready') {
+    setCompleted({ owner: user.id, history: historyCheck })
   }
+  return { view, retry }
 }
