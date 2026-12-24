@@ -1,37 +1,26 @@
 import { useSearchParams } from 'react-router-dom'
 import { Button } from '../../design-system/index'
-import { performedWorkout, strengthRevision } from '../../state/hyrox/recipes'
+import { performedWorkout, effectiveStrengthRevision } from '../../state/hyrox/recipes'
 import { hyroxCivilDateSchema, type HyroxActivity } from '../../state/schemas'
 import { Card } from '../../ui/card'
 import { WrittenWorkout } from '../../ui/hyrox/WrittenWorkout'
 import { LoadingView } from '../../ui/view-state'
+import { savedStrengthWorkout } from './assignment'
 import type { Workspace } from './navigation'
 import { useActivities } from './useActivities'
 
 function resolve(id: string, query: URLSearchParams, rows: HyroxActivity[], track: string) {
   const requested = query.getAll('activity')
   const row = rows.find(item => item.id === requested[0])
-  const saved = row?.planned
-  // A linked outside session earns credit without claiming the planned recipe.
-  if (requested.length && (requested.length !== 1 || row?.track_id !== track ||
-    row.actual.modality !== 'strength' || saved?.source !== 'planned' ||
-    saved.component.kind !== 'workout' || saved.component.sessionKind !== 'strength' ||
-    saved.component.strengthId !== id || saved.contentId !== id)) return
-
-  const contentRevision = saved?.contentRevision ?? strengthRevision
+  if (requested.length && (requested.length !== 1 || row?.track_id !== track)) return
+  const workout = row ? savedStrengthWorkout(row)
+    : performedWorkout({ contentId: id, contentRevision: effectiveStrengthRevision })
+  if (!workout || workout.id !== id) return
   for (const name of ['revision', 'contentRevision', 'version']) {
     const values = query.getAll(name)
-    if (values.length > 1 || (values.length && values[0] !== contentRevision)) return
+    if (values.length > 1 || (values.length && values[0] !== workout.contentRevision)) return
   }
-  const component = saved?.component
-  if (component?.kind === 'workout' && component.sessionKind === 'strength') {
-    const workout = performedWorkout({ contentId: id, contentRevision,
-      doseOverrides: saved?.doseOverrides ?? component.doseOverrides })
-    if (workout?.variant !== component.variant || workout.family !== component.focus ||
-      workout.targetMinutes !== component.chosenMinutes) return
-    return workout
-  }
-  return performedWorkout({ contentId: id, contentRevision })
+  return workout
 }
 
 export function Workout({ owner, track, id, overview, openDay, tab }: Workspace & { id: string }) {

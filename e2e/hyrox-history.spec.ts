@@ -83,8 +83,8 @@ test('@hx-history short phone opens exact archived dose, preserves context and r
   await expect(list).toContainText('Steady')
   await checkA11y()
   await visit(path + '?from=' + track.activation_date)
-  await expect(recipe).toHaveAttribute('data-content-revision', current)
-  await expect(recipe.locator('.hx-dose').first()).toHaveText('3 × 5')
+  await expect(recipe).toHaveAttribute('data-content-revision', current + '-5x5')
+  await expect(recipe.locator('.hx-dose').first()).toHaveText('5 × 5')
   await page.getByRole('button', { name: 'Back to Day' }).tap()
   await expect(page.getByText(/Preparation ended/).first()).toBeVisible()
   for (const url of [path + '?activity=', path + '?activity=' + id + '&activity=' + id,

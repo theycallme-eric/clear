@@ -212,7 +212,7 @@ test('@hx-completion hosted owner completes Both, corrects and restores one cred
     await visit(path + date)
     await expect(logRun(page)).toBeDisabled()
     await expect(logLift(page)).toBeDisabled()
-    await page.getByRole('button', { name: /45 minutes$/ }).tap()
+    await page.getByRole('group', { name: 'Upper push duration' }).getByRole('button', { name: '45 min' }).tap()
     await expect(page.locator('.hx-workout-overview')).toHaveAttribute('data-content-id', 'HXS-UPPER-A-45')
     await liftCheck(page).dblclick()
     await expect(liftCheck(page)).toBeChecked()
