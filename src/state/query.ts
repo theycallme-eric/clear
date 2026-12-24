@@ -176,7 +176,9 @@ export class QueryClient {
       if (!key.startsWith(prefix)) continue
       entry.generation += 1
       entry.started = false
-      this.#publish(entry, LOADING)
+      // An in-flight page is already loading. Give mounted readers a fresh
+      // snapshot so useSyncExternalStore restarts that discarded generation.
+      this.#publish(entry, { status: 'loading' })
     }
   }
 

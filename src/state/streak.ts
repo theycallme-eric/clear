@@ -155,7 +155,6 @@ export function deriveStreak(
   // row does not count still proves there is nothing between it and now.
   const counting = new Set<LocalDay>()
   let oldest: LocalDay | null = null
-  let lastTrainingDay: LocalDay | null = null
 
   for (const session of sessions) {
     const instant = session.completed_at === null ? null : new Date(session.completed_at)
@@ -169,6 +168,16 @@ export function deriveStreak(
     if (!policy.countsForStreak(session)) continue
 
     counting.add(day)
+  }
+  return streakFromDays(counting, today, oldest, policy)
+}
+
+/** Shared calendar walk for timestamp readers and already-civil training dates. */
+export function streakFromDays(
+  counting: ReadonlySet<LocalDay>, today: LocalDay, oldest: LocalDay | null, policy: StreakPolicy,
+): Streak {
+  let lastTrainingDay: LocalDay | null = null
+  for (const day of counting) {
     if (lastTrainingDay === null || day > lastTrainingDay) lastTrainingDay = day
   }
 
