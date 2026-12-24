@@ -53,6 +53,8 @@ import { TrainingProgressReport } from '../ui/training-progress-report'
 import { ActionRow, ListMessage, PhoneFooter } from '../ui/composition'
 import { Select } from '../ui/select'
 import { ViewStateSwitch } from '../ui/view-state'
+import { WeekStrip } from '../ui/week-strip'
+import { useTrainingWeek } from './useTrainingWeek'
 import { Screen } from './Screen'
 import { useOpenHistorySession } from './useOpenHistorySession'
 
@@ -73,6 +75,24 @@ export const HISTORY_EMPTY_ACTION = 'Generate workout'
 /** IA.md §4's out-edge: History is entered from Home and returns there. */
 export const HISTORY_BACK_LABEL = 'Home'
 export const HISTORY_LOAD_MORE_LABEL = 'Load older workouts'
+
+function HistoryWeek() {
+  const { state, refetch } = useTrainingWeek()
+  const days = state.status === 'ready' ? state.data.streak.days : null
+  return (
+    <Card heading="This week" meta={days === null ? null : days ? days + '-day streak' : 'No streak yet.'}>
+      <ViewStateSwitch
+        state={state}
+        loadingLabel="Reading your training week"
+        errorTitle="This week didn’t load"
+        empty={<p>No streak yet.</p>}
+        onRetry={refetch}
+      >
+        {({ week }) => <WeekStrip days={week} label="This week" />}
+      </ViewStateSwitch>
+    </Card>
+  )
+}
 
 export function History() {
   const navigate = useNavigate()
@@ -132,6 +152,7 @@ export function History() {
         {/* One card for the whole collection, as Home's recents are: the
             filter, the rows and each of the other three states are its
             content, so no state brings a second frame and no row is a card. */}
+        <HistoryWeek />
         <TrainingProgressReport />
         <Card heading={HISTORY_LIST_LABEL}>
           {/* The control belongs to a history that exists. With none, there is

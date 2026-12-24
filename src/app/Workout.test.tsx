@@ -43,6 +43,7 @@ import {
   completedSession,
   createFakeSummaryClient,
   fixtureStreak,
+  trainingForStreak,
   type FakeSummaryClient,
 } from '../test/summary-double'
 import {
@@ -229,7 +230,7 @@ async function completing(): Promise<Completing> {
   const router = createMemoryRouter(routes, { initialEntries: ['/'] })
 
   render(
-    <AppProviders {...signedIn({ summary, workout: double.clients })}>
+    <AppProviders {...signedIn({ summary, training: trainingForStreak(summary), workout: double.clients })}>
       <RouterProvider router={router} />
     </AppProviders>,
   )

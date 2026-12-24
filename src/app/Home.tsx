@@ -92,7 +92,6 @@ import {
   daysTrained,
   recentWorkouts,
   sessionDetailPath,
-  weekFromDates,
   type WeekDay,
 } from '../state/home'
 import type { HistorySessionEntry } from '../state/history'
@@ -101,13 +100,11 @@ import { isErr } from '../state/errors'
 import { useQueryClient } from '../state/query'
 import {
   useMarkRestDay,
-  useRestDaysQuery,
 } from '../state/rest-day-queries'
 import {
   REST_DAY_REASONS,
   REST_DAY_REASON_EFFECTS,
   REST_DAY_REASON_LABELS,
-  restDayIndex,
 } from '../state/rest-days'
 import { reviewHandoff } from '../state/review-handoff'
 import type { RestDayReason, SavedWorkoutRow, WorkoutSessionRow } from '../state/schemas'
@@ -116,7 +113,6 @@ import {
   nextWorkout,
   type NextWorkout,
 } from '../state/session-suggestion'
-import { useStreakQuery } from '../state/summary-queries'
 import type { Streak } from '../state/streak'
 import {
   viewEmpty,
@@ -150,8 +146,7 @@ import { useArrivalStagger } from '../ui/motion'
 import { Select } from '../ui/select'
 import { ViewStateSwitch } from '../ui/view-state'
 import { WeekStrip } from '../ui/week-strip'
-import { useTrackDate } from './hyrox/lifecycle-date'
-import { useTrainingRead } from './hyrox/training-read'
+import { useTrainingWeek } from './useTrainingWeek'
 import { ResumableSession } from './ResumableSession'
 import { LoggingOverlay } from '../ui/logging-overlay'
 import { Screen } from './Screen'
@@ -290,7 +285,7 @@ export function Home() {
             fallback={<NextWorkoutEntry query={history} next={next} />}
           />
 
-          <TrainingWeek key={user?.id} owner={user?.id ?? ''} />
+          <TrainingWeek key={user?.id} />
 
           {/* FAV-01: the favorites tab lives beside the recents rather than in
               a screen of its own. Both are lists of workouts the user has
@@ -350,38 +345,10 @@ function RouteAction({ to, children, state }: { to: To; children: ReactNode; sta
  * the strip is *told*: nothing yet, nothing this week, this is what happened,
  * or the read failed and here is the retry.
  */
-function TrainingWeek({ owner }: { owner: string }) {
-  const restDays = useRestDaysQuery()
-  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
-  const today = useTrackDate(timeZone)
-  const marks = useMemo(
-    () =>
-      restDays.state.status === 'ready'
-        ? restDayIndex(restDays.state.data)
-        : null,
-    [restDays.state],
-  )
-  const clock = useMemo(() => ({ now: new Date(), timeZone, marks: marks ?? undefined, today }), [today, timeZone, marks])
-  const query = useTrainingRead(owner, clock)
-  const week = useMemo(
-    () => query.state.status === 'ready' && marks
-      ? weekFromDates(query.state.data.trainedDays, clock.today, marks)
-      : [],
-    [query.state, clock.today, marks],
-  )
-  const trained = daysTrained(week)
+function TrainingWeek() {
+  const { state, refetch, today } = useTrainingWeek()
   const { search } = useLocation()
-
-  const state: ViewState<readonly WeekDay[]> =
-    query.state.status === 'loading' || restDays.state.status === 'loading'
-      ? viewLoading()
-      : query.state.status === 'error'
-        ? viewError(query.state.error)
-        : restDays.state.status === 'error'
-          ? viewError(restDays.state.error)
-        : trained === 0
-          ? viewEmpty()
-          : viewReady(week)
+  const week = state.status === 'ready' ? state.data.week : []
 
   return (
     <Card
@@ -389,30 +356,25 @@ function TrainingWeek({ owner }: { owner: string }) {
       meta={<RouteAction to="/hyrox" state={{ homeSearch: search }}>Open HYROX</RouteAction>}
     >
       <div className="clr-stack clr-stack--tight">
-        <StreakCount />
         <ViewStateSwitch
           state={state}
           loadingLabel="Reading your training week"
           errorTitle="This week didn’t load"
-          onRetry={() => {
-            query.refetch()
-            restDays.refetch()
-          }}
-          empty={
-            <>
-              <WeekStrip days={week} label={WEEK_STRIP_LABEL} />
-              <p style={{ margin: 0 }}>No sessions this week yet.</p>
-            </>
-          }
+          empty={<p>{STREAK_EMPTY}</p>}
+          onRetry={refetch}
         >
-          {/* U19: each day already says itself — tick and word — so the week
-              adds no count of its own beside the streak's. */}
-          {(days) => <WeekStrip days={days} label={WEEK_STRIP_LABEL} />}
+          {({ week, streak }) => (
+            <>
+              <StreakCount streak={streak} />
+              <WeekStrip days={week} label={WEEK_STRIP_LABEL} />
+              {daysTrained(week) === 0 && <p style={{ margin: 0 }}>No sessions this week yet.</p>}
+            </>
+          )}
         </ViewStateSwitch>
         <RestDayControl
           today={week.find((day) => day.isToday)}
           key={today}
-          read={query.state.status === 'ready' ? restDays.state.status : query.state.status}
+          read={state.status}
         />
       </div>
     </Card>
@@ -593,42 +555,16 @@ function RestDayControl({
   )
 }
 
-/**
- * SES-01c's count, on its own read and with its own four states — the same
- * independence the debrief keeps: a streak that did not load must not cost the
- * user the rest of Home. Its rules stay `deriveStreak`'s; HOME-02 is where
- * pauses and rest-day allowances attach to them.
- */
-function StreakCount() {
-  const query = useStreakQuery()
-
-  const state: ViewState<Streak> =
-    query.state.status === 'loading'
-      ? viewLoading()
-      : query.state.status === 'error'
-        ? viewError(query.state.error)
-        : query.state.data.days === 0
-          ? viewEmpty()
-          : viewReady(query.state.data)
-
+function StreakCount({ streak }: { streak: Streak }) {
+  if (!streak.days) return <p style={{ margin: 0 }}>{STREAK_EMPTY}</p>
   return (
-    <ViewStateSwitch
-      state={state}
-      loadingLabel="Reading your streak"
-      errorTitle="Your streak didn’t load"
-      onRetry={query.refetch}
-      empty={<p style={{ margin: 0 }}>{STREAK_EMPTY}</p>}
-    >
-      {(streak) => (
-        <p style={STREAK_STYLE}>
-          <span aria-hidden="true" style={{ display: 'flex' }}>
-            <StreakGlyph size={16} />
-          </span>
-          Current streak: {keepTogether(`${streak.days} ${streak.days === 1 ? 'day' : 'days'}`)}
-          {streak.includesToday ? '' : ', through yesterday'}
-        </p>
-      )}
-    </ViewStateSwitch>
+    <p style={STREAK_STYLE}>
+      <span aria-hidden="true" style={{ display: 'flex' }}>
+        <StreakGlyph size={16} />
+      </span>
+      Current streak: {keepTogether(`${streak.days} ${streak.days === 1 ? 'day' : 'days'}`)}
+      {streak.includesToday ? '' : ', through yesterday'}
+    </p>
   )
 }
 
