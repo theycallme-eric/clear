@@ -1,16 +1,16 @@
 import { useState } from 'react'
-import { Button, Input } from '../../design-system/index'
+import { Input } from '../../design-system/index'
 import type { HyroxActivity } from '../../state/schemas'
 import { Card } from '../../ui/card'
-import { addDays, paceLabel, weekDates } from '../../ui/hyrox/flexible-plan-model'
+import { paceLabel } from '../../ui/hyrox/flexible-plan-model'
 import { TrainingProgress } from '../../ui/hyrox/TrainingProgress'
+import { WeeklyPlan } from '../../ui/hyrox/WeeklyPlan'
 import { Select } from '../../ui/select'
 import { ActivationSummary } from './ActivationSummary'
 import { History } from './History'
 import { CalendarData, type CalendarDataProps } from './CalendarData'
 import type { Workspace } from './navigation'
 import { elapsed, milePace, observation, purpose } from './progress-observations'
-import './progress.css'
 
 export function Progress(props: Workspace) {
   return <div className="hy-stack">
@@ -26,7 +26,6 @@ function Report({ date, overview, track, activities, state }: Workspace & Calend
   const [filter, setFilter] = useState<string>()
   const [from, setFrom] = useState('')
   const [through, setThrough] = useState('')
-  const days = weekDates(date)
   const goal = track.plan.goal?.trim()
   const active = activities.filter(row => !row.voided && row.user_id === track.user_id &&
     (!row.track_id || row.track_id === track.id))
@@ -36,27 +35,15 @@ function Report({ date, overview, track, activities, state }: Workspace & Calend
   const runs = records.filter(row => row.actual.modality === 'run' && purpose(row) === selected)
     .sort((a, b) => a.actual.date.localeCompare(b.actual.date) || a.id.localeCompare(b.id))
 
-  // Credit belongs to the scheduled week even when a measurement falls outside
-  // the date range. Only the calendar's credit rows carry componentId.
-  const credits = new Map(state.activities.map(row => [row.id, row]))
   const observations = records.map(row => {
     const point = observation(row)
     if (purpose(row) !== selected) point.run = undefined
-    const credit = credits.get(row.id)
-    credits.delete(row.id)
-    return { ...point, componentId: credit?.componentId }
+    return point
   })
-  const report = { ...state, activities: [...credits.values(), ...observations] }
 
   return <section aria-label="Weekly and comparable progress" className="hy-stack" style={{ overflowWrap: 'anywhere' }}>
     {goal && <Card heading="Preparation goal"><p>{goal}</p></Card>}
-    <Card heading="Training progress">
-      <div className="hy-stack-tight">
-        <p>Monday {days[0]} – Sunday {days[6]}</p>
-        <Button onClick={() => overview({ date: addDays(date, -7) })}>Previous week</Button>
-        <Button onClick={() => overview({ date: addDays(date, 7) })}>Next week</Button>
-      </div>
-    </Card>
+    <WeeklyPlan date={date} state={state} onDate={date => overview({ date })} />
     <Card heading="Compare logged sessions">
       <div className="hy-stack-tight">
         <p className="hy-note">Choose a run purpose. Dates apply to both runs and loads across all weeks.</p>
@@ -69,9 +56,7 @@ function Report({ date, overview, track, activities, state }: Workspace & Calend
         {!runs.length && <p className="hy-note">No runs match. Change the dates or purpose, or log a run.</p>}
       </div>
     </Card>
-    <div className="hx-progress-charts">
-      <TrainingProgress selected={date} state={report} />
-    </div>
+    <TrainingProgress state={{ ...state, activities: observations }} purposeSelected />
     <p className="hy-note">Use distinct exercise names for per-hand and total loads. The chart converts kg to lb.</p>
     {runs.length > 0 && <Card heading="Run details">
       <div className="hy-stack-tight">{runs.map(row => <Run key={row.id} row={row} />)}</div>

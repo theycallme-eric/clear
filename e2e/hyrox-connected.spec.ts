@@ -165,7 +165,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 480 }
       await expect(page).toHaveURL(url => url.pathname === '/hyrox' && url.searchParams.get('tab') === 'progress')
       const panel = page.getByRole('region', { name: 'Weekly and comparable progress' })
       await expect(panel).toContainText('1 of 1 planned sessions complete')
-      await expect(panel).toContainText('Strength 1/1')
+      await expect(panel).toContainText('Workout 1/1')
       await capture('weekly', panel.getByText('1 of 1 planned sessions complete', { exact: true }))
       await button('Workout history').tap()
       const history = page.getByRole('region', { name: 'Workout history' })
