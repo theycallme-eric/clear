@@ -65,6 +65,7 @@ examples, not complete screen/state coverage. API details live in the linked sou
 | PreparationGuide | [src/ui/preparation-guide.tsx](../../../src/ui/preparation-guide.tsx) | Proposed actual guide component; synthetic movement names and independent optional clock. Data contract remains a design proposal. |
 | PreparationSummary | [src/ui/hyrox/PreparationSummary.tsx](../../../src/ui/hyrox/PreparationSummary.tsx) | Race countdown with required session credit and an optional-only schedule. |
 | QuantitySelector | [src/ui/quantity-selector.tsx](../../../src/ui/quantity-selector.tsx) | Proposed single framed quantity input. Blank differs from an explicit zero; shared by timed-work results. Roomier proportions and framed actions are selected; compact remains a retained specimen. |
+| RangeField | [src/ui/hyrox/TrendControls.tsx](../../../src/ui/hyrox/TrendControls.tsx) | Choose a rolling range or apply inclusive civil dates. |
 | ReviewExerciseRow | [src/ui/review-exercise-row.tsx](../../../src/ui/review-exercise-row.tsx) | The actual Review movement row, extracted unchanged from the screen. Safe in-memory swap controller opens the real empty-state dialog; no account or catalog requests. |
 | RunPrescription | [src/ui/hyrox/RunPrescription.tsx](../../../src/ui/hyrox/RunPrescription.tsx) | Authored distance and zone. |
 | SectionHeader | [src/ui/workout-chrome.tsx](../../../src/ui/workout-chrome.tsx) | Accepted compact section jump/navigation, opt-in only; actual route adoption remains pending. |
@@ -84,6 +85,7 @@ examples, not complete screen/state coverage. API details live in the linked sou
 | ToastHost | [src/ui/toast-host.tsx](../../../src/ui/toast-host.tsx) | The one toast surface, mounted at the app root. These triggers use the real queue, so each toast arrives where a screen’s would, one at a time. |
 | TrainingProgress | [src/ui/hyrox/TrainingProgress.tsx](../../../src/ui/hyrox/TrainingProgress.tsx) | Comparable observations by performed date. |
 | TrainingProgressReport | [src/ui/training-progress-report.tsx](../../../src/ui/training-progress-report.tsx) | Proposed report using synthetic presentation inputs. No adaptation calculation or account data is claimed. |
+| TrendPlot | [src/ui/hyrox/TrendPlot.tsx](../../../src/ui/hyrox/TrendPlot.tsx) | Inspect dated measurements by touch or keyboard. |
 | ViewStateSwitch | [src/ui/view-state.tsx](../../../src/ui/view-state.tsx) | The one mapping from a ViewState onto a screen. The union is closed and the switch exhaustive, so no view using it can render nothing. |
 | WeeklyPlan | [src/ui/hyrox/WeeklyPlan.tsx](../../../src/ui/hyrox/WeeklyPlan.tsx) | Required sessions by scheduled week, split by run and workout. |
 | WeekStrip | [src/ui/week-strip.tsx](../../../src/ui/week-strip.tsx) | Seven data-backed days with written accessible states; today is marked by structure rather than colour alone. |
