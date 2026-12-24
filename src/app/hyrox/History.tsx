@@ -42,6 +42,11 @@ function RecordRow({ row, openDay, openWorkout }: Pick<Workspace, 'openDay' | 'o
         {d.loads.map((load, index) => <p key={index} className="hy-review-small">
           {load.exercise} · {load.load} {load.unit}
         </p>)}
+        {actual.observations.movements?.map((movement, index) => <p key={index} className="hy-review-small">
+          {[movement.exercise, movement.sets && movement.sets + (movement.sets === 1 ? ' set' : ' sets'),
+            movement.load && [movement.load, movement.unit, movement.basis === 'per hand' && movement.basis]
+              .filter(Boolean).join(' ')].filter(Boolean).join(' · ')}
+        </p>)}
         {d.note && <p className="hy-note">{d.note}</p>}
         {recipe && <Button size="sm" variant="quiet"
           onClick={() => openWorkout(recipe, { activity: row.id, back: 'progress' })}>

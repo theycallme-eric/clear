@@ -75,8 +75,8 @@ async function local(page: Page, baseURL: string, today = dateKey) {
 }
 
 
-export async function provision(client: ReturnType<typeof backend.client>, ids: string[]) {
-  const email = 'clear-e2e-' + namespaceId() + '-hx15-' + randomUUID().slice(0, 10) + '@example.com'
+export async function provision(client: ReturnType<typeof backend.client>, ids: string[], task: 'hx15' | 'hx16' = 'hx15') {
+  const email = 'clear-e2e-' + namespaceId() + '-' + task + '-' + randomUUID().slice(0, 10) + '@example.com'
   const { id } = await client.ensureConfirmedUser(email)
   ids.push(id)
   const { accessToken, refreshToken, userId } = await client.mintSession(email)
