@@ -78,10 +78,6 @@ function Editor(props: DaySlotProps & { finish: (refresh: boolean) => void }) {
   const request = prepare(track, day, draft, mutationId)
   const [lastField, setLastField] = useState<string>()
   const issue = changed && typeof request === 'string' ? request : ''
-  const invalid = useRef<HTMLParagraphElement>(null)
-  useLayoutEffect(() => {
-    invalid.current?.scrollIntoView({ block: 'nearest' })
-  }, [issue, lastField])
   const suggested = scheduled && !locked ? split(track, day, draft, records) : undefined
   const outside = records.filter(a => a.user_id === owner && !a.voided && !a.track_id && a.actual.date === day)
 
@@ -189,7 +185,7 @@ function Editor(props: DaySlotProps & { finish: (refresh: boolean) => void }) {
                 min={track.activation_date} max={addDays(track.plan.raceDate, -1)}
                 label={'Scheduled date for ' + title} value={date} disabled={locked}
                 onChange={value => update(entry, { date: value })} />
-              {issue && lastField === c.id && <p role="alert" ref={invalid} className="hy-feedback">{issue}</p>}
+              {issue && lastField === c.id && <p role="alert" className="hy-feedback">{issue}</p>}
               <span className="hy-review-small">Original {c.originalScheduledDate ?? day} · Scheduled {date}</span>
             </>}
             {added && c.kind === 'run' && <>
