@@ -1,0 +1,19 @@
+# TASK-029 · #879 · Run trends by purpose
+
+Base d51b0a4e. On the assigned task branch connect Progress Runs to all dated observations of one purpose, with five metrics, sparse baselines, inspection and corrections. The task-owned record satisfies the daily journal requirement.
+
+Read the current Progress and calendar/activity read path, shared selectors and series, earlier task notes and isolated mobile harness. npm ci --no-audit --no-fund installed 276 packages. Added hyrox-run-trends.spec.ts first, with hx29 task provisioning. Next verify the failing route, adapt earlier date interactions and implement. No hosted operations.
+
+## Implementation
+
+- Progress uses CalendarData's complete authenticated HYROX pages and projectTraining to select current activity heads, including performed dates before activation. [inferred] Any current owner run can enter its exact purpose series. Preserve the original purpose helper's planned fallback and unclassified legacy bucket. The schedule continues to own weekly credit.
+- SegmentedChoice switches between Runs and the existing exercise load series. RangeField owns the same date choice on both. RunTrends uses TrendPlot and the measured-first milePace helper. Original units and notes are available in Run details. Time and pace read in minutes and seconds. Inspection is immediate. The selector, disclosure and date dialog inherit their existing motion and reduced motion. Gallery states cover mixed runs and empty history.
+- For owner UAT, hyrox-progress now exercises the slider and HR baseline, custom dates and Strength selection instead of the former table, static HR image and inline date fields. Moved the synthetic clock to the last performed date of that same week so the fixture no longer claims future performances. hyrox-weekly selects and verifies the same retained date via the range dialog. No saved-value assertions dropped.
+- npm run typecheck first rejected findLast for this compile target. Switched to a reversed copy and find. node scripts/gallery-index.mjs and node scripts/gallery-index.mjs --check generated and verified 89 entries. npm run typecheck passed. npm test -- src/test/design-system-097-deprecations.test.ts src/test/design-system-0.9.7.test.tsx src/dev/gallery-registry.test.tsx passed 36/36.
+- All Playwright commands ran under V2 with-lock with a synthetic invalid frontend origin, intercepted locally. First node_modules/.bin/playwright test --project=mobile hyrox-run-trends.spec.ts executed after implementation due to lock waiting. Both local tests hit an ambiguous Date range label shared by a dialog and the select. Scoped to the combobox and repeated, two passed and the isolated hosted case skipped in 4.5s. node_modules/.bin/playwright test --project=mobile hyrox-progress.spec.ts -g "paused week" passed 1/1 in 4.8s. Added further latest-value and single-day custom range assertions.
+
+## Result
+
+The strengthened focused run timed out waiting for the shared lock at 120 seconds before tests started. Retried node_modules/.bin/playwright test --project=mobile hyrox-run-trends.spec.ts through the same wrapper. Two local cases passed in 5.9s including a 320 × 480 scaled phone, inset, reduced motion, accessibility, keyboard and touch, latest context and retained custom range. One hosted case skipped because the worker has no test credentials. npm run lint passed with 172 warnings and zero errors. Wrapped the Strength range in its own grid so a custom date button stays beneath its selector. npm run typecheck and git diff --check passed after this adjustment.
+
+No hosted, GitHub, schema or deployment changes. No open product decision. Next action is controller verification with all three cases and no skips, including peer isolation, correction, undo, restore and fresh sign-in. The controller owns the full suite, build and checks for the refreshed weekly journey. Physical phone appearance and gesture acceptance remain with Eric.

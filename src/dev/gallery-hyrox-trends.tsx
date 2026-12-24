@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { customRange, preset, type TrendRange } from '../ui/hyrox/trend-series'
 import { RangeField } from '../ui/hyrox/TrendControls'
+import type { HyroxActivity } from '../state/schemas'
+import { RunTrends } from '../ui/hyrox/RunTrends'
 import { TrendPlot } from '../ui/hyrox/TrendPlot'
 
 const today = '2026-12-23'
@@ -36,3 +38,22 @@ export function SingleTrend() {
   return <TrendPlot label="Body weight" unit="lb" range={preset('all', today)}
     read={{ status: 'ready', pages: [[{ id: 'a', date: '2026-12-20', value: 171.7 }]] }} />
 }
+
+function RunExamplePlot({ empty = false }: { empty?: boolean }) {
+  const [range, setRange] = useState(() => preset('all', today))
+  const run = (date: string, observations: HyroxActivity['actual']['observations']): HyroxActivity => ({
+    id: date, user_id: 'sample', revision: 1, voided: false, track_id: null, component_id: null, planned: null,
+    actual: { date, modality: 'run', title: 'Trail', observations: { purpose: 'Easy', ...observations } },
+  })
+  return <div className="hy-stack-tight">
+    <RunTrends range={range} dateControl={<RangeField range={range} today={today} onChange={setRange} />}
+      activities={empty ? [] : [
+        run('2026-11-01', { distance: 5, distanceUnit: 'km', elapsedSeconds: 1650 }),
+        run('2026-11-15', { hr: 140, purpose: 'Tempo' }),
+        run('2026-12-10', { paceSeconds: 480, paceUnit: 'mi', cadenceSpm: 165, hr: 144 }),
+      ]} />
+  </div>
+}
+
+export function MixedRuns() { return <RunExamplePlot /> }
+export function NoRuns() { return <RunExamplePlot empty /> }
