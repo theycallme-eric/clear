@@ -18,7 +18,9 @@ export function observation(row: HyroxActivity): Activity {
   const { title, date, modality, observations: o } = row.actual
   return {
     id: row.id, title, date, modality: modality === 'run' || modality === 'strength' ? modality : 'other',
-    loads: o.loads,
+    loads: [...(o.loads ?? []), ...(o.movements ?? []).flatMap(m => m.load && m.unit ? [{
+      exercise: m.exercise + ' · ' + m.basis, load: m.load, unit: m.unit,
+    }] : [])],
     run: modality === 'run' ? { purpose: 'other', pace: milePace(o), hr: o.hr } : undefined,
   }
 }

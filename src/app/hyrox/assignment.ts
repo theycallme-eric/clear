@@ -47,6 +47,11 @@ export function durationChoice(component: Adjustable, minutes: Minutes): Adjusta
 // effective recipe. Older activities retain their original dose and revision.
 export function savedStrengthWorkout(row: HyroxActivity) {
   const saved = row.planned
+  if (!saved && !row.track_id && row.actual.modality === 'strength' && row.actual.recipe) {
+    const { id, contentRevision, plannedMinutes } = row.actual.recipe
+    const workout = performedWorkout({ contentId: id, contentRevision })
+    return workout?.targetMinutes === plannedMinutes ? workout : undefined
+  }
   if (saved?.source !== 'planned' || row.actual.modality !== 'strength') return
   const component = saved.component
   if (component.kind !== 'workout' || component.sessionKind !== 'strength' ||
