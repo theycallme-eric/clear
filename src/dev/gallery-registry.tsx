@@ -2153,6 +2153,16 @@ export const GALLERY_ENTRIES: readonly GalleryEntry[] = [
     ],
   },
   {
+    component: 'RunTrends',
+    requirement: 'REQ-029',
+    module: 'src/ui/hyrox/RunTrends.tsx',
+    summary: 'Compare run measurements by purpose across performed dates.',
+    specimens: [
+      { state: 'Measured and derived pace', Render: hyrox.MixedRuns },
+      { state: 'No runs', Render: hyrox.NoRuns },
+    ],
+  },
+  {
     component: 'TrendPlot',
     requirement: 'REQ-028',
     module: 'src/ui/hyrox/TrendPlot.tsx',

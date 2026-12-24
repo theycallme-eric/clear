@@ -9,4 +9,4 @@ export { EmptyProgress, OptionalWeek, ProgressExample, WeeklyExample } from './g
 export { ActivityChoice, DurationChoice, LockedDuration, TrendChoice, WeightChoice } from './gallery-hyrox-choice'
 export { PerformedDate, RaceDate } from './gallery-hyrox-date'
 export { OptionalPreparation, PartialPreparation } from './gallery-hyrox-overview'
-export { PresetWindow, CustomWindow, DatedTrend, SingleTrend } from './gallery-hyrox-trends'
+export { PresetWindow, CustomWindow, DatedTrend, SingleTrend, MixedRuns, NoRuns } from './gallery-hyrox-trends'
