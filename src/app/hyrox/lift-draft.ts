@@ -15,6 +15,8 @@ export interface LiftRow {
   extra: boolean
   sets: string
   weight: string
+  // Draft only. Keep the exact text from before a unit switch until the next edit.
+  originalWeight?: string
   unit: 'lb' | 'kg'
   basis: HyroxMovement['basis']
   suggested?: boolean
