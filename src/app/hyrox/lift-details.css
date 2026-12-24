@@ -69,3 +69,8 @@
     gap: var(--spacing-200);
   }
 }
+.hx-copy-load {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+.hx-copy-load button { white-space: normal; }

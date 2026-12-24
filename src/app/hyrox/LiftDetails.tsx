@@ -7,6 +7,7 @@ import { SetEffortChoice } from '../../ui/set-effort'
 import { ActivityLogDialog, type LogProps, type LogResult } from './ActivityLogDialog'
 import { correctionRequest, saveActivity } from './activity-store'
 import { savedStrengthWorkout } from './assignment'
+import { CopyLoad } from './CopyLoad'
 import { MovementWeight } from './MovementWeight'
 import { liftCatalog, liftDetails, liftDraft, liftRow, movementKey, rebaseLift, type LiftDraft, type LiftRow } from './lift-draft'
 import './lift-details.css'
@@ -16,6 +17,7 @@ type Fields = Parameters<NonNullable<LogProps<LiftDraft>['movements']>>[0]
 export function LiftFields({ draft, patch, disabled }: Fields) {
   const [expanded, setExpanded] = useState(false)
   const { rows } = draft
+  const review = useRef<LiftRow | null>(null)
   const available = liftCatalog.filter(item => !rows.some(r => movementKey(r.movement) === movementKey(item)))
   const planned = rows.filter(r => !r.extra)
   function field(row: LiftRow, index: number) {
@@ -40,7 +42,17 @@ export function LiftFields({ draft, patch, disabled }: Fields) {
       </div>
       <Input label="Sets" aria-label={name + ' sets'} inputMode="numeric" value={row.sets}
         placeholder={String(row.target ?? '–')} onChange={sets => update({ sets, suggested: false })} />
-      {row.basis ? <MovementWeight row={row} update={update} /> : <span className="hy-review-small">Bodyweight</span>}
+      {row.basis ? <MovementWeight row={row} update={update} inputRef={input => {
+        if (input && review.current === row) {
+          review.current = null
+          input.focus()
+        }
+      }} /> : <span className="hy-review-small">Bodyweight</span>}
+      <CopyLoad source={row} rows={rows} onCopy={(next, first) => {
+        review.current = first
+        setExpanded(true)
+        patch({ rows: next })
+      }} />
       {row.extra && <Button variant="quiet" size="sm" aria-label={'Remove ' + name}
         onClick={() => patch({ rows: rows.filter(r => r !== row) })}>Remove</Button>}
     </div>
