@@ -1,5 +1,6 @@
 import { Chip } from '../../design-system/index'
 import { strengthCatalog } from '../../state/hyrox/recipes'
+import { SegmentedChoice } from '../../ui/SegmentedChoice'
 import { FOCUS_LABELS } from '../../ui/hyrox/flexible-plan-model'
 import type { ScheduledComponent } from './calendar'
 
@@ -18,16 +19,20 @@ export function EditPlanStrength({ value, change, disabled }: {
   }
   return <>
     <span className="hy-label">Focus</span>
-    <div className="hy-choices">{(['upper', 'lower', 'full_body'] as const).map(focus =>
+    <div className="hy-choices" role="group" aria-label="Focus">{(['upper', 'lower', 'full_body'] as const).map(focus =>
       <Chip key={focus} disabled={disabled} selected={value.focus === focus}
         onClick={() => choose({ focus })}>{FOCUS_LABELS[focus]}</Chip>)}</div>
     <span className="hy-label">Variation</span>
-    <div className="hy-choices">{(['A', 'B', 'C'] as const).map(variant =>
+    <div className="hy-choices" role="group" aria-label="Variation">{(['A', 'B', 'C'] as const).map(variant =>
       <Chip key={variant} disabled={disabled} selected={value.variant === variant}
         onClick={() => choose({ variant })}>{variant}</Chip>)}</div>
     <span className="hy-label">Duration</span>
-    <div className="hy-choices">{([30, 45, 60] as const).map(chosenMinutes =>
-      <Chip key={chosenMinutes} disabled={disabled} selected={value.chosenMinutes === chosenMinutes}
-        onClick={() => choose({ chosenMinutes })}>{chosenMinutes} min</Chip>)}</div>
+    <SegmentedChoice<Strength['chosenMinutes']>
+      label={FOCUS_LABELS[value.focus] + ' · ' + value.variant + ' duration'}
+      options={[{ value: 30, label: '30 min' }, { value: 45, label: '45 min' }, { value: 60, label: '60 min' }]}
+      value={value.chosenMinutes}
+      disabled={disabled}
+      onChange={chosenMinutes => choose({ chosenMinutes })}
+    />
   </>
 }
