@@ -268,7 +268,18 @@ export async function seed(client) {
       },
     ])
 
+    await client.insertRows('training_contexts', [{
+      id: user.id,
+      user_id: user.id,
+      kind: 'session_summary',
+      context_key: 'standing-summary',
+      policy_version: 'standing-test',
+    }])
+
     // The profile cascade owns cleanup. A new PR namespace gets its own users.
+    await client.insertRows('body_weights', [{
+      user_id: user.id, measured_on: '2026-01-01', amount: 68.25, unit: 'kg',
+    }])
     const start = new Date()
     const today = start.toISOString().slice(0, 10)
     const raceDate = new Date(start.getTime() + 86400000).toISOString().slice(0, 10)

@@ -64,11 +64,11 @@ import { useHistoryQuery } from '../state/history-queries'
 import { daysTrained, weekStrip, type WeekDay } from '../state/home'
 import { useQueryClient } from '../state/query'
 import { restDayMarks, useRestDaysQuery } from '../state/rest-day-queries'
+import { useTrainingWeek } from './useTrainingWeek'
 import type { Streak } from '../state/streak'
 import {
   completedSessionQueryKey,
   useCompletedSessionQuery,
-  useStreakQuery,
   useSummaryClient,
 } from '../state/summary-queries'
 import {
@@ -370,16 +370,16 @@ function NotRecorded() {
  * would have made one failure into two.
  */
 function StreakStat() {
-  const query = useStreakQuery()
+  const query = useTrainingWeek()
 
   const state: ViewState<Streak> =
     query.state.status === 'loading'
       ? viewLoading()
       : query.state.status === 'error'
         ? viewError(query.state.error)
-        : query.state.data.days === 0
+        : query.state.data.streak.days === 0
           ? viewEmpty()
-          : viewReady(query.state.data)
+          : viewReady(query.state.data.streak)
 
   if (state.status === 'ready') {
     const streak = state.data

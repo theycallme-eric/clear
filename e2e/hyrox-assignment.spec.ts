@@ -7,6 +7,7 @@ import { expect, test } from './fixtures'
 import { backend } from './support/backend'
 
 const revision = 'draft-2026-12-21-bench'
+const effective = revision + '-5x5'
 const run = {
   kind: 'run', id: 'run', title: 'Track session', purpose: 'speed', targetMinutes: 32, targetKm: 5,
   effort: 'Steady effort', display: {
@@ -26,7 +27,7 @@ const practice = {
 } as const
 const race = { kind: 'workout', sessionKind: 'race', id: 'race' } as const
 const day = '/hyrox/day/2023-12-'
-const button = (page: Page, minutes: number) => page.getByRole('button', { name: new RegExp(minutes + ' minutes$') })
+const button = (page: Page, minutes: number) => page.getByRole('button', { name: minutes + ' min', exact: true })
 const workout = (page: Page) => page.locator('.hx-workout-overview')
 
 async function fixture(page: Page, baseURL: string, skin: 'clear' | 'mono' = 'clear') {
@@ -61,6 +62,20 @@ async function fixture(page: Page, baseURL: string, skin: 'clear' | 'mono' = 'cl
     }
     expect(request.url()).toContain('/rpc/mutate_hyrox_activity')
     const edit: HyroxActivityMutation = request.postDataJSON().p_request
+    if (edit.action === 'record') {
+      expect(edit.link).toEqual({ source: 'planned', trackId: track.id, trackRevision: track.revision, componentId: 'lift' })
+      expect(edit.userId).toBe(track.user_id)
+      const component = track.plan.days[0].components[1]
+      if (component.kind !== 'workout' || component.sessionKind !== 'strength') throw Error('Expected lift')
+      const { recipe, ...actual } = edit.actual
+      data.activities.push({
+        id: edit.id, user_id: track.user_id, track_id: track.id, component_id: component.id, revision: 1, voided: false,
+        planned: { source: 'planned', component, date: track.plan.days[0].date, contentRevision: track.plan.contentRevision,
+          contentId: component.strengthId, doseOverrides: component.doseOverrides },
+        actual, strength_extension: { recipe },
+      })
+      return route.fulfill({ headers, json: { mutationId: edit.mutationId, replayed: false } })
+    }
     expect(edit).toMatchObject({
       action: 'edit', userId: track.user_id, trackId: track.id, trackRevision: track.revision, voids: [],
     })
@@ -84,7 +99,7 @@ test('@hx-assignment Both opens inline, keeps the saved dose through retry and r
   }
   const rows = workout(page).locator('.hx-movement')
   await expect(rows.first()).toContainText('AnchorBarbell bench press')
-  await expect(rows.first()).toContainText('1 × 5')
+  await expect(rows.first()).toContainText('5 × 5')
   await expect(rows.nth(1)).toContainText('1 × 8–12')
   await expect(rows.last()).toContainText('Dead bug')
   await expect(workout(page)).not.toContainText(/Easy carry|Controlled familiar load/)
@@ -99,11 +114,15 @@ test('@hx-assignment Both opens inline, keeps the saved dose through retry and r
   await page.getByRole('button', { name: /retry/i }).tap()
   await expect(workout(page)).toHaveAttribute('data-content-id', 'HXS-UPPER-A-30')
   expect(data.edits[1]).toEqual(data.edits[0])
-  await button(page, 45).press('Enter')
+  await button(page, 30).focus()
+  await page.keyboard.press('Tab')
+  await expect(button(page, 45)).toBeFocused()
+  await page.keyboard.press('Enter')
   await expect(workout(page)).toHaveAttribute('data-content-id', 'HXS-UPPER-A-45')
+  await expect(button(page, 45)).toBeFocused()
   await page.reload()
   await expect(button(page, 45)).toHaveAttribute('aria-pressed', 'true')
-  await expect(rows.first()).toContainText('1 × 5')
+  await expect(rows.first()).toContainText('5 × 5')
   await expect(rows.last()).toContainText('2 × 6–8 per side')
   await checkA11y()
   await button(page, 60).tap()
@@ -120,16 +139,102 @@ test('@hx-assignment changing duration and reloading preserves the authored stre
   data.track.plan.days[0].components[1] = { ...strength, doseOverrides }
   await visit(day + '26')
   const bench = workout(page).locator('.hx-movement').first()
-  await expect(bench).toContainText('3 × 5')
+  await expect(bench).toContainText('5 × 5')
   for (const minutes of [30, 60]) {
     await button(page, minutes).tap()
     await expect(button(page, minutes)).toHaveAttribute('aria-pressed', 'true')
     await page.reload()
-    await expect(bench).toContainText(minutes === 30 ? '2 × 5' : '3 × 5')
+    await expect(bench).toContainText('5 × 5')
     await expect(workout(page)).not.toContainText('Easy carry')
     expect(data.track.plan.days[0].components[1]).toMatchObject({ chosenMinutes: minutes, doseOverrides })
     await checkA11y()
   }
+})
+
+test('@hx-assignment Upper C has one primary target in Day and inline Workouts on a short phone', async ({
+  page, baseURL, visit, checkA11y,
+}) => {
+  const data = await fixture(page, baseURL!, 'mono')
+  data.track.plan.days[0].components[1] = { ...strength, variant: 'C', strengthId: 'HXS-UPPER-C-60' }
+  await page.setViewportSize({ width: 320, height: 480 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await visit(day + '26')
+  await page.addStyleTag({ content: `
+    :root { --label-xs-size: 18px !important }
+    .clr-shell__content { --shell-inset-top: 24px !important; --shell-inset-bottom: 32px !important }
+  ` })
+  const group = page.getByRole('group', { name: 'Upper push duration' })
+  await expect(group.getByRole('button')).toHaveText(['30 min', '45 min', '60 min'])
+  // The global reduced-motion rule resolves all transitions in 0.01 ms.
+  const fill = group.locator('.clr-segmented__fill')
+  expect(await fill.evaluate(node => parseFloat(getComputedStyle(node).transitionDuration))).toBeLessThanOrEqual(0.00001)
+  await expect(page.locator('.clr-shell__content')).toHaveCSS('--shell-inset-bottom', '32px')
+  const overview = workout(page)
+  const rows = overview.locator('.hx-movement')
+  async function verify(minutes: number, sets: number, secondary: number) {
+    await expect(overview).toHaveAttribute('data-content-id', 'HXS-UPPER-C-' + minutes)
+    await expect(overview).toHaveAttribute('data-content-revision', effective)
+    await expect(overview.getByText(sets + ' working sets · One pass', { exact: true })).toBeVisible()
+    await expect(rows.first()).toHaveText('AnchorBent-over barbell row5 × 5')
+    await expect(overview.getByText('5 × 5', { exact: true })).toHaveCount(1)
+    await expect(rows.nth(1)).toHaveText('Dumbbell bench press' + secondary + ' × 8–12')
+    await expect(page.getByRole('main')).not.toContainText(/Try \+2 sets|\bCurrent\b/i)
+    await rows.last().scrollIntoViewIfNeeded()
+    await expect(rows.last()).toBeInViewport()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  }
+  for (const [minutes, sets] of [[60, 16], [30, 9], [45, 14]]) {
+    await button(page, minutes).tap()
+    await expect(button(page, minutes)).toHaveAttribute('aria-pressed', 'true')
+    await verify(minutes, sets, 1)
+    await expect(overview.locator('.hx-practice')).toHaveCount(0)
+  }
+  await checkA11y()
+  await visit('/hyrox?tab=workouts&family=upper&variation=C&minutes=30')
+  await verify(30, 10, 2)
+  for (const [minutes, sets] of [[45, 16], [60, 18]]) {
+    await page.getByRole('button', { name: /Upper body · C ·/ }).tap()
+    await page.getByRole('button', { name: 'Upper body C ' + minutes + ' minutes' }).tap()
+    await verify(minutes, sets, 3)
+  }
+  await expect(overview.locator('.hx-practice')).toHaveCount(1)
+  await checkA11y()
+})
+
+test('@hx-assignment checkoff locks the chosen dose with no actual sets and preserves earlier bench snapshots', async ({
+  page, baseURL, visit, checkA11y,
+}) => {
+  const data = await fixture(page, baseURL!)
+  await visit(day + '26')
+  await button(page, 45).tap()
+  const id = 'HXS-UPPER-A-45'
+  await expect(workout(page)).toHaveAttribute('data-content-id', id)
+  const check = page.getByRole('checkbox', { name: 'Upper push complete' })
+  await check.tap()
+  await expect(check).toBeChecked()
+  expect(data.activities).toEqual([expect.objectContaining({
+    actual: { title: 'Upper push', date: '2023-12-26', modality: 'strength', observations: {} },
+    strength_extension: { recipe: { id, contentRevision: effective, plannedMinutes: 45 } },
+  })])
+  await page.reload()
+  await expect(button(page, 45)).toHaveCount(0)
+  await expect(workout(page)).toHaveAttribute('data-content-revision', effective)
+  const doses = workout(page).locator('.hx-dose')
+  await expect(doses.first()).toHaveText('5 × 5')
+  await expect(doses.nth(1)).toHaveText('1 × 8–12')
+  await checkA11y()
+  const [row] = data.activities as { id: string, strength_extension?: unknown }[]
+  await visit('/hyrox/workout/' + id + '?activity=' + row.id)
+  await expect(workout(page)).toHaveAttribute('data-content-revision', effective)
+  await expect(doses.first()).toHaveText('5 × 5')
+  delete row.strength_extension
+  await page.reload()
+  await expect(workout(page)).toHaveAttribute('data-content-revision', revision)
+  await expect(doses.first()).toHaveText('1 × 5')
+  await visit(day + '26')
+  await expect(check).toBeChecked()
+  await expect(doses.first()).toHaveText('1 × 5')
+  await expect(button(page, 30)).toHaveCount(0)
 })
 
 test('@hx-assignment stale duration cannot overwrite a newer assignment', async ({ page, baseURL, visit }) => {
@@ -319,16 +424,29 @@ test('@hx-assignment hosted owner changes both doses, peer cannot see or overwri
       { components: [run, { ...strength, chosenMinutes: 45, strengthId: 'HXS-UPPER-A-45' }] },
       { components: [{ ...practice, hybridId: 'practice-30' }] }, { components: [race] },
     ] } }])
-    const result = await client.rpcAs('mutate_hyrox_activity', { p_request: {
-      userId: owner.user.id, mutationId: randomUUID(), action: 'record', id: randomUUID(),
-      actual: { date, title: 'Press', modality: 'strength', observations: {} },
-      link: { source: 'planned', trackId, trackRevision: 3, componentId: strength.id },
-    } }, owner.accessToken)
-    expect(result.ok).toBe(true)
+    await visit('/hyrox/day/' + date)
+    const check = page.getByRole('checkbox', { name: 'Upper push complete' })
+    await check.tap()
+    await expect(check).toBeChecked()
+    const records = await client.selectAs('hyrox_activities', { track_id: 'eq.' + trackId }, owner.accessToken)
+    expect(records.status).toBe(200)
+    expect(records.body).toMatchObject([{
+      planned: { contentRevision: revision, contentId: 'HXS-UPPER-A-45', doseOverrides: strength.doseOverrides },
+      strength_extension: { recipe: { id: 'HXS-UPPER-A-45', contentRevision: effective, plannedMinutes: 45 } },
+    }])
+    const [record] = records.body as { id: string, actual: { observations: unknown }, strength_extension: object }[]
+    expect(record.actual.observations).toEqual({})
+    expect(record.strength_extension).not.toHaveProperty('movements')
     await visit('/hyrox/day/' + date)
     await expect(workout(page)).toHaveAttribute('data-content-id', 'HXS-UPPER-A-45')
-    await expect(workout(page).locator('.hx-movement').first()).toContainText('1 × 5')
+    await expect(workout(page).locator('.hx-movement').first()).toContainText('5 × 5')
     await expect(button(page, 30)).toHaveCount(0)
+    await expect(workout(page)).toHaveAttribute('data-content-revision', effective)
+    await expect(workout(page).locator('.hx-dose').nth(1)).toHaveText('1 × 8–12')
+    await visit('/hyrox/workout/HXS-UPPER-A-45?activity=' + record.id)
+    await expect(workout(page)).toHaveAttribute('data-content-revision', effective)
+    await expect(workout(page).locator('.hx-dose').first()).toHaveText('5 × 5')
+    await expect(workout(page).locator('.hx-dose').nth(1)).toHaveText('1 × 8–12')
     await checkA11y()
   } finally {
     await Promise.all(ids.map(id => client.deleteUser(id)))

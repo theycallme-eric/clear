@@ -48,7 +48,10 @@ export type Prescription<M extends Movement = Movement> = {
 // Keep both gallery archives verbatim, including their original unbound rows.
 const current: Prescription<BoundMovement>[] = bench
 const archive: Prescription[] = [...catalog, ...barbell]
+// Prepared plans still identify the source catalog. New prescriptions have
+// their own revision so an existing completion never gains the new dose.
 export const strengthRevision = 'draft-2026-12-21-bench'
+export const effectiveStrengthRevision = 'draft-2026-12-21-bench-5x5'
 
 type StrengthEntry = ScheduleCatalog['strength'][number] & { minutes: Assignment['chosenMinutes'] }
 export const strengthCatalog: readonly StrengthEntry[] = current.map(recipe => ({
@@ -73,8 +76,19 @@ function prescribe<M extends Movement>(recipe: Prescription<M> | undefined, dose
   return result
 }
 
+function fiveByFive(recipe: Prescription<BoundMovement> | undefined, dose?: Assignment['doseOverrides']) {
+  const workout = prescribe(recipe, dose)
+  if (!workout) return
+  // In the reviewed bench recipes the first main slot is the designated
+  // barbell lift. Preparation is separate and only this slot overrides caps.
+  workout.contentRevision = effectiveStrengthRevision
+  workout.main[0].sets = 5
+  workout.main[0].reps = '5'
+  return workout
+}
+
 export function assignedWorkout(assignment: Assignment) {
-  return prescribe(current.find(recipe =>
+  return fiveByFive(current.find(recipe =>
     recipe.contentRevision === strengthRevision && recipe.id === assignment.strengthId &&
     recipe.family === assignment.focus && recipe.variant === assignment.variant &&
     recipe.targetMinutes === assignment.chosenMinutes
@@ -88,6 +102,11 @@ export function performedWorkout(saved: {
   doseOverrides?: Assignment['doseOverrides']
 }) {
   if (!saved.contentId || !saved.contentRevision) return
+  if (saved.contentRevision === effectiveStrengthRevision) {
+    return fiveByFive(current.find(recipe =>
+      recipe.contentRevision === strengthRevision && recipe.id === saved.contentId
+    ), saved.doseOverrides)
+  }
   const source: Prescription[] = saved.contentRevision === strengthRevision ? current : archive
   return prescribe(source.find(recipe =>
     recipe.id === saved.contentId && recipe.contentRevision === saved.contentRevision

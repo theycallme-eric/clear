@@ -2594,12 +2594,42 @@ export const hyroxTrackSchema = z.object({
 })
 export type HyroxTrack = z.infer<typeof hyroxTrackSchema>
 
+// The performed recipe may differ from the linked plan's source revision.
+export const hyroxRecipeSchema = z.strictObject({
+  id: hyroxId, contentRevision: hyroxId, plannedMinutes: hyroxDuration,
+})
+
+// Only confirmed facts belong here. Keep prescribed ranges and timed targets
+// verbatim. Never infer sets or loads from a target or a display name.
+export const hyroxMovementSchema = z.strictObject({
+  exerciseId: hyroxId, exercise: hyroxText, variant: hyroxText.optional(), modifier: hyroxText.optional(), equipment: hyroxText,
+  sets: z.int().positive().optional(),
+  load: z.number().positive().optional(), unit: z.enum(['lb', 'kg']).optional(),
+  basis: z.enum(['total', 'per hand']).optional(),
+  prescribed: z.strictObject({ text: hyroxText, assumed: z.literal(true) }).optional(),
+}).refine(row => row.load !== undefined
+  ? row.unit !== undefined && row.basis !== undefined
+  : row.sets !== undefined && row.unit === undefined && row.basis === undefined,
+  'Include completed sets or a load with its unit and basis')
+
+export type HyroxMovement = z.infer<typeof hyroxMovementSchema>
+const strengthFields = {
+  effort: setEffortSchema.optional(),
+  movements: z.array(hyroxMovementSchema).nonempty().optional(),
+}
+const strengthExtension = z.strictObject({
+  recipe: hyroxRecipeSchema.optional(), ...strengthFields,
+}).refine(value => value.recipe !== undefined || value.effort !== undefined || value.movements !== undefined)
+
+const hyroxSummaryRate = z.int().positive()
 const hyroxObservations = z.strictObject({
+  ...strengthFields,
   elapsedSeconds: z.number().positive().optional(),
   distance: z.number().positive().optional(), distanceUnit: z.enum(['km', 'mi']).optional(),
   // User-entered seconds per named distance. Never persist a derived pace.
   paceSeconds: z.number().positive().optional(), paceUnit: z.enum(['km', 'mi']).optional(),
-  hr: z.int().positive().optional(), purpose: hyroxText.optional(), note: hyroxText.optional(),
+  cadenceSpm: hyroxSummaryRate.optional(), hr: hyroxSummaryRate.optional(),
+  purpose: hyroxText.optional(), note: hyroxText.optional(),
   loads: z.array(z.strictObject({
     exercise: hyroxText, unit: z.enum(['lb', 'kg']), load: z.number().positive(),
   })).optional(),
@@ -2609,9 +2639,15 @@ const hyroxObservations = z.strictObject({
 export const hyroxActualSchema = z.strictObject({
   title: hyroxText, date: hyroxCivilDateSchema,
   modality: z.enum(['run', 'strength', 'hybrid', 'external', 'race', 'other']),
+  recipe: hyroxRecipeSchema.optional(),
   observations: hyroxObservations,
-}).refine(({ modality, observations: o }) => modality === 'run' ||
-  [o.distance, o.paceSeconds, o.hr, o.purpose].every(value => value === undefined), 'Running observations require a run')
+}).refine(({ modality, recipe, observations }) => modality === 'strength' ||
+  [recipe, observations.effort, observations.movements].every(value => value === undefined),
+  'Strength observations require a strength session')
+  .refine(({ modality, observations: o }) => modality === 'run' ||
+  [o.distance, o.paceSeconds, o.cadenceSpm, o.purpose].every(value => value === undefined), 'Running observations require a run')
+  .refine(({ modality, observations }) => observations.hr === undefined || modality === 'run' || modality === 'strength',
+    'Heart rate requires a run or strength session')
 export type HyroxActual = z.infer<typeof hyroxActualSchema>
 
 const hyroxSource = z.enum(['planned', 'outside'])
@@ -2623,7 +2659,14 @@ export const hyroxActivityMutationSchema = z.discriminatedUnion('action', [
     ...hyroxMutation, action: z.literal('record'), id: z.uuid(), actual: hyroxActualSchema,
     link: z.strictObject({ ...hyroxScheduleHead, componentId: hyroxId, source: hyroxSource }).optional(),
   }),
-  z.strictObject({ ...hyroxMutation, ...hyroxVersion, action: z.literal('correct'), actual: hyroxActualSchema }),
+  // A client that edits the full summary can explicitly remove a metric.
+  // Omitting the version preserves fields a legacy editor cannot display.
+  z.strictObject({
+    ...hyroxMutation, ...hyroxVersion, action: z.literal('correct'),
+    actual: hyroxActualSchema.safeExtend({
+      summaryVersion: z.literal(2).optional(), strengthVersion: z.literal(1).optional(),
+    }).refine(a => a.strengthVersion === undefined || a.modality === 'strength'),
+  }),
   z.strictObject({ ...hyroxMutation, ...hyroxVersion, action: z.literal('void') }),
   z.strictObject({ ...hyroxMutation, ...hyroxVersion, action: z.literal('restore') }),
   z.strictObject({
@@ -2634,7 +2677,15 @@ export const hyroxActivityMutationSchema = z.discriminatedUnion('action', [
 export type HyroxActivityMutation = z.infer<typeof hyroxActivityMutationSchema>
 export const hyroxActivityAckSchema = z.strictObject({ mutationId: z.uuid(), replayed: z.boolean() })
 
+// Keep the strict legacy actual separate on disk. Combine just the fields
+// the old client cannot read, before handing the row to any activity consumer.
+const hyroxSummaryExtension = z.union([
+  z.strictObject({ cadenceSpm: hyroxSummaryRate }),
+  z.strictObject({ hr: hyroxSummaryRate }),
+])
 export const hyroxActivitySchema = z.object({
+  summary_extension: hyroxSummaryExtension.nullish(),
+  strength_extension: strengthExtension.nullish(),
   ...hyroxVersion, user_id: z.uuid(), voided: z.boolean(), actual: hyroxActualSchema,
   track_id: z.uuid().nullable(), component_id: hyroxId.nullable(),
   planned: z.strictObject({
@@ -2646,4 +2697,41 @@ export const hyroxActivitySchema = z.object({
 }).refine(row => row.planned
   ? row.track_id !== null && row.component_id === row.planned.component.id
   : row.track_id === null && row.component_id === null, 'Inconsistent activity link')
+  .transform(({ summary_extension: summary, strength_extension: strength, ...row }, ctx) => {
+    const { modality, observations } = row.actual
+    if (summary && ('cadenceSpm' in summary
+      ? modality !== 'run' || observations.cadenceSpm !== undefined
+      : modality !== 'strength' || observations.hr !== undefined)) {
+      ctx.addIssue({ code: 'custom', message: 'Inconsistent summary extension' })
+      return z.NEVER
+    }
+    if (strength && (modality !== 'strength' || row.actual.recipe !== undefined ||
+      observations.effort !== undefined || observations.movements !== undefined)) {
+      ctx.addIssue({ code: 'custom', message: 'Inconsistent strength extension' })
+      return z.NEVER
+    }
+    const { recipe, ...fields } = strength ?? {}
+    const actual: HyroxActual = {
+      ...row.actual, ...(recipe && { recipe }), observations: { ...observations, ...summary, ...fields },
+    }
+    return { ...row, actual }
+  })
 export type HyroxActivity = z.infer<typeof hyroxActivitySchema>
+
+// A measurement belongs to a civil day independently of any plan or activity.
+const weightFields = { amount: z.number().positive(), unit: z.enum(['lb', 'kg']) }
+const weightInput = { ...weightFields, userId: z.uuid(), date: hyroxCivilDateSchema }
+export const weightMutationSchema = z.discriminatedUnion('action', [
+  z.strictObject({ ...weightInput, action: z.literal('insert') }),
+  z.strictObject({ ...weightInput, action: z.literal('correct'), revision: z.int32().positive() }),
+])
+export const weightReadingSchema = z.object({
+  ...weightFields, user_id: z.uuid(), measured_on: hyroxCivilDateSchema,
+  revision: z.int32().positive(), updated_at: timestamp,
+})
+export const weightRangeSchema = z.strictObject({
+  userId: z.uuid(), from: hyroxCivilDateSchema.optional(), to: hyroxCivilDateSchema.optional(),
+}).refine(({ from, to }) => !from || !to || from <= to)
+export type WeightMutation = z.infer<typeof weightMutationSchema>
+export type WeightReading = z.infer<typeof weightReadingSchema>
+export type WeightRange = Omit<z.infer<typeof weightRangeSchema>, 'userId'>

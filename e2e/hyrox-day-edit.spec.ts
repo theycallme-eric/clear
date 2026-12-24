@@ -8,7 +8,7 @@ import { backend } from './support/backend'
 const date = (day: string, n: number) => new Date(Date.parse(day) + n * 86400000).toISOString().slice(0, 10)
 const run = { id: 'easy', kind: 'run', targetMinutes: 20, purpose: 'Easy' }
 const strength = { id: 'lift', kind: 'workout', sessionKind: 'strength', focus: 'upper', variant: 'A',
-  chosenMinutes: 30, strengthId: 'HXS-UPPER-A-30' }
+  chosenMinutes: 30, strengthId: 'HXS-UPPER-A-30', doseOverrides: { mainSetsCap: 2, omitOptionalPractice: true } }
 function schedule(today: string) {
   return {
     version: 1, contentRevision: 'draft-2026-12-21-bench', preparedForStartDate: today,
@@ -22,6 +22,11 @@ function schedule(today: string) {
   }
 }
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const dateLabel = (value: string) => new Date(value).toLocaleDateString('en-US', {
+  timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric', year: 'numeric',
+})
+const calendarDay = (page: Page, value: string) => page.getByRole('group', { name: 'Calendar picker' })
+  .getByRole('button', { name: dateLabel(value), exact: true })
 const today = '2025-04-01'
 const path = '/hyrox/day/' + today
 async function fixture(page: Page, baseURL: string) {
@@ -55,24 +60,52 @@ test('@hx-day-edit split previews, blocked dates, cancellation, keyboard and sta
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const { attempts, row } = await fixture(page, baseURL!)
   await visit(path)
-  const edit = button(page, 'Edit plan')
+  await page.addStyleTag({ content: `
+    .hx-plan-dialog[open] {
+      --label-xs-size: 16px !important;
+      --label-sm-size: 18px !important;
+      --edit-safe-top: 28px !important;
+      --edit-safe-bottom: 34px !important;
+    }
+  ` })
+  const edit = button(page, 'Edit day')
   const save = button(page, 'Save changes')
   await edit.tap()
   await expect(button(page, 'Cancel')).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(page.getByRole('dialog').locator(':focus')).toHaveCount(1)
   const target = page.getByLabel(/Scheduled date for Run/)
-  await target.fill(date(today, 2))
+  const dialog = page.getByRole('dialog', { name: 'Edit day' })
+  await expect(target).toHaveCSS('font-size', '18px')
+  await expect(dialog).toHaveCSS('--edit-safe-bottom', '34px')
+  await target.tap()
+  await expect(calendarDay(page, today)).toBeFocused()
+  await expect(calendarDay(page, date(today, 4))).toBeDisabled()
+  await expect(button(page, 'Next month')).toBeDisabled()
+  await page.keyboard.press('ArrowRight')
+  await expect(calendarDay(page, date(today, 1))).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(target).toBeFocused()
+  await expect(target).toHaveText(dateLabel(today))
+  await target.press('Enter')
+  await calendarDay(page, date(today, 2)).tap()
   await expect(page.getByRole('alert')).toContainText(/already/)
   await expect(save).toBeDisabled()
-  await target.fill(date(today, 4))
-  await expect(page.getByRole('alert')).toContainText(/date/i)
+  await expect(page.getByRole('alert')).toBeInViewport()
+  await expect(target).toBeInViewport()
+  await expect(target).toBeFocused()
+  await expect(target).toHaveText(dateLabel(date(today, 2)))
+  await target.tap()
+  await expect(calendarDay(page, date(today, 4))).toBeDisabled()
+  await page.getByRole('group', { name: 'Calendar picker' }).getByRole('button', { name: 'Cancel' }).tap()
+  await expect(target).toBeFocused()
+  await expect(save).toBeDisabled()
   await page.keyboard.press('Escape')
   await expect(edit).toBeFocused()
   await edit.tap()
-  await expect(target).toHaveValue(today)
+  await expect(target).toHaveText(dateLabel(today))
   await button(page, 'Split day').tap()
-  await expect(target).toHaveValue(date(today, 1))
+  await expect(target).toHaveText(dateLabel(date(today, 1)))
   await checkA11y()
   await button(page, 'Cancel').tap()
   await expect(edit).toBeFocused()
@@ -81,14 +114,28 @@ test('@hx-day-edit split previews, blocked dates, cancellation, keyboard and sta
   await button(page, 'Split day').tap()
   await button(page, 'Lower body').tap()
   await button(page, 'B').tap()
-  await button(page, '45 min').tap()
+  const duration = dialog.getByRole('group', { name: /Lower body · B duration/ })
+  await expect(duration.getByRole('button', { name: '30 min' })).toHaveAttribute('aria-pressed', 'true')
+  const longer = duration.getByRole('button', { name: '45 min' })
+  await longer.press('Space')
+  await expect(longer).toBeFocused()
+  await expect(longer).toHaveAttribute('aria-pressed', 'true')
+  await expect(longer).toBeInViewport()
+  for (const action of [save, button(page, 'Cancel')]) {
+    await expect(action).toBeInViewport({ ratio: 1 })
+    const box = (await action.boundingBox())!
+    expect(box.y + box.height).toBeLessThanOrEqual(480 - 34)
+  }
+  expect((await dialog.boundingBox())!.y).toBeGreaterThanOrEqual(28)
+  expect(await dialog.evaluate(el => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth)).toBe(true)
+  expect(attempts).toEqual([])
   await save.tap()
   await expect(page.getByRole('alert')).toContainText(/retry/i)
   await expect(page.getByRole('alert')).toBeFocused()
   await expect(page.getByRole('alert')).toBeInViewport()
   await page.keyboard.press('Tab')
   await expect(button(page, 'Review latest')).toBeFocused()
-  await expect(target).toHaveValue(date(today, 1))
+  await expect(target).toHaveText(dateLabel(date(today, 1)))
   const resume = await holdRefresh(page)
   await save.tap()
   await expect(edit).toHaveCount(0)
@@ -106,8 +153,11 @@ test('@hx-day-edit rest additions survive a revision conflict and preserve concu
 }) => {
   const { row } = await fixture(page, baseURL!)
   await visit('/hyrox/day/' + date(today, 1))
-  await button(page, 'Edit plan').tap()
+  await button(page, 'Edit day').tap()
   await button(page, 'Add run').tap()
+  await page.getByLabel('Planned minutes').fill('0')
+  await expect(button(page, 'Save changes')).toBeDisabled()
+  await expect(page.getByRole('alert')).toContainText(/run details/)
   await page.getByLabel('Planned minutes').fill('25')
   await button(page, 'Add strength').tap()
   row.revision++
@@ -119,6 +169,7 @@ test('@hx-day-edit rest additions survive a revision conflict and preserve concu
   await button(page, 'Review latest').tap()
   await expect(page.getByRole('dialog')).toContainText('Review your draft')
   await expect(page.getByRole('dialog').getByRole('status')).toBeFocused()
+  await expect(page.getByLabel('Planned minutes')).toHaveValue('25')
   await page.keyboard.press('Shift+Tab')
   await expect(save).toBeFocused()
   await save.tap()
@@ -179,7 +230,7 @@ test('@hx-day-edit hosted undo and move commit once and retain observations', as
       user: { id: user.id, email: user.email },
     }))
     await visit('/hyrox/day/' + today)
-    await button(page, 'Edit plan').tap()
+    await button(page, 'Edit day').tap()
     const target = page.getByLabel(/Scheduled date for Run/)
     await expect(target).toHaveCount(0)
     await expect(button(page, 'Lower body')).toHaveCount(0)
@@ -187,7 +238,9 @@ test('@hx-day-edit hosted undo and move commit once and retain observations', as
     await button(page, 'Lower body').tap()
     await button(page, 'Undo completion').tap()
     await expect(button(page, 'Undo Dance')).toBeDisabled()
-    await target.fill(date(today, 1))
+    await target.tap()
+    if (today.slice(0, 7) !== date(today, 1).slice(0, 7)) await button(page, 'Next month').tap()
+    await calendarDay(page, date(today, 1)).tap()
     await checkA11y()
     expect((await client.selectAs('hyrox_activities', filter, token)).body).toMatchObject(Array(3).fill({ voided: false }))
     await button(page, 'Save changes').tap()
@@ -195,7 +248,7 @@ test('@hx-day-edit hosted undo and move commit once and retain observations', as
     await page.reload()
     await expect(page.getByRole('heading', { name: /Lower body · A/ })).toBeVisible()
     await expect(page.getByRole('heading', { name: /Run · Easy/ })).toHaveCount(0)
-    await button(page, 'Edit plan').tap()
+    await button(page, 'Edit day').tap()
     await button(page, 'Undo Dance').tap()
     await expect(button(page, 'Lower body')).toBeDisabled()
     await button(page, 'Save changes').tap()
@@ -225,7 +278,7 @@ const signedOut = test.extend({
 signedOut('@hx-day-edit signed-out users cannot reach the editor', async ({ visit, page }) => {
   await visit(path)
   await expect(page).toHaveURL('/welcome')
-  await expect(button(page, 'Edit plan')).toHaveCount(0)
+  await expect(button(page, 'Edit day')).toHaveCount(0)
 })
 
 test('@hx-day-edit shared edits apply to one occurrence and respect away dates', async ({
@@ -235,13 +288,16 @@ test('@hx-day-edit shared edits apply to one occurrence and respect away dates',
   Object.assign(row.plan.days[0], { shared: true })
   Object.assign(row.plan, { anchors: [run, strength].map(c => ({ componentId: c.id, date: today })) })
   await visit(path)
-  await button(page, 'Edit plan').tap()
+  await button(page, 'Edit day').tap()
   await expect(page.getByRole('dialog')).toContainText('this occurrence only')
   await expect(button(page, 'Split day')).toHaveCount(0)
-  await page.getByLabel(/Scheduled date for Upper/).fill(date(today, 3))
+  const move = page.getByLabel(/Scheduled date for Upper/)
+  await move.tap()
+  await calendarDay(page, date(today, 3)).tap()
   await expect(page.getByRole('alert')).toContainText(/lifting/)
   await expect(button(page, 'Save changes')).toBeDisabled()
-  await page.getByLabel(/Scheduled date for Upper/).fill(date(today, 1))
+  await move.tap()
+  await calendarDay(page, date(today, 1)).tap()
   await button(page, 'Save changes').tap()
   await expect(page.getByRole('alert')).toContainText(/retry/i)
   await button(page, 'Save changes').tap()
@@ -269,7 +325,7 @@ for (const leave of [false, true]) {
   }) => {
     const { attempts } = await fixture(page, baseURL!)
     await visit(path)
-    const edit = button(page, 'Edit plan')
+    const edit = button(page, 'Edit day')
     await edit.tap()
     await button(page, 'Split day').tap()
     await button(page, 'Save changes').tap()

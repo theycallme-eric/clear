@@ -1,7 +1,33 @@
-.hx-plan-dialog .hx-plan-fields {
-  max-height: min(56dvh, calc(100dvh - 14rem));
-  width: min(100vw - var(--spacing-600) * 3, 22rem);
+/* Leave the title and both actions outside the scrolling region, including
+   when a software keyboard reduces the visual viewport. */
+.hx-plan-dialog[open] {
+  --edit-safe-top: env(safe-area-inset-top);
+  --edit-safe-bottom: env(safe-area-inset-bottom);
+  --edit-gap: var(--spacing-300);
+  inset-block-start: calc(var(--edit-top, 0%) + var(--edit-safe-top));
+  inset-block-end: calc(100% - var(--edit-top, 0%) - var(--edit-height, 100%) + var(--edit-safe-bottom));
+  width: min(100vw - 2 * var(--edit-gap), 26rem);
 }
-.hx-plan-dialog .hx-day-editor {
-  padding: var(--spacing-200);
+
+.hx-plan-dialog > .clr-bleed > .clr-chamfer {
+  min-width: 0 !important;
+  max-height: calc(var(--edit-height, 100dvh) - var(--edit-safe-top) - var(--edit-safe-bottom) - 2 * var(--edit-gap));
+  padding: var(--spacing-400) !important;
+  gap: var(--spacing-300) !important;
 }
+
+.hx-plan-dialog > .clr-bleed > .clr-chamfer > div:has(> .hx-plan-fields) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.hx-plan-dialog .clr-actions { flex-shrink: 0; }
+.hx-plan-dialog .hx-day-editor,
+.hx-plan-dialog .hx-edit-session {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-200);
+  padding-block: var(--spacing-200);
+}
+.hx-plan-dialog .hx-day-editor { padding-inline: var(--spacing-100); }
+.hx-plan-dialog .hy-choices { gap: var(--spacing-100); }

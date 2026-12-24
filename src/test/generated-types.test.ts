@@ -61,6 +61,7 @@ describe('the generated types are current (DATA-03)', () => {
     expect(names).toEqual([
       'block_movement_results',
       'block_results',
+      'body_weights',
       'component_pattern_map',
       'exercise_definitions',
       'exercise_muscle_groups',
@@ -195,6 +196,9 @@ describe('the SQL reader fails loudly rather than quietly (DATA-03)', () => {
       '20261222000033_hyrox_movements.sql',
       '20261222000034_hyrox_track.sql',
       '20261222000035_hyrox_activity.sql',
+      '20261223000036_hyrox_summary.sql',
+      '20261223000037_hyrox_strength.sql',
+      '20261223000038_body_weights.sql',
     ])
   })
 

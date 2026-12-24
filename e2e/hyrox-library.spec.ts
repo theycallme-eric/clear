@@ -69,12 +69,14 @@ for (const [family, label] of Object.entries({ upper: 'Upper body', lower: 'Lowe
         await expect(trigger).toHaveAttribute('aria-expanded', 'false')
         await expect(recipe(page)).toBeVisible()
         await expect(recipe(page)).toHaveAttribute('data-content-id', id)
-        await expect(recipe(page)).toHaveAttribute('data-content-revision', revision)
+        await expect(recipe(page)).toHaveAttribute('data-content-revision', revision + '-5x5')
         await expect(page).toHaveURL('/hyrox?tab=workouts&family=' + family + '&variation=' + variant + '&minutes=' + minutes)
         const rows = [...expected.main, ...expected.accessories, ...expected.arms, expected.core]
+        const total = rows.slice(1).reduce((sum, row) => sum + row.sets, 5)
+        await expect(recipe(page).getByText(total + ' working sets · One pass', { exact: true })).toBeVisible()
         const practice = expected.optionalPractice
         await expect(recipe(page).locator('.hx-movement')).toHaveText([
-          ...rows.map((row, i) => (i ? '' : 'Anchor') + row.name + row.sets + ' × ' + row.reps),
+          ...rows.map((row, i) => i ? row.name + row.sets + ' × ' + row.reps : 'Anchor' + row.name + '5 × 5'),
           ...(practice ? [practice.name + practice.prescription] : []),
         ])
         await trigger.tap()

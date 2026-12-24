@@ -65,7 +65,8 @@ describe('HYROX assignment', () => {
         expect(choice).toEqual({ ...source, chosenMinutes: minutes, strengthId: to.id })
         if (choice?.sessionKind !== 'strength') throw Error('Expected a strength assignment')
         const workout = assignedWorkout(choice)!
-        expect(Math.max(...workout.main.map(m => m.sets))).toBe(Math.min(to.maxSets, r.maxSets))
+        expect(workout.main[0]).toMatchObject({ sets: 5, reps: '5' })
+        expect(Math.max(...workout.main.slice(1).map(m => m.sets))).toBe(Math.min(to.maxSets, r.maxSets))
         expect(workout.optionalPractice).toBeNull()
       }
     }
@@ -94,8 +95,11 @@ describe('HYROX assignment', () => {
       const performed = performedWorkout({
         contentRevision: plan.contentRevision, contentId: saved.strengthId, doseOverrides: saved.doseOverrides,
       })
-      for (const workout of [assignedWorkout(saved), performed]) {
-        expect(workout?.main[0].sets).toBe(Math.min(mainSetsCap, minutes === 30 ? 2 : 3))
+      const assigned = assignedWorkout(saved)!
+      expect(assigned.main[0]).toMatchObject({ sets: 5, reps: '5' })
+      expect(performed?.main[0].sets).toBe(Math.min(mainSetsCap, minutes === 30 ? 2 : 3))
+      for (const workout of [assigned, performed]) {
+        expect(workout?.main[1].sets).toBe(Math.min(mainSetsCap, minutes === 30 ? 2 : 3))
         expect(workout?.optionalPractice).toBeNull()
       }
       expect(saved.doseOverrides).toEqual({ mainSetsCap, omitOptionalPractice: true })

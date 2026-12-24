@@ -2000,10 +2000,20 @@ function SharedCountdownExample() {
 
 export const GALLERY_ENTRIES: readonly GalleryEntry[] = [
   {
+    component: 'PreparationSummary',
+    requirement: 'REQ-005',
+    module: 'src/ui/hyrox/PreparationSummary.tsx',
+    summary: 'Race countdown with required session credit and an optional-only schedule.',
+    specimens: [
+      { state: 'Partial credit', Render: hyrox.PartialPreparation },
+      { state: 'Optional only', Render: hyrox.OptionalPreparation },
+    ],
+  },
+  {
     component: 'FolderTabCard',
     requirement: 'REQ-001',
     module: 'src/ui/folder-tabs.tsx',
-    summary: 'Inset and full bleed, short and long labels.',
+    summary: 'Attached Plan, Workouts and Progress tabs, inset and full bleed, plus long labels.',
     specimens: [
       { state: 'Short labels', Render: hyrox.AttachedExamples },
       { state: 'Long labels and disabled tab', Render: hyrox.LongTabs },
@@ -2023,20 +2033,43 @@ export const GALLERY_ENTRIES: readonly GalleryEntry[] = [
     component: 'PlanCalendar',
     requirement: 'REQ-001',
     module: 'src/ui/hyrox/PlanCalendar.tsx',
-    summary: 'Month and week with day access.',
+    summary: 'Open Day from the summary, month or week. Switch views with the centered date action.',
     specimens: [
       { state: 'Scheduled month', Render: hyrox.CalendarExample },
       { state: 'Week view', Render: hyrox.WeekExample },
     ],
   },
   {
+    component: 'CivilDateField',
+    requirement: 'REQ-004',
+    module: 'src/ui/CivilDateField.tsx',
+    summary: 'Pick a date inline. Performed dates stop at plan-local today. Schedule and race dates follow their own bounds.',
+    specimens: [
+      { state: 'Performed on', Render: hyrox.PerformedDate },
+      { state: 'Future race', Render: hyrox.RaceDate },
+    ],
+  },
+  {
+    component: 'SegmentedChoice',
+    requirement: 'REQ-003',
+    module: 'src/ui/SegmentedChoice.tsx',
+    summary: 'Two or three short choices in one frame. Selection moves the fill and reveals a check, immediately with reduced motion.',
+    specimens: [
+      { state: 'Activity', Render: hyrox.ActivityChoice },
+      { state: 'Duration', Render: hyrox.DurationChoice },
+      { state: 'Narrow trend activity', Render: hyrox.TrendChoice },
+      { state: 'Weigh-in units', Render: hyrox.WeightChoice },
+      { state: 'Locked duration', Render: hyrox.LockedDuration },
+    ],
+  },
+  {
     component: 'MonthCalendar',
     requirement: 'REQ-001',
     module: 'src/ui/hyrox/MonthCalendar.tsx',
-    summary: 'Seven columns with type and completion marks.',
+    summary: 'Seven-column month with assigned dates or an empty plan, type and completion marks.',
     specimens: [
       { state: 'Assigned dates', Render: hyrox.CalendarExample },
-      { state: 'Outside the plan', Render: hyrox.OutsideMonth },
+      { state: 'Empty plan', Render: hyrox.EmptyMonth },
     ],
   },
   {
@@ -2110,10 +2143,80 @@ export const GALLERY_ENTRIES: readonly GalleryEntry[] = [
     ],
   },
   {
+    component: 'RangeField',
+    requirement: 'REQ-028',
+    module: 'src/ui/hyrox/TrendControls.tsx',
+    summary: 'Choose a rolling range or apply inclusive civil dates.',
+    specimens: [
+      { state: '60 days', Render: hyrox.PresetWindow },
+      { state: 'Custom dates', Render: hyrox.CustomWindow },
+    ],
+  },
+  {
+    component: 'BodyWeight',
+    requirement: 'REQ-032 / REQ-034',
+    module: 'src/ui/hyrox/BodyWeight.tsx',
+    summary: 'Log or edit one weight per day in lb or kg and compare measurements in pounds across the selected dates.',
+    specimens: [
+      { state: 'Mixed units and a gap', Render: hyrox.MixedWeights },
+      { state: 'No readings', Render: hyrox.EmptyWeights },
+    ],
+  },
+  {
+    component: 'ExerciseLoads',
+    requirement: 'REQ-031',
+    module: 'src/ui/hyrox/ExerciseLoads.tsx',
+    summary: 'Inspect compatible exercise loads with original units and separate name-only history.',
+    specimens: [
+      { state: 'Mixed units and name-only history', Render: () => <hyrox.StrengthSessions loads /> },
+      { state: 'No exercise loads', Render: hyrox.EmptyStrength },
+    ],
+  },
+  {
+    component: 'StrengthTrends',
+    requirement: 'REQ-030',
+    module: 'src/ui/hyrox/StrengthTrends.tsx',
+    summary: 'Compare strength session time and average heart rate alongside whole-workout effort.',
+    specimens: [
+      { state: 'Strength sessions without loads', Render: hyrox.StrengthSessions },
+      { state: 'No strength sessions', Render: hyrox.EmptyStrength },
+    ],
+  },
+  {
+    component: 'RunTrends',
+    requirement: 'REQ-029',
+    module: 'src/ui/hyrox/RunTrends.tsx',
+    summary: 'Compare run measurements by purpose across performed dates.',
+    specimens: [
+      { state: 'Measured and derived pace', Render: hyrox.MixedRuns },
+      { state: 'No runs', Render: hyrox.NoRuns },
+    ],
+  },
+  {
+    component: 'TrendPlot',
+    requirement: 'REQ-028',
+    module: 'src/ui/hyrox/TrendPlot.tsx',
+    summary: 'Inspect dated measurements by touch or keyboard.',
+    specimens: [
+      { state: 'Cadence with a gap', Render: hyrox.DatedTrend },
+      { state: 'Body weight baseline', Render: hyrox.SingleTrend },
+    ],
+  },
+  {
+    component: 'WeeklyPlan',
+    requirement: 'REQ-027',
+    module: 'src/ui/hyrox/WeeklyPlan.tsx',
+    summary: 'Required sessions by scheduled week, split by run and workout.',
+    specimens: [
+      { state: 'Partial Both day', Render: hyrox.WeeklyExample },
+      { state: 'Optional sessions only', Render: hyrox.OptionalWeek },
+    ],
+  },
+  {
     component: 'TrainingProgress',
     requirement: 'REQ-001',
     module: 'src/ui/hyrox/TrainingProgress.tsx',
-    summary: 'Weekly completion and comparable observations.',
+    summary: 'Comparable observations by performed date.',
     specimens: [
       { state: 'Logged run', Render: hyrox.ProgressExample },
       { state: 'No activities', Render: hyrox.EmptyProgress },

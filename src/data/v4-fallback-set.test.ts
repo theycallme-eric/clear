@@ -353,6 +353,9 @@ describe('AC-V4-020-01 schema compatibility: migrations 31 and 32 stay, and ever
       '20261222000033_hyrox_movements.sql',
       '20261222000034_hyrox_track.sql',
       '20261222000035_hyrox_activity.sql',
+      '20261223000036_hyrox_summary.sql',
+      '20261223000037_hyrox_strength.sql',
+      '20261223000038_body_weights.sql',
     ])
     for (const file of base.filter((name) => name.endsWith('.sql'))) {
       expect(sha256(read(`supabase/migrations/${file}`)), file).toBe(
@@ -397,18 +400,22 @@ describe('AC-V4-020-01 schema compatibility: migrations 31 and 32 stay, and ever
     for (const fn of before.functions) expect(functions.get(fn.name), `function ${fn.name}`).toEqual(fn)
     const known = new Set(before.tables.map((table) => table.name))
     expect(after.tables.map((table) => table.name).filter((name) => !known.has(name))).toEqual([
-      'hyrox_activities', 'hyrox_activity_mutations', 'hyrox_tracks', 'training_contexts',
+      'body_weights', 'hyrox_activities', 'hyrox_activity_mutations', 'hyrox_tracks', 'training_contexts',
     ])
     const knownFunctions = new Set(before.functions.map((fn) => fn.name))
     expect(after.functions.map((fn) => fn.name).filter((name) => !knownFunctions.has(name)).sort()).toEqual([
       'apply_training_context_refresh',
       'complete_session_with_context',
       'complete_setup',
+      'extract_hyrox_strength',
+      'extract_hyrox_summary',
       'guard_hyrox_actual',
       'guard_hyrox_track',
       'mutate_hyrox_activity',
       'mutate_set_observation_with_context',
       'protect_hyrox_credits',
+      'read_body_weights',
+      'save_body_weight',
     ])
   })
 

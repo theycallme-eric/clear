@@ -11,7 +11,7 @@
  * already holds them is exactly the returning user pattern 7 says must not be
  * shown the sequence twice.
  */
-import { screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -82,6 +82,22 @@ describe('REQ-057 · auto-continue on real completion', () => {
     // arrives because the work did.
     expect(await screen.findByText(APP)).toBeInTheDocument()
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('keeps an open editor mounted when a workout write invalidates history after boot', async () => {
+    const cache = new QueryClient()
+    renderWithProviders(
+      <BootGate><input aria-label="Weight" /></BootGate>,
+      bootProviders({ queryClient: cache }),
+    )
+    const weight = await screen.findByLabelText('Weight')
+    await userEvent.type(weight, '22.5')
+    const key = historyQueryKey(FIXTURE_USER_ID, 1)
+    act(() => cache.invalidate(key))
+    expect(cache.getState(key).status).toBe('loading')
+    expect(screen.getByLabelText('Weight')).toBe(weight)
+    expect(weight).toHaveFocus()
+    expect(weight).toHaveValue('22.5')
   })
 
   it('offers nothing to press — a ready app is never behind a keypress', async () => {

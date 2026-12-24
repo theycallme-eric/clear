@@ -1,28 +1,31 @@
 import { useRef, useState } from 'react'
 import { Button, Input } from '../../design-system/index'
-import { ErrorCode } from '../../state/errors'
-import { hyroxActualSchema, type HyroxActivity, type HyroxActivityMutation } from '../../state/schemas'
+import { useQueryClient } from '../../state/query'
+import { hyroxActualSchema, type HyroxActivity } from '../../state/schemas'
 import { Card } from '../../ui/card'
+import { CivilDateField } from '../../ui/CivilDateField'
 import { Select } from '../../ui/select'
 import { ErrorView, LoadingView } from '../../ui/view-state'
-import { withActivities } from './activity-access'
+import { correctionRequest, saveActivity } from './activity-store'
 import type { Workspace } from './navigation'
 import { useActivities } from './useActivities'
 
 interface Controls {
+  today: string
   disabled: boolean
   onBusy: (busy: boolean) => void
 }
 
-function Correction({ record, disabled, onBusy, reload }: Controls & {
+function Correction({ record, today, disabled, onBusy, reload }: Controls & {
   record: HyroxActivity, reload: (saved: boolean) => void,
 }) {
+  const client = useQueryClient()
   const [date, setDate] = useState(record.actual.date)
   const [note, setNote] = useState(record.actual.observations.note ?? '')
   const [error, setError] = useState('')
   const [conflict, setConflict] = useState(false)
   const [saving, setSaving] = useState(false)
-  const intent = useRef<HyroxActivityMutation | null>(null)
+  const intent = useRef<ReturnType<typeof correctionRequest> | null>(null)
   const changed = date !== record.actual.date || note !== (record.actual.observations.note ?? '')
   const retry = 'Couldn’t confirm your correction. Check your connection and try again.'
 
@@ -33,18 +36,18 @@ function Correction({ record, disabled, onBusy, reload }: Controls & {
     else delete observations.note
     const actual = hyroxActualSchema.safeParse({ ...record.actual, date, observations })
     if (!actual.success) return setError('Check the activity date and enter a note of up to 20,000 characters or clear it.')
-    const request = intent.current ??= {
-      action: 'correct', mutationId: crypto.randomUUID(), userId: record.user_id,
-      id: record.id, revision: record.revision, actual: actual.data,
-    }
+    const request = intent.current ??= correctionRequest(record, actual.data)
     setError('')
     setSaving(true)
     onBusy(true)
     try {
-      const result = await withActivities(record.user_id, activities => activities.save(request))
-      if (result.ok) reload(true)
-      else if (result.error.code === ErrorCode.PERSISTENCE_CONFLICT) setConflict(true)
-      else setError(retry)
+      const result = await saveActivity(client, record.user_id, request)
+      if (!result.ok) setError(retry)
+      else if (result.value.conflict) setConflict(true)
+      else {
+        intent.current = null
+        reload(true)
+      }
     } catch {
       setError(retry)
     } finally {
@@ -54,7 +57,8 @@ function Correction({ record, disabled, onBusy, reload }: Controls & {
   }
   return (
     <>
-      <Input label="Activity date" type="date" value={date} disabled={disabled || saving || conflict}
+      <CivilDateField label="Activity date" kind="performed" today={today} value={date}
+        disabled={disabled || saving || conflict}
         onChange={value => { intent.current = null; setError(''); setDate(value) }} />
       <Input label="Activity note" multiline rows={2} value={note} disabled={disabled || saving || conflict}
         onChange={value => { intent.current = null; setError(''); setNote(value) }} />
@@ -89,9 +93,9 @@ export function LifecycleCorrection({ owner, track, ...controls }: Controls & Pi
             <Select label="Recorded session" value={record.id} disabled={busy || controls.disabled}
               options={records.map(r => ({ value: r.id, label: r.actual.date + ' · ' + r.actual.title }))}
               onChange={value => { setId(value); setSaved(false) }} />
-            <Correction key={record.id} record={record} disabled={controls.disabled}
+            <Correction today={controls.today} key={record.id} record={record} disabled={controls.disabled}
               onBusy={value => { setBusy(value); controls.onBusy(value); if (value) setSaved(false) }}
-              reload={success => { setSaved(success); refetch() }} />
+              reload={success => { setSaved(success); if (!success) refetch() }} />
           </>}
       </div>
     </Card>

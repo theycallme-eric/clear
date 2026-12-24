@@ -1,0 +1,12 @@
+.hy-trend {
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+.hy-trend:focus-visible {
+  outline: var(--focus-ring-width) solid var(--text-selected);
+  outline-offset: var(--spacing-100);
+}
+.hy-trend-value {
+  color: var(--text-card-header);
+  font: var(--font-weight-bold) var(--heading-h4-size)/1.1 var(--font-data);
+}

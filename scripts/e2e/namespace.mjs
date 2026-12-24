@@ -205,6 +205,7 @@ export function rowSelector(table, slot, userId) {
       return { workout_exercise_id: `eq.${FIXTURE_IDS.workoutExercise[slot]}` }
     case 'load_anchors':
       return { user_id: `eq.${userId}` }
+    case 'body_weights':
     case 'hyrox_activities':
     case 'hyrox_activity_mutations':
     case 'hyrox_tracks':
@@ -325,6 +326,7 @@ export function forgedRow(table, slot, userId) {
       session_count: 1,
       last_session_date: '2026-01-01',
     },
+    body_weights: { user_id: userId, measured_on: '2026-01-02', amount: 68.125, unit: 'kg' },
     hyrox_tracks: { user_id: userId },
     hyrox_activities: { user_id: userId, id: userId },
     hyrox_activity_mutations: { user_id: userId, mutation_id: userId },

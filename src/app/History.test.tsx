@@ -75,12 +75,13 @@ function recordingHistory(
     if (limits.length === 1 && first !== undefined) return first()
     return ok({ sessions: rows.slice(0, limit), hasMore: rows.length > limit })
   }
-  return { limits, history: { page } }
+  return { limits, history: { page }, rows: [...rows] }
 }
 
 function renderHistory(history: Partial<HistoryClient>, historyRows?: WorkoutSessionRow[]) {
   const workout = createWorkoutDouble({ session: null, history, historyRows })
-  return renderApp(['/history'], signedIn({ workout: workout.clients }))
+  const training = async () => ok({ sessions: historyRows ?? [], activities: [] })
+  return renderApp(['/history'], signedIn({ workout: workout.clients, training }))
 }
 
 function historyList() {
@@ -95,11 +96,13 @@ function historyCard(): HTMLElement {
   return body
 }
 
-/** One card, one accent bar, and nothing card-shaped inside it. */
-function expectOneCard() {
+/** Separate week and collection cards, one accent bar each, with no nesting. */
+function expectSeparateWeekAndCollection() {
   const main = screen.getByRole('main')
-  expect(main.querySelectorAll('.clr-card')).toHaveLength(1)
-  expect(main.querySelectorAll('.clr-card__bar')).toHaveLength(1)
+  const week = within(main).getByRole('heading', { name: 'This week' }).closest('.clr-card')
+  expect(week).not.toContainElement(historyCard())
+  expect(main.querySelectorAll('.clr-card')).toHaveLength(2)
+  expect(main.querySelectorAll('.clr-card__bar')).toHaveLength(2)
   expect(main.querySelectorAll('.clr-card .clr-card')).toHaveLength(0)
 }
 
@@ -156,7 +159,7 @@ describe('History route', () => {
     const recording = recordingHistory(sessionRows(2), async () =>
       err(createError(ErrorCode.NETWORK_OFFLINE)),
     )
-    renderHistory(recording.history)
+    renderHistory(recording.history, recording.rows)
 
     expect(await screen.findByText(HISTORY_ERROR_TITLE)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Retry' }))
@@ -390,7 +393,7 @@ describe('History route', () => {
     const user = userEvent.setup()
     const rows = sessionRows(HISTORY_PAGE_SIZE + 1)
     const recording = recordingHistory(rows)
-    renderHistory(recording.history)
+    renderHistory(recording.history, recording.rows)
 
     const list = await historyList()
     expect(within(list).getByRole('heading', { name: 'Session 1' })).toBeInTheDocument()
@@ -418,12 +421,12 @@ describe('History route', () => {
     const recording = recordingHistory(sessionRows(2), async () =>
       err(createError(ErrorCode.NETWORK_OFFLINE)),
     )
-    renderHistory(recording.history)
+    renderHistory(recording.history, recording.rows)
 
     // Error: the failure is the card's content, not a second frame.
     const failure = await screen.findByText(HISTORY_ERROR_TITLE)
     expect(historyCard()).toContainElement(failure)
-    expectOneCard()
+    expectSeparateWeekAndCollection()
 
     // Populated: bare rows under the card's frame, ruled by the list itself.
     await user.click(screen.getByRole('button', { name: 'Retry' }))
@@ -438,13 +441,13 @@ describe('History route', () => {
       expect(row).not.toHaveClass('clr-chamfer')
       expect(row.querySelector('.clr-card')).toBeNull()
     }
-    expectOneCard()
+    expectSeparateWeekAndCollection()
 
     // Filtered to nothing: the same card, still holding the filter.
     await user.selectOptions(screen.getByLabelText(HISTORY_FILTER_LABEL), 'partial')
     expect(historyCard()).toContainElement(await screen.findByText(HISTORY_NO_MATCH_TITLE))
     expect(historyCard()).toContainElement(screen.getByLabelText(HISTORY_FILTER_LABEL))
-    expectOneCard()
+    expectSeparateWeekAndCollection()
   })
 
   it('keeps loading and the first-run empty inside the same card', async () => {
@@ -452,12 +455,12 @@ describe('History route', () => {
     const loading = await screen.findByText(HISTORY_LOADING_LABEL)
     expect(historyCard()).toContainElement(loading)
     expect(loading.closest('[role="status"]')).toHaveAttribute('aria-busy', 'true')
-    expectOneCard()
+    expectSeparateWeekAndCollection()
     pending.unmount()
 
     renderHistory({}, [])
     expect(historyCard()).toContainElement(await screen.findByText(HISTORY_EMPTY_TITLE))
-    expectOneCard()
+    expectSeparateWeekAndCollection()
   })
 
   it('offers a way back to Home', async () => {

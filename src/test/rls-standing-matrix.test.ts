@@ -94,7 +94,7 @@ describe('the standing matrix is derived from the register (ENV-07)', () => {
     for (const { table, ownerColumn, seeded, ownerWrite } of standingMatrix()) {
       expect(typeof seeded, table).toBe('boolean')
       expect(ownerColumn === null || typeof ownerColumn === 'string').toBe(true)
-      expect(['direct', 'observation-rpc', 'read-only'], table).toContain(ownerWrite)
+      expect(['direct', 'observation-rpc', 'weight-rpc', 'read-only'], table).toContain(ownerWrite)
       // A table in the matrix that cannot be addressed or forged would skip
       // itself at runtime rather than fail; both throw instead.
       expect(Object.keys(rowSelector(table, 'b', 'user-b')), table).toHaveLength(
@@ -110,6 +110,7 @@ describe('the standing matrix is derived from the register (ENV-07)', () => {
       { table: 'set_observation_mutations', ownerColumn: 'user_id', seeded: true, ownerWrite: 'read-only' },
       { table: 'hyrox_activities', ownerColumn: 'user_id', seeded: true, ownerWrite: 'read-only' },
       { table: 'hyrox_activity_mutations', ownerColumn: 'user_id', seeded: true, ownerWrite: 'read-only' },
+      { table: 'body_weights', ownerColumn: 'user_id', seeded: true, ownerWrite: 'weight-rpc' },
     ])
     expect(standingMatrix([{
       table: 'diaries', standing: 'cross-user', seeded: true, why: 'ordinary owner-writable fixture',

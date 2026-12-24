@@ -52,7 +52,7 @@ import type { SessionAcceptance, SessionReconstruction } from '../state/schemas'
 import type { Streak } from '../state/streak'
 import { AppProviders, renderApp, renderWithProviders, signedIn } from '../test/render'
 import { createFakeRestDayClient } from '../test/rest-day-double'
-import { createFakeSummaryClient, fixtureStreak } from '../test/summary-double'
+import { createFakeSummaryClient, fixtureStreak, trainingForStreak } from '../test/summary-double'
 import { createWorkoutDouble } from '../test/workout-double'
 
 const ROOT = resolve(import.meta.dirname, '../..')
@@ -145,7 +145,7 @@ function openSummary(streak: () => Promise<Result<Streak>> = async () => ok(THRO
   const double = createWorkoutDouble({ session: null })
   const router = createMemoryRouter(routes, { initialEntries: ['/', '/summary'], initialIndex: 1 })
   render(
-    <AppProviders {...signedIn({ summary, workout: double.clients, restDays: createFakeRestDayClient() })}>
+    <AppProviders {...signedIn({ summary, training: trainingForStreak(summary), workout: double.clients, restDays: createFakeRestDayClient() })}>
       <RouterProvider router={router} />
     </AppProviders>,
   )
@@ -547,11 +547,10 @@ describe('TASK-004 accepted Overview facts, equipment and summary frames', () =>
 
   it('AC-C15-01 /summary recovery: a loading, failed or empty streak keeps its card filling the cell beside the recorded duration', async () => {
     const user = userEvent.setup()
-    let calls = 0
-    openSummary(async () => {
-      calls += 1
-      return calls === 1 ? err(createError(ErrorCode.PERSISTENCE_READ_FAILED)) : ok(THROUGH_YESTERDAY)
-    })
+    let unavailable = true
+    openSummary(async () => unavailable
+      ? err(createError(ErrorCode.PERSISTENCE_READ_FAILED))
+      : ok(THROUGH_YESTERDAY))
     await screen.findByText('Your streak didn’t load')
     const grid = () => document.querySelector<HTMLElement>('main .clr-metric-grid')!
     const cards = () => metricCards(grid())
@@ -559,6 +558,7 @@ describe('TASK-004 accepted Overview facts, equipment and summary frames', () =>
     for (const card of cards()) expectCardFillsCell(card, 'streak failure')
     // The failure is the streak's alone: the recorded duration stands.
     expect(within(cards()[0]).getByText('42 min')).toBeInTheDocument()
+    unavailable = false
     await user.click(within(cards()[1]).getByRole('button', { name: 'Retry' }))
     await screen.findByText('2 days')
     expect(cards()).toHaveLength(2)

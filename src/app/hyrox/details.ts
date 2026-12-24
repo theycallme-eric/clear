@@ -11,7 +11,7 @@ function clock(seconds: number) {
 export function draftOf({ date, observations: o }: HyroxActual) {
   return {
     date, note: o.note ?? '', elapsed: String(o.elapsedSeconds ?? ''), purpose: o.purpose ?? '',
-    hr: String(o.hr ?? ''), distance: String(o.distance ?? ''), distanceUnit: String(o.distanceUnit ?? ''),
+    cadence: String(o.cadenceSpm ?? ''), hr: String(o.hr ?? ''), distance: String(o.distance ?? ''), distanceUnit: String(o.distanceUnit ?? ''),
     pace: o.paceSeconds ? clock(o.paceSeconds) : '', paceUnit: String(o.paceUnit ?? ''),
     loads: (o.loads ?? []).map<Load>(row => ({ ...row, load: String(row.load) })),
   }
@@ -52,6 +52,13 @@ export function convert(text: string, from: string, to: string, pace = false) {
 export function parseDetails(actual: HyroxActual, d: Draft) {
   if (!hyroxCivilDateSchema.safeParse(d.date).success) throw Error('Enter a valid activity date.')
   const observations: HyroxActual['observations'] = {}
+  const { movements, effort } = actual.observations
+  if (movements) observations.movements = movements
+  if (effort) observations.effort = effort
+  if (d.cadence.trim()) {
+    observations.cadenceSpm = positive(d.cadence)
+    if (!Number.isSafeInteger(observations.cadenceSpm)) throw Error('Enter a positive whole cadence.')
+  }
   if (d.note.trim()) observations.note = d.note
   if (d.purpose.trim()) observations.purpose = d.purpose
   if (d.elapsed.trim()) {
@@ -84,7 +91,10 @@ export function parseDetails(actual: HyroxActual, d: Draft) {
   }
   const result = hyroxActualSchema.safeParse({ ...actual, date: d.date, observations })
   if (!result.success) throw Error('Check details and limit each text field to 20,000 characters.')
-  return result.data
+  const before = actual.observations
+  const cleared = (before.cadenceSpm !== undefined && observations.cadenceSpm === undefined) ||
+    (actual.modality === 'strength' && before.hr !== undefined && observations.hr === undefined)
+  return cleared ? { ...result.data, summaryVersion: 2 as const } : result.data
 }
 
 // Rebase only changed fields, keeping each measurement and unit together.
@@ -93,7 +103,7 @@ export function reconcile(base: HyroxActual, draft: Draft, latest: HyroxActual) 
   const next = draftOf(latest)
   const conflicts: string[] = []
   const groups: (keyof Draft)[][] = [
-    ['date'], ['elapsed'], ['note'], ['purpose'], ['hr'], ['loads'], ['distance', 'distanceUnit'], ['pace', 'paceUnit'],
+    ['date'], ['elapsed'], ['note'], ['purpose'], ['hr'], ['cadence'], ['loads'], ['distance', 'distanceUnit'], ['pace', 'paceUnit'],
   ]
   for (const keys of groups) {
     const values = (data: Draft) => JSON.stringify(keys.map(key => data[key]))

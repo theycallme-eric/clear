@@ -34,6 +34,8 @@ export interface SelectProps
     // for a dropdown; onChange is replaced by Input's (value, event) shape.
     'onChange' | 'multiple' | 'size'
   > {
+  /** The enclosing Input already supplies the field frame and unit cap. */
+  inUnitCap?: boolean
   label?: ReactNode
   /** Flat option list; pass native <option>/<optgroup> children instead for grouping. */
   options?: SelectOption[]
@@ -47,6 +49,7 @@ export interface SelectProps
 }
 
 export function Select({
+  inUnitCap = false,
   label,
   options,
   children,
@@ -67,6 +70,19 @@ export function Select({
   const autoId = useId()
   const selectId = id ?? `clear-select-${autoId}`
   const [focus, setFocus] = useState(false)
+
+  const choices = <>
+    {options?.map(option => <option key={option.value} value={option.value} disabled={option.disabled}>
+      {option.label}
+    </option>)}
+    {children}
+  </>
+  if (inUnitCap) {
+    return <select ref={selectRef} id={selectId} className={className} style={style}
+      disabled={disabled} required={required} aria-invalid={invalid || undefined}
+      onChange={event => onChange?.(event.target.value, event)}
+      onFocus={onFocus} onBlur={onBlur} {...props}>{choices}</select>
+  }
 
   return (
     <FormField
@@ -164,16 +180,7 @@ export function Select({
                 }}
                 {...props}
               >
-                {options?.map((option) => (
-                  <option
-                    key={option.value}
-                    value={option.value}
-                    disabled={option.disabled}
-                  >
-                    {option.label}
-                  </option>
-                ))}
-                {children}
+                {choices}
               </select>
               <span
                 aria-hidden="true"

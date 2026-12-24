@@ -57,8 +57,8 @@ describe('HYROX recipes', () => {
   for (const [focus, variant, main, accessories, curl, core] of templates) {
     for (const minutes of [30, 45, 60] as const) {
       const id = ['HXS', focus.toUpperCase(), variant, minutes].join('-')
-      it('matches each prescribed position of ' + id, () => {
-        const workout = assignedWorkout({ focus, variant, chosenMinutes: minutes, strengthId: id })!
+      it('matches each original prescribed position of ' + id, () => {
+        const workout = performedWorkout({ contentId: id, contentRevision: revision })!
         expect(workout).toMatchObject({ id, contentRevision: revision, family: focus, variant, targetMinutes: minutes })
         expect(strengthCatalog).toContainEqual({ id, focus, variant, minutes, maxSets: minutes === 30 ? 2 : 3 })
         const arms = curl && (minutes === 60 || (minutes === 45 && focus === 'upper')) ? [curl, 'Cable pressdown'] : []
@@ -99,7 +99,8 @@ describe('HYROX recipes', () => {
             : focus === 'lower' ? 'Unloaded squat/hinge technique and comfortable mobility' : "Dumbbell/kettlebell farmer's carry",
           prescription: focus === 'full_body' ? '2–3 × 20–30 seconds, walking with control' : 'Up to 5 minutes, easy practice',
         })
-        expect(performedWorkout({ contentId: id, contentRevision: revision })).toEqual(workout)
+        const assigned = assignedWorkout({ focus, variant, chosenMinutes: minutes, strengthId: id })!
+        expect(performedWorkout({ contentId: id, contentRevision: assigned.contentRevision })).toEqual(assigned)
       })
     }
   }
@@ -137,10 +138,10 @@ describe('HYROX recipes', () => {
   it('applies the current cap to main work only and keeps unmodified practice', () => {
     const assignment = { strengthId: 'HXS-FULL_BODY-A-60', focus: 'full_body', variant: 'A', chosenMinutes: 60 } as const
     const result = assignedWorkout({ ...assignment, doseOverrides: { mainSetsCap: 1 } })!
-    expect(result.main.map(m => m.sets)).toEqual([1, 1, 1, 1])
+    expect(result.main.map(m => m.sets)).toEqual([5, 1, 1, 1])
     expect([...result.accessories, ...result.arms, result.core].map(m => m.sets)).toEqual([2, 2, 2, 2])
     expect(result.optionalPractice).toBeTruthy()
-    expect(assignedWorkout(assignment)!.main.map(m => m.sets)).toEqual([3, 3, 2, 2])
+    expect(assignedWorkout(assignment)!.main.map(m => m.sets)).toEqual([5, 3, 2, 2])
   })
 
   it('rejects mismatches and missing or unknown historical identifiers without defaulting', () => {

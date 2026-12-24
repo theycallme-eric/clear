@@ -35,7 +35,7 @@ import { resolve } from 'node:path'
  *   the owner, or `null` when ownership is inherited through a parent chain
  * @property {boolean} [seeded] cross-user only: whether the harness can build
  *   a row of it from the schema alone, giving the denial a positive control
- * @property {'direct' | 'observation-rpc' | 'read-only'} [ownerWrite] the
+ * @property {'direct' | 'observation-rpc' | 'weight-rpc' | 'read-only'} [ownerWrite] the
  *   owner's supported write boundary; omitted means ordinary direct writes
  */
 
@@ -158,19 +158,10 @@ export const TABLE_DISPOSITIONS = [
     why: 'what this person can lift; TASK-072 makes the canonical catalog available to the fixture',
   },
   {
-    // TASK-002 (V4, migration 20261203000031). Unseeded while the hosted
-    // project lacks the table, on MIG-B's precedent: a seed insert into a table
-    // the hosted project does not have would abort the shared fixture seed
-    // every other standing assertion depends on. Its cross-user read, write,
-    // delete and forge denials still run, and report the missing table until
-    // the migration is applied. src/data/v4-rls.integration.test.ts carries the
-    // positive control (the owner reads and writes their own record). Flip to
-    // `seeded: true`, with a seed row in scripts/e2e/lifecycle.mjs, in the
-    // change that applies the migration to the hosted project.
     table: 'training_contexts',
     standing: 'cross-user',
     ownerColumn: 'user_id',
-    seeded: false,
+    seeded: true,
     why: 'prepared training context derived from this person\'s confirmed history; owner-scoped like load_anchors',
   },
   {
@@ -213,6 +204,15 @@ export const TABLE_DISPOSITIONS = [
     why: 'immutable private activity requests retain corrections and protect retries',
   },
 
+  {
+    table: 'body_weights',
+    standing: 'cross-user',
+    ownerColumn: 'user_id',
+    seeded: true,
+    ownerWrite: 'weight-rpc',
+    why: 'private daily measurements require an owner and a current revision for corrections',
+  },
+
   // The catalog. Shared, read-only to `authenticated`, written by the seeding
   // task with the service role — no `user_id` exists to cross.
   {
@@ -245,7 +245,7 @@ export const TABLE_DISPOSITIONS = [
 /**
  * The user-owned tables, in the shape the RLS matrix drives itself from.
  *
- * @returns {{ table: string, ownerColumn: string | null, seeded: boolean, ownerWrite: 'direct' | 'observation-rpc' | 'read-only' }[]}
+ * @returns {{ table: string, ownerColumn: string | null, seeded: boolean, ownerWrite: 'direct' | 'observation-rpc' | 'weight-rpc' | 'read-only' }[]}
  */
 export function standingMatrix(dispositions = TABLE_DISPOSITIONS) {
   return dispositions

@@ -32,6 +32,7 @@ export function WrittenWorkout({workout:w, bare=false, doseOverrides}: Props) {
   const required = [...main, ...w.accessories, ...w.arms, w.core];
   const practice = doseOverrides?.omitOptionalPractice ? null : w.optionalPractice;
   const body = <div className="hx-workout-overview" data-content-id={w.id} data-content-revision={w.contentRevision}>
+    <p className="hy-note">{required.reduce((sum, row) => sum + row.sets, 0)} working sets · One pass</p>
     <ListFrame>
       {required.map((m,i) => <ListRow key={w.id + '-' + i}>
         <div className="hx-movement" {...identity(m)}>

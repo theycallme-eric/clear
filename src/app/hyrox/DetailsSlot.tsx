@@ -1,49 +1,55 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Input } from '../../design-system/index'
-import { ErrorCode } from '../../state/errors'
 import { useQueryClient } from '../../state/query'
-import type { HyroxActivity, HyroxActivityMutation } from '../../state/schemas'
+import type { HyroxActivity } from '../../state/schemas'
+import { CivilDateField } from '../../ui/CivilDateField'
 import { Select } from '../../ui/select'
-import { withActivities } from './activity-access'
-import { refreshCompletion } from './completion'
+import { correctionRequest, saveActivity } from './activity-store'
 import type { SessionSlotProps } from './DaySlots'
-import { convert, derivedPace, draftOf, parseDetails, reconcile, type Draft } from './details'
+import { convert, draftOf, parseDetails, reconcile, type Draft } from './details'
+import { LiftDetails } from './LiftDetails'
+import { RunDetails } from './RunDetails'
 
-export function DetailsSlot({ session, credit, owner }: SessionSlotProps) {
+export function DetailsSlot({ session, credit, owner, today }: SessionSlotProps) {
   const [record, setRecord] = useState<HyroxActivity>()
   const trigger = useRef<HTMLButtonElement>(null)
+  function close() {
+    setRecord(undefined)
+    trigger.current?.focus()
+  }
   return (
     <>
       <Button variant="primary" disabled={!credit} buttonRef={trigger} aria-expanded={!!record} onClick={() => setRecord(credit)}>
         {session.kind === 'run' ? 'Log run' : 'Log workout'}
       </Button>
-      {record && <ActualDetails key={record.id} initial={record} owner={owner} active={credit?.id === record.id} close={() => {
-        setRecord(undefined)
-        trigger.current?.focus()
-      }} />}
+      {record && (record.actual.modality === 'run'
+        ? <RunDetails key={record.id} initial={record} owner={owner} today={today} active={credit?.id === record.id} close={close} />
+        : record.actual.modality === 'strength'
+          ? <LiftDetails key={record.id} initial={record} owner={owner} today={today} active={credit?.id === record.id} close={close} />
+          : <ActualDetails today={today} key={record.id} initial={record} owner={owner} active={credit?.id === record.id} close={close} />)}
     </>
   )
 }
 
 const options = (units: string[]) => [{ value: '', label: 'Choose unit', disabled: true },
   ...units.map(value => ({ value, label: value }))]
-const distanceOptions = options(['km', 'mi'])
 const loadOptions = options(['kg', 'lb'])
 const retry = 'Couldn’t confirm details. Check your connection and try again.'
 
-function ActualDetails({ initial, owner, active, close }: { initial: HyroxActivity, owner: string, active: boolean, close: () => void }) {
+function ActualDetails({ initial, owner, today, active, close }: {
+  initial: HyroxActivity, owner: string, today: string, active: boolean, close: () => void
+}) {
   const client = useQueryClient()
   const [base, setBase] = useState(initial)
   const [draft, setDraft] = useState(() => draftOf(initial.actual))
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
   const [blocked, setBlocked] = useState(false)
-  const intent = useRef<HyroxActivityMutation | null>(null)
+  const intent = useRef<ReturnType<typeof correctionRequest> | null>(null)
   const busy = useRef(false)
-  const date = useRef<HTMLInputElement>(null)
+  const date = useRef<HTMLButtonElement>(null)
   useEffect(() => { date.current?.focus() }, [])
   const pending = status === 'Saving details…'
-  const derived = derivedPace(draft)
   function patch(fields: Partial<Draft>) {
     intent.current = null
     setDraft({ ...draft, ...fields })
@@ -55,6 +61,7 @@ function ActualDetails({ initial, owner, active, close }: { initial: HyroxActivi
   }
   async function save() {
     if (busy.current || blocked || !active) return
+    if (draft.date > today) return setError('Choose a date through today.')
     let actual
     try {
       actual = parseDetails(base.actual, draft)
@@ -62,26 +69,21 @@ function ActualDetails({ initial, owner, active, close }: { initial: HyroxActivi
       setError((e as Error).message)
       return
     }
-    const request = intent.current ??= {
-      action: 'correct', userId: owner, mutationId: crypto.randomUUID(),
-      id: base.id, revision: base.revision, actual,
-    }
+    const request = intent.current ??= correctionRequest(base, actual)
     busy.current = true
     setStatus('Saving details…')
     setError('')
     try {
-      const result = await withActivities(owner, db => db.save(request))
-      if (!result.ok && result.error.code !== ErrorCode.PERSISTENCE_CONFLICT) return setError(retry)
-      const heads = await refreshCompletion(client, owner)
-      if (!heads) return setError(retry)
-      const row = heads.find(item => item.id === base.id)
+      const result = await saveActivity(client, owner, request)
+      if (!result.ok) return setError(retry)
+      const { row, conflict } = result.value
       intent.current = null
       if (!row || row.voided) {
         setBlocked(true)
         return setError('This completion is no longer available. Copy your draft before closing.')
       }
       setBase(row)
-      if (!result.ok || row.revision !== base.revision + 1) {
+      if (conflict) {
         const { next, conflicts } = reconcile(base.actual, draft, row.actual)
         setDraft(next)
         return setError('This record changed. Review your draft before saving again.' +
@@ -100,40 +102,24 @@ function ActualDetails({ initial, owner, active, close }: { initial: HyroxActivi
   return (
     <section aria-label="Actual details" className="hy-stack-tight hy-editor"
       style={{ flexBasis: '100%', minWidth: 0, order: 2 }}>
-      <Input inputRef={date} label="Actual date" type="date" disabled={pending} value={draft.date}
+      <CivilDateField inputRef={date} label="Performed on" kind="performed" today={today} disabled={pending} value={draft.date}
         onChange={date => patch({ date })} />
       <Input label="Elapsed time" inputMode="decimal" unit="sec" disabled={pending} value={draft.elapsed}
         onChange={elapsed => patch({ elapsed })} />
-      {base.actual.modality === 'run' && <>
-        <Input label="Run purpose" disabled={pending} value={draft.purpose} onChange={purpose => patch({ purpose })} />
-        <Input label="Distance" disabled={pending} inputMode="decimal" value={draft.distance}
-          onChange={distance => patch({ distance })} />
-        <Select label="Distance unit" disabled={pending} value={draft.distanceUnit} options={distanceOptions}
-          onChange={distanceUnit => patch({ distanceUnit, distance: convert(draft.distance, draft.distanceUnit, distanceUnit) })} />
-        <Input label="Average pace" disabled={pending} value={draft.pace}
-          helperText={derived ? 'Calculated pace ' + derived : 'Minutes:seconds, for example 5:30.'}
-          onChange={pace => patch({ pace })} />
-        <Select label="Pace unit" disabled={pending} value={draft.paceUnit} options={distanceOptions}
-          onChange={paceUnit => patch({ paceUnit, pace: convert(draft.pace, draft.paceUnit, paceUnit, true) })} />
-        <Input label="Average heart rate" unit="bpm" inputMode="numeric" disabled={pending} value={draft.hr}
-          onChange={hr => patch({ hr })} />
-      </>}
-      {(base.actual.modality !== 'run' || draft.loads.length > 0) && <>
-        {draft.loads.map((row, i) => <div className="hy-stack-tight" key={i}>
-          <Input label={'Exercise ' + (i + 1)} disabled={pending} value={row.exercise}
-            onChange={exercise => updateLoad(i, { exercise })} />
-          <Input label={'Load ' + (i + 1)} disabled={pending} inputMode="decimal" value={row.load}
-            onChange={load => updateLoad(i, { load })} />
-          <Select label={'Load unit ' + (i + 1)} options={loadOptions} disabled={pending} value={row.unit}
-            onChange={unit => updateLoad(i, { unit, load: convert(row.load, row.unit, unit) })} />
-          <Button disabled={pending} onClick={() => patch({ loads: draft.loads.filter((_, j) => i !== j) })}>
-            Remove load {i + 1}
-          </Button>
-        </div>)}
-        <Button disabled={pending} onClick={() => patch({ loads: [...draft.loads, { exercise: '', load: '', unit: '' }] })}>
-          Add load
+      {draft.loads.map((row, i) => <div className="hy-stack-tight" key={i}>
+        <Input label={'Exercise ' + (i + 1)} disabled={pending} value={row.exercise}
+          onChange={exercise => updateLoad(i, { exercise })} />
+        <Input label={'Load ' + (i + 1)} disabled={pending} inputMode="decimal" value={row.load}
+          onChange={load => updateLoad(i, { load })} />
+        <Select label={'Load unit ' + (i + 1)} options={loadOptions} disabled={pending} value={row.unit}
+          onChange={unit => updateLoad(i, { unit, load: convert(row.load, row.unit, unit) })} />
+        <Button disabled={pending} onClick={() => patch({ loads: draft.loads.filter((_, j) => i !== j) })}>
+          Remove load {i + 1}
         </Button>
-      </>}
+      </div>)}
+      <Button disabled={pending} onClick={() => patch({ loads: [...draft.loads, { exercise: '', load: '', unit: '' }] })}>
+        Add load
+      </Button>
       <p className="hy-note">Changing units converts the entered value.</p>
       <Input label="Activity note" multiline rows={2} disabled={pending} value={draft.note}
         onChange={note => patch({ note })} />
