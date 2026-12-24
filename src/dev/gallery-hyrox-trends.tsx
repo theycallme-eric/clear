@@ -1,3 +1,4 @@
+import { BodyWeight } from '../ui/hyrox/BodyWeight'
 import { useState } from 'react'
 import { customRange, preset, type TrendRange } from '../ui/hyrox/trend-series'
 import { RangeField } from '../ui/hyrox/TrendControls'
@@ -89,4 +90,17 @@ export function EmptyStrength() {
     <StrengthTrends range={range} dateControl={<RangeField range={range} today={today} onChange={setRange} />}
       activities={[]} />
   </div>
+}
+
+export function MixedWeights() {
+  return <BodyWeight range={preset('60', today)} read={{ status: 'ready', data: [
+    { measured_on: '2026-11-04', amount: 78, unit: 'kg' },
+    { measured_on: '2026-11-05', amount: 171.5, unit: 'lb' },
+    { measured_on: '2026-12-19', amount: 77.6, unit: 'kg' },
+    { measured_on: '2026-12-20', amount: 171.7, unit: 'lb' },
+  ] }} />
+}
+
+export function EmptyWeights() {
+  return <BodyWeight range={preset('30', today)} read={{ status: 'ready', data: [] }} />
 }

@@ -2153,6 +2153,16 @@ export const GALLERY_ENTRIES: readonly GalleryEntry[] = [
     ],
   },
   {
+    component: 'BodyWeight',
+    requirement: 'REQ-032',
+    module: 'src/ui/hyrox/BodyWeight.tsx',
+    summary: 'Inspect dated body weights and compare measurements in pounds across the selected dates.',
+    specimens: [
+      { state: 'Mixed units and a gap', Render: hyrox.MixedWeights },
+      { state: 'No readings', Render: hyrox.EmptyWeights },
+    ],
+  },
+  {
     component: 'ExerciseLoads',
     requirement: 'REQ-031',
     module: 'src/ui/hyrox/ExerciseLoads.tsx',
