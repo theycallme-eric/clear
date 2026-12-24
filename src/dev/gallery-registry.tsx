@@ -2143,10 +2143,20 @@ export const GALLERY_ENTRIES: readonly GalleryEntry[] = [
     ],
   },
   {
+    component: 'WeeklyPlan',
+    requirement: 'REQ-027',
+    module: 'src/ui/hyrox/WeeklyPlan.tsx',
+    summary: 'Required sessions by scheduled week, split by run and workout.',
+    specimens: [
+      { state: 'Partial Both day', Render: hyrox.WeeklyExample },
+      { state: 'Optional sessions only', Render: hyrox.OptionalWeek },
+    ],
+  },
+  {
     component: 'TrainingProgress',
     requirement: 'REQ-001',
     module: 'src/ui/hyrox/TrainingProgress.tsx',
-    summary: 'Weekly completion and comparable observations.',
+    summary: 'Comparable observations by performed date.',
     specimens: [
       { state: 'Logged run', Render: hyrox.ProgressExample },
       { state: 'No activities', Render: hyrox.EmptyProgress },

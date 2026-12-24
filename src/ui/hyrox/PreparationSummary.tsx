@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { IconButton, Pencil, Progress } from '../../design-system/index'
 import { countdown } from '../../state/hyrox/schedule'
 import { Card } from '../card'
-import type { FlexState } from './flexible-plan-model'
+import { requiredSessions, type FlexState } from './flexible-plan-model'
 
 interface PreparationProps {
   today: string
@@ -38,11 +38,9 @@ export function PreparationSummary({ today, raceDate, paused, goal, openSetup, c
   )
 }
 
-function RequiredSessions({ sessions, activities }: FlexState) {
-  const required = sessions.filter(session => !session.optional)
-  if (!required.length) return <p className="hy-note">No required sessions</p>
-  const credited = new Set(activities.filter(row => !row.voided).map(row => row.componentId))
-  const complete = required.filter(session => credited.has(session.id)).length
-  return <Progress value={complete} max={required.length} segments={Math.min(required.length, 40)}
-    label={complete + ' of ' + required.length + ' required sessions'} />
+function RequiredSessions(state: FlexState) {
+  const { complete, total } = requiredSessions(state)
+  if (!total) return <p className="hy-note">No required sessions</p>
+  return <Progress value={complete} max={total} segments={Math.min(total, 40)}
+    label={complete + ' of ' + total + ' required sessions'} />
 }
