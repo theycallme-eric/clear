@@ -354,6 +354,7 @@ describe('AC-V4-020-01 schema compatibility: migrations 31 and 32 stay, and ever
       '20261222000034_hyrox_track.sql',
       '20261222000035_hyrox_activity.sql',
       '20261223000036_hyrox_summary.sql',
+      '20261223000037_hyrox_strength.sql',
     ])
     for (const file of base.filter((name) => name.endsWith('.sql'))) {
       expect(sha256(read(`supabase/migrations/${file}`)), file).toBe(
@@ -405,6 +406,7 @@ describe('AC-V4-020-01 schema compatibility: migrations 31 and 32 stay, and ever
       'apply_training_context_refresh',
       'complete_session_with_context',
       'complete_setup',
+      'extract_hyrox_strength',
       'extract_hyrox_summary',
       'guard_hyrox_actual',
       'guard_hyrox_track',
