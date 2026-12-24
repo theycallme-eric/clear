@@ -26,3 +26,85 @@
 
 .clr-hyrox-calendar [data-status=done] .clr-hyrox-calendar__frame{--hx-complete:1}
 .clr-hyrox-calendar [data-status=done] .clr-hyrox-calendar__day,.clr-hyrox-calendar [data-status=done] .clr-hyrox-calendar__status{color:var(--text-on-cta)}
+
+.hx-calendar-legend {
+  display: grid;
+  gap: var(--spacing-100);
+  padding-inline-start: var(--spacing-100);
+}
+.hx-calendar-legend .clr-hyrox-calendar__key {
+  justify-content: flex-start;
+  margin: 0 !important;
+  gap: var(--spacing-200);
+}
+.clr-hyrox-calendar .clr-hyrox-calendar__day time[data-now] {
+  color: var(--text-selected);
+  text-decoration: underline;
+}
+.hx-plan-calendar {
+  container-type: inline-size;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.hx-calendar-nav {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1.45fr) minmax(0,1fr);
+  align-items: center;
+  gap: var(--spacing-200);
+}
+.hx-calendar-nav > span, .hx-calendar-nav button {
+  width: 100%;
+  min-width: 0;
+}
+.hx-calendar-nav .hx-short { display: none; }
+.hx-date-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-100);
+  min-height: var(--spacing-1200);
+  padding: 0;
+  border: 0;
+  background: none;
+  text-transform: uppercase;
+  font: var(--font-weight-bold) var(--label-sm-size)/1.2 var(--font-data);
+  color: var(--text-card-label);
+  cursor: pointer;
+  text-wrap: balance;
+}
+.hx-date-action span { color: var(--text-card-header); font-size: var(--label-xs-size); }
+.hx-date-action:focus-visible { outline: var(--focus-ring-width) solid var(--border-selected); }
+@container (width < 19rem) {
+  .hx-calendar-nav { gap: var(--spacing-100); }
+  .hx-calendar-nav .hx-long { display: none; }
+  .hx-calendar-nav .hx-short { display: inline; }
+  .hx-calendar-nav button { font-size: var(--label-xs-size); }
+}
+.hx-plan-calendar .hx-session-row {
+  padding: 0;
+  gap: var(--spacing-100);
+  align-content: center;
+}
+.hx-session-row strong {
+  font: var(--font-weight-medium) var(--heading-h5-size)/var(--heading-h5-line-height) var(--font-data);
+  color: var(--text-paragraph);
+  text-wrap: balance;
+}
+.hx-session-date {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-200);
+  font-family: var(--font-data);
+  text-transform: uppercase;
+  font-size: var(--label-xs-size);
+}
+.hx-session-date .hy-review-small { margin-inline-start: auto; }
+.hx-session-date [data-type=both] { color: var(--icon-toast-info); }
+.hx-session-date [data-type=run] { color: var(--text-card-header); }
+.hx-session-date [data-type=workout] { color: var(--text-card-label); }
+.hx-week .hx-session-row {
+  border-top: var(--border-width) solid var(--border-region-rule);
+  padding-block: var(--spacing-300);
+}

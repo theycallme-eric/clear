@@ -29,10 +29,10 @@ const track = {
     ],
   },
 }
-function record(date: string, id: string) {
+function record(date: string, id: string, component: typeof run | typeof strength = { ...run, id }) {
   return {
     id: randomUUID(), user_id: track.user_id, track_id: track.id, revision: 1, voided: false, component_id: id,
-    planned: { component: { ...run, id }, source: 'planned', date, contentRevision: revision },
+    planned: { component, source: 'planned', date, contentRevision: revision },
     actual: { modality: 'run', date: '2023-12-26', title: 'Earlier effort', observations: {} },
   }
 }
@@ -68,6 +68,29 @@ test('@hx-calendar month, actual credit, selected summary, picker and return', a
   const partial = button(page, /Wednesday, December 27, Both, Partly complete/)
   await expect(partial).toHaveAttribute('aria-current', 'date')
   await expect(partial).toContainText('B')
+  await expect(partial.locator('time[data-now]')).toHaveText('27')
+  await expect(button(page, 'Today')).toHaveCount(0)
+  const summary = button(page, /Open Wed, Dec 27, Both/)
+  await expect(summary).toContainText('Partial')
+  await expect(summary).toContainText('Easy run + Upper push')
+  const key = page.locator('.clr-hyrox-calendar__key')
+  await expect(key).toHaveCount(2)
+  const [table, types, statuses] = await Promise.all([month.boundingBox(), key.first().boundingBox(), key.last().boundingBox()])
+  expect(types!.y).toBeGreaterThanOrEqual(table!.y + table!.height - 1)
+  expect(types!.x).toBe(statuses!.x)
+  const action = button(page, /View week, December 2023/)
+  const [left, middle, right] = await Promise.all([button(page, 'Previous month'), action, button(page, 'Next month')].map(b => b.boundingBox()))
+  expect(left!.width).toBeCloseTo(right!.width, 0)
+  expect(left!.height).toBeCloseTo(right!.height, 0)
+  await page.screenshot({ path: test.info().outputPath('initial-clear.png'), scale: 'css' })
+  expect(middle!.x + middle!.width / 2).toBeCloseTo((left!.x + right!.x + right!.width) / 2, 0)
+  await action.press('Enter')
+  const reverse = button(page, /View month, Dec 25 – Dec 31/)
+  await expect(reverse).toBeFocused()
+  await expect(page.getByRole('tabpanel')).toHaveAttribute('data-date', today)
+  await reverse.press('Space')
+  await expect(action).toBeFocused()
+  await expect(partial).toHaveAttribute('aria-current', 'date')
   await expect(button(page, /December 26, Run, Optional/)).toBeVisible()
   await expect(button(page, /December 28, Rest/)).toBeVisible()
   await expect(button(page, /December 30, Strength, To do/)).toContainText('S')
@@ -114,8 +137,9 @@ test('@hx-calendar month, actual credit, selected summary, picker and return', a
   await expect(page.getByRole('table', { name: /January 2024/ })).toBeVisible()
   await button(page, 'Previous month').tap()
   await expect(month).toBeVisible()
-  await button(page, 'Previous month').tap()
-  await button(page, 'Today').tap()
+  await expect(partial.locator('time[data-now]')).toHaveText('27')
+  await button(page, /December 26, Run, Optional/).focus()
+  await page.keyboard.press('Tab')
   await expect(partial).toBeFocused()
   await expect(partial).toBeInViewport()
   await page.screenshot({ path: test.info().outputPath('month-clear.png'), scale: 'css' })
@@ -125,14 +149,27 @@ test('@hx-calendar month, actual credit, selected summary, picker and return', a
   app.assertReadOnly()
 })
 
-test('@hx-calendar weekly rows across New Year, track-local midweek Today and back', async ({
+test('@hx-calendar weekly rows across New Year, track-local midweek selection and back', async ({
   page, baseURL, visit, checkA11y,
 }) => {
   const { app } = await fixture(page, baseURL!, 'mono')
   await page.setViewportSize({ width: 320, height: 480 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await visit('/hyrox?view=week&keep=yes')
-  const rows = page.locator('.hx-week-nav ~ * .hx-session-row')
+  const rows = page.locator('.hx-week .hx-session-row')
+  await expect(rows.nth(2)).toHaveAttribute('aria-current', 'date')
+  await expect(button(page, 'Today')).toHaveCount(0)
+  // On an overflowing screen the pinned lower edge owns the inset, while
+  // the scrolling content keeps its ordinary spacing.
+  await page.addStyleTag({ content: '.clr-shell__content { --shell-inset-bottom: 32px !important }' })
+  await expect(page.locator('.clr-shell__content')).toHaveCSS('--shell-inset-bottom', '32px')
+  const edge = page.getByRole('main').locator('.clr-scroll-region__foot > [data-screen-edge]')
+  await expect(edge).toHaveCSS('height', '32px')
+  await expect(edge).toBeInViewport({ ratio: 1 })
+  await button(page, 'Next week').focus()
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Tab')
+  await expect(rows.nth(2)).toBeFocused()
+  await expect(rows.nth(2)).toBeInViewport()
   await expect(rows).toHaveCount(7)
   await expect(rows.nth(1)).toHaveAccessibleDescription(/optional/i)
   await expect(rows.nth(2)).toHaveAccessibleDescription(/partly complete/i)
@@ -146,10 +183,7 @@ test('@hx-calendar weekly rows across New Year, track-local midweek Today and ba
   await expect(rows.first()).toContainText('Jan 1')
   await prev.tap()
   await expect(rows.first()).toContainText('Dec 25')
-  await next.tap()
-  await button(page, 'Today').tap()
-  await expect(rows.nth(2)).toBeFocused()
-  await expect(rows.nth(2)).toBeInViewport()
+  expect(a!.width).toBeCloseTo(b!.width, 0)
   await expect(rows.nth(2)).toContainText('Dec 27')
   await expect(rows.nth(2)).toHaveAttribute('aria-current', 'date')
   await checkA11y()
@@ -162,10 +196,13 @@ test('@hx-calendar weekly rows across New Year, track-local midweek Today and ba
   expect(new URL(page.url()).searchParams.get('keep')).toBe('yes')
   await page.reload()
   await expect(rows.nth(5)).toHaveAttribute('aria-current', 'date')
-  await button(page, 'Month').tap()
+  await button(page, /View month/).tap()
+  await expect(button(page, /December 30, Strength/)).toHaveAttribute('aria-current', 'date')
   await page.evaluate(() => document.documentElement.style.setProperty('--label-xs-size', '16px', 'important'))
-  await button(page, 'Today').tap()
   const current = button(page, /Wednesday, December 27, Both/)
+  await expect(current.locator('time[data-now]')).toHaveText('27')
+  await button(page, /December 28, Rest/).focus()
+  await page.keyboard.press('Shift+Tab')
   await expect(current).toBeFocused()
   await expect(current).toBeInViewport()
   await expect(page.locator('.clr-hyrox-calendar tbody tr').first().locator('td')).toHaveCount(7)
@@ -179,6 +216,52 @@ test('@hx-calendar weekly rows across New Year, track-local midweek Today and ba
   await button(page, 'Back to HYROX').tap()
   await expect(rows.nth(3)).toHaveAttribute('aria-current', 'date')
   app.assertReadOnly()
+})
+
+test('@hx-calendar required Both checkoffs and undo refresh the selected date independently', async ({ page, baseURL, visit }) => {
+  const { data } = await fixture(page, baseURL!)
+  data.activities = []
+  await page.route('**/rest/v1/rpc/mutate_hyrox_activity', route => {
+    const req = route.request()
+    if (req.method() === 'OPTIONS') return route.fallback()
+    const { p_request: change } = req.postDataJSON()
+    expect(change.userId).toBe(track.user_id)
+    if (change.action === 'record') {
+      const component = change.link.componentId === run.id ? run : strength
+      expect(change.link).toMatchObject({ componentId: component.id, trackId: track.id })
+      const row = record(today, component.id, component)
+      data.activities.push({ ...row, id: change.id, actual: change.actual })
+    } else {
+      expect(change.action).toBe('void')
+      const row = data.activities.find(item => item.id === change.id)!
+      expect(row.revision).toBe(change.revision)
+      row.voided = true
+      row.revision++
+    }
+    return route.fulfill({ headers: { 'access-control-allow-origin': '*' },
+      json: { mutationId: change.mutationId, replayed: false } })
+  })
+  await visit('/hyrox?date=invalid&view=invalid')
+  await expect(button(page, /December 27, Both, To do/)).toHaveAttribute('aria-current', 'date')
+  await expect(page.getByRole('status').filter({ hasText: 'Invalid date' })).toContainText(today)
+  const summary = button(page, /Open Wed, Dec 27, Both/)
+  for (const [title, checked, status, label] of [
+    ['Upper push', true, 'Partial', 'Partly complete'],
+    ['Easy run', true, 'Done', 'Completed'],
+    ['Upper push', false, 'Partial', 'Partly complete'],
+    ['Easy run', false, 'To do', 'To do'],
+  ] as const) {
+    await summary.tap({ position: { x: 5, y: 6 } })
+    const checkbox = page.getByRole('checkbox', { name: title + ' complete' })
+    await checkbox.tap()
+    await expect(checkbox).toBeChecked({ checked })
+    await button(page, 'Back to HYROX').tap()
+    await expect(summary).toContainText(status)
+    await expect(button(page, new RegExp('December 27, Both, ' + label))).toHaveAttribute('aria-current', 'date')
+  }
+  await button(page, /December 28, Rest/).tap()
+  await expect(page.getByRole('heading', { name: 'Rest' })).toBeVisible()
+  await expect(page.getByRole('checkbox')).toHaveCount(0)
 })
 
 test('@hx-calendar bad links, wrong activity owner, retry and missing schedule', async ({ page, baseURL, visit }) => {

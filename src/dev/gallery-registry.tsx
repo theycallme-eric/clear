@@ -2033,7 +2033,7 @@ export const GALLERY_ENTRIES: readonly GalleryEntry[] = [
     component: 'PlanCalendar',
     requirement: 'REQ-001',
     module: 'src/ui/hyrox/PlanCalendar.tsx',
-    summary: 'Month and week with day access.',
+    summary: 'Open Day from the summary, month or week. Switch views with the centered date action.',
     specimens: [
       { state: 'Scheduled month', Render: hyrox.CalendarExample },
       { state: 'Week view', Render: hyrox.WeekExample },

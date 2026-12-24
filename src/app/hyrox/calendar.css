@@ -6,6 +6,6 @@
   --surface-frame-info: var(--surface);
 }
 
-.hyrox-calendar-route .hx-calendar-day[aria-current="date"]:not(:focus-visible) {
+.hyrox-calendar-route .hx-calendar-day[aria-current="date"]:not(:focus-visible):not(:has(time)) {
   outline: var(--border-width) solid var(--border-selected);
 }
