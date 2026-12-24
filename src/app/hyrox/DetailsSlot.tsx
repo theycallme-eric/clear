@@ -6,6 +6,7 @@ import { Select } from '../../ui/select'
 import { correctionRequest, saveActivity } from './activity-store'
 import type { SessionSlotProps } from './DaySlots'
 import { convert, draftOf, parseDetails, reconcile, type Draft } from './details'
+import { LiftDetails } from './LiftDetails'
 import { RunDetails } from './RunDetails'
 
 export function DetailsSlot({ session, credit, owner, today }: SessionSlotProps) {
@@ -22,7 +23,9 @@ export function DetailsSlot({ session, credit, owner, today }: SessionSlotProps)
       </Button>
       {record && (record.actual.modality === 'run'
         ? <RunDetails key={record.id} initial={record} owner={owner} today={today} active={credit?.id === record.id} close={close} />
-        : <ActualDetails key={record.id} initial={record} owner={owner} active={credit?.id === record.id} close={close} />)}
+        : record.actual.modality === 'strength'
+          ? <LiftDetails key={record.id} initial={record} owner={owner} today={today} active={credit?.id === record.id} close={close} />
+          : <ActualDetails key={record.id} initial={record} owner={owner} active={credit?.id === record.id} close={close} />)}
     </>
   )
 }

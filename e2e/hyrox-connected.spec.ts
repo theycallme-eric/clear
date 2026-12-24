@@ -1,3 +1,4 @@
+import { hyroxActivitySchema } from '../src/state/schemas'
 import { randomUUID } from 'node:crypto'
 import type { Locator } from '@playwright/test'
 import { namespaceId } from '../scripts/e2e/namespace.mjs'
@@ -89,7 +90,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 480 }
         return Promise.all(['hyrox_tracks', 'hyrox_activities'].map(async table => {
           const result = await client.selectAs(table, { user_id: 'eq.' + owner.user.id }, session.accessToken)
           expect(result.status).toBe(200)
-          return result.body
+          return table === 'hyrox_activities' ? hyroxActivitySchema.array().parse(result.body) : result.body
         }))
       }
       expect(await snapshot(peer)).toEqual([[], []])
@@ -123,20 +124,21 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 480 }
       await button('Retry').tap()
       await expect(complete).toBeChecked()
       await button('Log workout').tap()
-      await button('Add load').tap()
-      await page.getByLabel('Exercise 1').fill('Bench press')
-      await page.getByLabel('Load 1', { exact: true }).fill('20')
-      await page.getByLabel('Load unit 1').selectOption('kg')
+      await page.getByLabel('Avg HR').fill('131')
+      await page.getByLabel('Barbell bench press weight unit').selectOption('kg')
+      await page.getByLabel('Barbell bench press weight', { exact: true }).fill('20')
+      await page.getByLabel('Barbell bench press sets').fill('3')
       await button('Save details').tap()
-      await expect(page.getByRole('status').filter({ hasText: 'Details saved' })).toBeVisible()
+      await expect(button('Log workout')).toBeFocused()
       await page.reload()
       await expect(complete).toBeChecked()
       await expect(recipe).toHaveAttribute('data-content-id', 'HXS-UPPER-A-30')
       await button('Log workout').tap()
-      await expect(page.getByLabel('Exercise 1')).toHaveValue('Bench press')
-      await expect(page.getByLabel('Load 1', { exact: true })).toHaveValue('20')
-      await expect(page.getByLabel('Load unit 1')).toHaveValue('kg')
-      await button('Close details').tap()
+      await expect(page.getByLabel('Avg HR')).toHaveValue('131')
+      await expect(page.getByLabel('Barbell bench press sets')).toHaveValue('3')
+      await expect(page.getByLabel('Barbell bench press weight', { exact: true })).toHaveValue('20')
+      await expect(page.getByLabel('Barbell bench press weight unit')).toHaveValue('kg')
+      await button('Cancel').tap()
       await checkA11y()
       await button('Back to HYROX').tap()
       await expect(cell('Completed')).toHaveCount(1)
@@ -148,7 +150,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 480 }
         ]) } }],
         [{ track_id: trackId, component_id: 'lift', revision: 2, voided: false,
           planned: { date, contentId: 'HXS-UPPER-A-30' },
-          actual: { date, observations: { loads: [{ exercise: 'Bench press', load: 20, unit: 'kg' }] } } }],
+          actual: { date, observations: { hr: 131, movements: [{ exerciseId: 'bench-press', exercise: 'Barbell bench press', sets: 3, load: 20, unit: 'kg' }] } } }],
       ])
       await tab('Workouts').tap()
       await button('Lower body').tap()
@@ -168,7 +170,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 480 }
       await button('Workout history').tap()
       const history = page.getByRole('region', { name: 'Workout history' })
       await expect(history.getByText('Counts toward Upper push · ' + date)).toHaveCount(1)
-      const load = history.getByText('Bench press · 20 kg', { exact: true })
+      const load = history.getByText('Barbell bench press · 3 sets · 20 kg', { exact: true })
       await expect(load).toHaveCount(1)
       await checkA11y()
       await capture('progress', load)

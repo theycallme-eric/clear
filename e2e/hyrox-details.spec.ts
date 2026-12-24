@@ -1,12 +1,11 @@
+import { hyroxActivitySchema } from '../src/state/schemas'
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import type { HyroxActivity } from '../src/state/schemas'
 import { expect, test } from './fixtures'
 import { backend } from './support/backend'
 import { local, dateKey, path, both, runCheck, liftCheck, logRun, logLift, strength, revision, provision } from './support/hyrox-details'
 
 const save = (page: Page) => page.getByRole('button', { name: 'Save details' })
-const saved = (page: Page) => page.getByRole('status').filter({ hasText: 'Details saved' })
 
 test('@hx-details paused correction preserves drafts through validation, outage and stale revision', async ({
   page, visit, baseURL, checkA11y,
@@ -105,7 +104,7 @@ test('@hx-details hosted owner corrects the same run and workout', async ({
     async function load(token = owner.accessToken) {
       const rows = await client.selectAs('hyrox_activities', { track_id: 'eq.' + trackId }, token)
       expect(rows.status).toBe(200)
-      return rows.body as HyroxActivity[]
+      return hyroxActivitySchema.array().parse(rows.body)
     }
     let generations = 0
     page.on('request', request => {
@@ -141,11 +140,11 @@ test('@hx-details hosted owner corrects the same run and workout', async ({
     await checkA11y()
     await page.reload()
     await logLift(page).tap()
-    await expect(page.getByLabel('Load 1', { exact: true })).toHaveValue('20')
+    await expect(page.getByLabel('Barbell bench press weight', { exact: true })).toHaveValue('20')
     const result = await load()
     expect(result).toHaveLength(2)
     expect(result.find(r => r.id === lift.id)).toMatchObject({ revision: 2, planned: lift.planned,
-      actual: { observations: { loads: [{ exercise: 'Bench press', load: 20, unit: 'kg' }] } } })
+      actual: { observations: { hr: 131, movements: [{ exerciseId: 'bench-press', exercise: 'Barbell bench press', sets: 3, load: 20, unit: 'kg' }] } } })
     expect(generations).toBe(0)
   } finally {
     await Promise.all(ids.map(id => client.deleteUser(id)))
@@ -173,12 +172,12 @@ async function enterRun(page: Page) {
 }
 
 async function enterLift(page: Page) {
-  await page.getByRole('button', { name: 'Add load' }).tap()
-  await page.getByLabel('Exercise 1').fill('Bench press')
-  await page.getByLabel('Load 1', { exact: true }).fill('20')
-  await page.getByLabel('Load unit 1').selectOption('kg')
+  await page.getByLabel('Avg HR').fill('131')
+  await page.getByLabel('Barbell bench press weight unit').selectOption('kg')
+  await page.getByLabel('Barbell bench press weight', { exact: true }).fill('20')
+  await page.getByLabel('Barbell bench press sets').fill('3')
   await save(page).tap()
-  await expect(saved(page)).toBeVisible()
+  await expect(logLift(page)).toBeFocused()
 }
 
 test('@hx-details active Day saves both forms with independent units', async ({ page, baseURL, visit, checkA11y }) => {
@@ -199,10 +198,13 @@ test('@hx-details active Day saves both forms with independent units', async ({ 
   await logLift(page).tap()
   await enterLift(page)
   await checkA11y()
-  await page.getByLabel('Load unit 1').selectOption('lb')
-  expect(Number(await page.getByLabel('Load 1', { exact: true }).inputValue())).toBeCloseTo(44.0925)
+  await logLift(page).tap()
+  await expect(page.getByLabel('Barbell bench press sets')).toHaveAttribute('placeholder', '1')
+  await expect(page.getByLabel('Barbell bench press sets')).toHaveValue('3')
+  await page.getByLabel('Barbell bench press weight unit').selectOption('lb')
+  expect(Number(await page.getByLabel('Barbell bench press weight', { exact: true }).inputValue())).toBeCloseTo(44.0925)
   await page.reload()
   await logLift(page).tap()
-  await expect(page.getByLabel('Load 1', { exact: true })).toHaveValue('20')
-  await expect(page.getByLabel('Load unit 1')).toHaveValue('kg')
+  await expect(page.getByLabel('Barbell bench press weight', { exact: true })).toHaveValue('20')
+  await expect(page.getByLabel('Barbell bench press weight unit')).toHaveValue('kg')
 })
