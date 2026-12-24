@@ -10,6 +10,7 @@
 import type { CompletedSession, SummaryClient } from '../data/summary'
 import { ok, type Result } from '../state/errors'
 import type { SessionDebrief, WorkoutSessionRow } from '../state/schemas'
+import type { TrainingRows } from '../state/hyrox/training'
 import type { Streak } from '../state/streak'
 import { makeSessionRow } from './factories'
 
@@ -93,5 +94,22 @@ export function createFakeSummaryClient(
         )
       )
     },
+  }
+}
+
+/** Supply actual completed sessions for the debrief's independent streak read. */
+export function trainingForStreak(summary: SummaryClient) {
+  return async (owner: string): Promise<Result<TrainingRows>> => {
+    const result = await summary.streak(owner)
+    if (!result.ok) return result
+    const { days, includesToday } = result.value
+    const now = new Date()
+    const sessions = Array.from({ length: days }, (_, index) => {
+      const date = new Date(now)
+      date.setDate(now.getDate() - index - (includesToday ? 0 : 1))
+      date.setHours(0, 0, 0, 0)
+      return makeSessionRow({ id: crypto.randomUUID(), user_id: owner, completed_at: date.toISOString() })
+    })
+    return ok({ sessions, activities: [] })
   }
 }

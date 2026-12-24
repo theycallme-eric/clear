@@ -36,6 +36,7 @@ import {
   completedSession,
   createFakeSummaryClient,
   fixtureStreak,
+  trainingForStreak,
   type FakeSummaryClient,
   type FakeSummaryOptions,
 } from '../test/summary-double'
@@ -119,6 +120,7 @@ function mountSummary(
     <AppProviders
       {...signedIn({
         summary,
+        training: trainingForStreak(summary),
         workout: double.clients,
         queryClient,
         restDays: createFakeRestDayClient(options.restDays),

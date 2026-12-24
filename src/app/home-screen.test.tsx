@@ -9,9 +9,8 @@
  */
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
-import { ok } from '../state/errors'
 import { REST_DAY_REASON_EFFECTS } from '../state/rest-days'
 import type { WorkoutSessionRow } from '../state/schemas'
 import { FIRST_WORKOUT_GUIDANCE, suggestionDay } from '../state/session-suggestion'
@@ -19,7 +18,6 @@ import { makeSessionRow } from '../test/factories'
 import { createFakeGenerationClient } from '../test/generation-double'
 import { renderApp, signedIn } from '../test/render'
 import { createFakeRestDayClient } from '../test/rest-day-double'
-import { createFakeSummaryClient, fixtureStreak } from '../test/summary-double'
 import { createWorkoutDouble } from '../test/workout-double'
 import {
   GENERATE_ACTION_LABEL,
@@ -65,20 +63,13 @@ function abandonedUnstarted(index: number, daysBack: number, overrides: Partial<
   return abandonedPartway(index, daysBack, { started_at: null, ...overrides })
 }
 
-function renderHome(
-  historyRows: readonly WorkoutSessionRow[],
-  options: { streak?: ReturnType<typeof fixtureStreak> } = {},
-) {
+function renderHome(historyRows: readonly WorkoutSessionRow[]) {
   const generation = createFakeGenerationClient()
   const restDays = createFakeRestDayClient()
   const workout = createWorkoutDouble({ session: null, historyRows })
-  const summary =
-    options.streak === undefined
-      ? undefined
-      : createFakeSummaryClient({ streak: async () => ok(options.streak!) })
   renderApp(
     ['/'],
-    signedIn({ workout: workout.clients, generation, restDays, summary }),
+    signedIn({ workout: workout.clients, generation, restDays }),
   )
   return { user: userEvent.setup(), generation, restDays }
 }
@@ -193,28 +184,29 @@ describe('Home actions and copy (REQ-003)', () => {
   })
 
   it('AC-011: the streak is the current run across weeks, and the strip is not a session count', async () => {
-    // Twelve qualifying days reach back past this week; only today is in the strip.
-    const streak = fixtureStreak({
-      days: 12,
-      today: suggestionDay(),
-      includesToday: true,
-      lastTrainingDay: suggestionDay(),
-      trainingDays: Array.from({ length: 12 }, (_, index) => daysAgo(index)),
-    })
-    renderHome(
-      [completed(1, 0), completed(2, 0, { id: 'c0000009-0000-4000-8000-000000000000' })],
-      { streak },
-    )
+    // Monday keeps yesterday outside this week's strip.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-03-09T12:00:00'))
+    try {
+      renderHome([
+        ...Array.from({ length: 12 }, (_, i) => completed(i + 1, i, {
+          id: crypto.randomUUID(), completed_at: new Date(daysAgo(i) + 'T10:00:00').toISOString(),
+        })),
+        completed(2, 0),
+      ])
 
-    const week = cardOf('This week')
-    expect(await within(week).findByText(/^Current streak: 12 days$/)).toBeInTheDocument()
-    await waitFor(() => expect(todayCell()).toHaveAttribute('data-day-state', 'workout'))
+      const week = cardOf('This week')
+      expect(await within(week).findByText(/^Current streak: 12 days$/)).toBeInTheDocument()
+      await waitFor(() => expect(todayCell()).toHaveAttribute('data-day-state', 'workout'))
 
-    // Two sessions today are still one trained day, and the week states no total.
-    const strip = within(week).getByRole('list', { name: 'This week' })
-    expect(strip.children).toHaveLength(7)
-    expect(strip.querySelectorAll('[data-day-state="workout"]')).toHaveLength(1)
-    expect(week.textContent).not.toMatch(/\b\d+\s*(sessions?|workouts?)\b|of\s7|days trained|best|total/i)
+      // Two sessions today are still one trained day, and the week states no total.
+      const strip = within(week).getByRole('list', { name: 'This week' })
+      expect(strip.children).toHaveLength(7)
+      expect(strip.querySelectorAll('[data-day-state="workout"]')).toHaveLength(1)
+      expect(week.textContent).not.toMatch(/\b\d+\s*(sessions?|workouts?)\b|of\s7|days trained|best|total/i)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('AC-011: the rest/pause policy is the picker’s existing helper, unchanged', async () => {
