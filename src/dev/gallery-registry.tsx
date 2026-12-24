@@ -2153,6 +2153,16 @@ export const GALLERY_ENTRIES: readonly GalleryEntry[] = [
     ],
   },
   {
+    component: 'StrengthTrends',
+    requirement: 'REQ-030',
+    module: 'src/ui/hyrox/StrengthTrends.tsx',
+    summary: 'Compare strength session time and average heart rate alongside whole-workout effort.',
+    specimens: [
+      { state: 'Strength sessions without loads', Render: hyrox.StrengthSessions },
+      { state: 'No strength sessions', Render: hyrox.EmptyStrength },
+    ],
+  },
+  {
     component: 'RunTrends',
     requirement: 'REQ-029',
     module: 'src/ui/hyrox/RunTrends.tsx',
