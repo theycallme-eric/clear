@@ -95,7 +95,7 @@ async function syntheticHome(page: Page, initial: readonly WorkoutSessionRow[]) 
       if (name === 'profiles') return reply([onboardedProfile({ id: OWNER, goal_preset: 'strength' })])
       if (name === 'locations') return reply([fixtureLocation({ id: PLACE, user_id: OWNER, tier: 'full' })])
       if (name === 'workout_sessions') return reply(rows)
-      if (['rest_days', 'load_anchors', 'location_equipment', 'saved_workouts',
+      if (['hyrox_activities', 'rest_days', 'load_anchors', 'location_equipment', 'saved_workouts',
         'saved_workout_attempts', 'saved_workout_completions'].includes(name)) return reply([])
     }
     if (request.method() === 'POST' && url.pathname.includes('/rpc/')) {
