@@ -88,11 +88,12 @@ interface Props {
   owner: string
   today: string
   active: boolean
-  close: () => void
+  close: (performedDate?: string) => void
 }
 
 export function LiftDetails({ initial, owner, today, active, close }: Props) {
   const client = useQueryClient()
+  const savedDate = useRef<string | undefined>(undefined)
   const [base, setBase] = useState(initial)
   const intent = useRef<{ draft: LiftDraft, request: ReturnType<typeof correctionRequest> } | null>(null)
   const unavailable = 'This completion is no longer available. Copy your draft before closing.'
@@ -116,7 +117,10 @@ export function LiftDetails({ initial, owner, today, active, close }: Props) {
     const { row, conflict } = result.value
     if (!row || row.voided || row.component_id !== base.component_id || row.track_id !== base.track_id ||
       row.actual.modality !== 'strength') return { status: 'blocked', message: unavailable }
-    if (!conflict) return { status: 'saved' }
+    if (!conflict) {
+      savedDate.current = row.actual.date
+      return { status: 'saved' }
+    }
     if (JSON.stringify(row.actual.recipe) !== JSON.stringify(base.actual.recipe)) {
       return { status: 'blocked', message: 'Workout changed. Copy your draft and reopen to review the current prescription.' }
     }
@@ -133,5 +137,5 @@ export function LiftDetails({ initial, owner, today, active, close }: Props) {
     title={<span className="hx-lift-title">Workout log <span className="hy-label">{initial.actual.title}</span></span>}
     initial={liftDraft(initial.actual, savedStrengthWorkout(initial))}
     movements={fields => <LiftFields {...fields} />}
-    validate={validate} onSave={save} onClose={close} />
+    validate={validate} onSave={save} onClose={() => close(savedDate.current)} />
 }

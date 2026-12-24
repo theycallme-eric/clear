@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { namespaceId } from '../scripts/e2e/namespace.mjs'
-import type { HyroxActivity, HyroxActivityMutation } from '../src/state/schemas'
+import { hyroxActivitySchema, type HyroxActivity, type HyroxActivityMutation } from '../src/state/schemas'
 import { syntheticApp } from './effects/crt-live/harness'
 import { expect, test } from './fixtures'
 import { backend } from './support/backend'
@@ -41,7 +41,7 @@ async function local(page: Page, baseURL: string, today = dateKey) {
     plan: both(dateKey, '2023-12-27', '2023-12-28'),
   }
   const requests: HyroxActivityMutation[] = []
-  const heads: unknown[] = []
+  const heads: HyroxActivity[] = []
   const headers = { 'access-control-allow-origin': '*' }
   const state = { status: 503, requests, heads, track }
   await page.route(/\/rest\/v1\/(hyrox_(tracks|activities)|rpc\/mutate_hyrox_activity)/, async route => {
@@ -54,11 +54,21 @@ async function local(page: Page, baseURL: string, today = dateKey) {
     requests.push(intent)
 
     if (state.status !== 200) return route.fulfill({ headers, status: state.status, json: {} })
+    if (intent.action === 'correct') {
+      const head = heads.find(h => h.id === intent.id)!
+      expect(head.revision).toBe(intent.revision)
+      const { strengthVersion, summaryVersion, ...actual } = intent.actual
+      expect(strengthVersion).toBe(intent.actual.modality === 'strength' ? 1 : undefined)
+      expect(summaryVersion).toBeUndefined()
+      head.actual = actual
+      head.revision++
+      return route.fulfill({ headers, json: { mutationId: intent.mutationId, replayed: false } })
+    }
     if (intent.action !== 'record') throw Error('Expected record')
     heads.push({
       id: intent.id, user_id: track.user_id, revision: 1, voided: false, actual: intent.actual,
       track_id: intent.link ? track.id : null, component_id: intent.link?.componentId ?? null,
-      planned: intent.link ? { date: dateKey, source: 'outside', component: strength, contentRevision: revision,
+      planned: intent.link ? { date: dateKey, source: 'outside', component: { ...strength, instructions: [...strength.instructions] }, contentRevision: revision,
         contentId: strength.strengthId, doseOverrides: strength.doseOverrides } : null,
     })
     return route.fulfill({ headers, json: { mutationId: intent.mutationId, replayed: false } })
@@ -69,6 +79,15 @@ async function local(page: Page, baseURL: string, today = dateKey) {
 const add = (page: Page) => page.getByRole('button', { name: 'Record outside activity' })
 const save = (page: Page) => page.getByRole('button', { name: 'Save activity' })
 const match = (page: Page) => page.getByLabel('Strength credit')
+const performed = (page: Page) => page.getByRole('button', { name: /Performed on/ })
+async function yesterday(page: Page) {
+  await performed(page).tap()
+  const grid = page.getByRole('group', { name: 'Calendar picker' })
+  await grid.getByRole('button', { pressed: true }).press('ArrowLeft')
+  await page.keyboard.press('Enter')
+  await expect(performed(page)).toBeFocused()
+}
+
 async function start(page: Page, title: string, modality: string) {
   await add(page).tap()
   await page.getByLabel('Activity name').fill(title)
@@ -85,16 +104,19 @@ test('@hx-outside Rest to outside plan keeps independent measurements through re
   await expect(page.getByText('Rest', { exact: true }).last()).toBeVisible()
   await start(page, 'Hill reps', 'run')
   await expect(match(page)).toHaveCount(0)
-  await page.getByLabel('Performed date').fill('2023-12-25')
+  await performed(page).tap()
+  const picker = page.getByRole('group', { name: 'Calendar picker' })
+  await expect(picker.getByRole('button', { name: /Dec 27/ })).toBeDisabled()
+  await picker.getByRole('button', { name: /Dec 25/ }).tap()
   await page.getByLabel('Distance', { exact: true }).fill('3.4')
   await page.getByLabel('Distance unit').selectOption('mi')
   await page.getByLabel('Average pace').fill('5:02')
   await page.getByLabel('Pace unit').selectOption('km')
-  await page.getByLabel('Average heart rate').fill('149.5')
+  await page.getByLabel('Avg HR').fill('149.5')
   await save(page).tap()
   await expect(page.getByRole('alert')).toContainText('whole')
   expect(data.requests).toHaveLength(0)
-  await page.getByLabel('Average heart rate').fill('149')
+  await page.getByLabel('Avg HR').fill('149')
   await save(page).tap()
   await expect(page.getByRole('alert')).toContainText(/retry/i)
   await checkA11y()
@@ -115,10 +137,9 @@ test('@hx-outside stale match keeps the draft for an independent save', async ({
   data.status = 409
   await visit(path + dateKey)
   await start(page, 'Barbell circuit', 'strength')
-  await page.getByRole('button', { name: 'Add exercise' }).tap()
-  await page.getByLabel('Exercise 1').fill('Row')
-  await page.getByLabel('Load 1').fill('25')
-  await page.getByLabel('Load unit 1').selectOption('kg')
+  await page.getByLabel('Add exercise').selectOption({ label: 'Cable row' })
+  await page.getByLabel('Cable row weight unit').selectOption('kg')
+  await page.getByLabel('Cable row weight', { exact: true }).fill('25')
   await match(page).selectOption('lift')
   await save(page).tap()
   await expect(page.getByRole('alert')).toContainText('without')
@@ -129,7 +150,7 @@ test('@hx-outside stale match keeps the draft for an independent save', async ({
   await expect(page.getByText('Barbell circuit', { exact: true })).toBeVisible()
   expect(data.requests[0]).toMatchObject({ link: { componentId: 'lift', trackRevision: 1, source: 'outside' } })
   expect(data.requests[1]).not.toHaveProperty('link')
-  expect(data.requests[1]).toMatchObject({ actual: { observations: { loads: [{ exercise: 'Row', load: 25, unit: 'kg' }] } } })
+  expect(data.requests[1]).toMatchObject({ actual: { observations: { movements: [{ exercise: 'Cable row', load: 25, unit: 'kg', basis: 'total' }] } } })
   await expect(liftCheck(page)).not.toBeChecked()
 })
 
@@ -141,7 +162,7 @@ test('@hx-outside other activity matches only the chosen strength session', asyn
   await expect(match(page)).toHaveValue('')
   await expect(match(page).locator('option')).toHaveCount(2)
   await match(page).selectOption('lift')
-  await page.getByLabel('Duration').fill('40')
+  await page.getByRole('textbox', { name: 'Duration' }).fill('40')
   await page.getByLabel('Notes').fill('Steady')
   await save(page).tap()
   await expect(liftCheck(page)).toBeChecked()
@@ -150,8 +171,96 @@ test('@hx-outside other activity matches only the chosen strength session', asyn
   expect(data.requests).toHaveLength(1)
   expect(data.requests[0]).toMatchObject({ link: { componentId: 'lift', source: 'outside' },
     actual: { modality: 'other', observations: { elapsedSeconds: 2400, note: 'Steady' } } })
+  await page.getByRole('button', { name: 'Log workout' }).tap()
+  await yesterday(page)
+  await page.getByRole('button', { name: 'Save details' }).tap()
+  await expect(page.getByText('Details saved.')).toBeVisible()
+  await page.getByRole('button', { name: 'Close details' }).tap()
+  await expect(liftCheck(page)).toBeChecked()
+  expect(data.heads).toMatchObject([{ revision: 2, planned: { date: dateKey }, component_id: 'lift',
+    actual: { date: '2023-12-25', observations: { elapsedSeconds: 2400, note: 'Steady' } } }])
   await start(page, 'Second class', 'external')
   await expect(match(page).locator('option')).toHaveCount(1)
+})
+
+test('@hx-outside Manual strength backdates, cancels and corrects HR alone with no scan worker', async ({
+  page, visit, baseURL, checkA11y,
+}) => {
+  await page.setViewportSize({ width: 320, height: 490 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.addInitScript(() => Object.defineProperty(window, 'Worker', { value: undefined }))
+  const traffic: string[] = []
+  page.on('worker', () => traffic.push('worker'))
+  page.on('request', req => {
+    if (/ocr|tesseract|traineddata|run-reader|functions\/v1\/generate/i.test(req.url().split('?')[0])) traffic.push('scan')
+  })
+  const data = await local(page, baseURL!)
+  await visit(path + dateKey)
+  const mobile = await page.context().newCDPSession(page)
+  await mobile.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 16, bottom: 24 } })
+  await page.addStyleTag({ content: ':root { font-size: 125% !important; }' })
+  await start(page, 'Garage lifting', 'strength')
+  const dialog = page.getByRole('dialog')
+  const hr = dialog.getByLabel('Avg HR')
+  const edit = page.getByRole('button', { name: 'Edit details for Garage lifting' })
+  async function manual() {
+    await expect(hr).toBeEditable()
+    await expect(dialog.locator('input[type=file]')).toHaveCount(0)
+    await expect(dialog.getByText(/scan|sample|screenshot|upload/i)).toHaveCount(0)
+    await expect(dialog.getByLabel('Time', { exact: true })).toHaveValue('')
+  }
+  await manual()
+  await yesterday(page)
+  await hr.fill('251')
+  await page.setViewportSize({ width: 320, height: 360 })
+  await expect.poll(() => dialog.evaluate(el => {
+    const bounds = el.getBoundingClientRect()
+    return bounds.top >= 16 && bounds.bottom <= window.innerHeight - 24
+  })).toBe(true)
+  await expect.poll(() => dialog.locator('.clr-scroll-region__scroller').evaluate(el =>
+    el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  await expect(save(page)).toBeInViewport({ ratio: 1 })
+  await save(page).tap()
+  await expect(dialog.getByRole('alert')).toBeFocused()
+  expect(data.requests).toHaveLength(0)
+  await hr.fill('138')
+  await dialog.getByLabel('Activity type').selectOption('run')
+  await expect(hr).toHaveValue('')
+  await hr.fill('156')
+  await dialog.getByLabel('Activity type').selectOption('strength')
+  await expect(hr).toHaveValue('138')
+  await checkA11y()
+  await save(page).tap()
+  await expect(dialog.getByRole('alert')).toContainText(/retry/i)
+  await expect(hr).toHaveValue('138')
+  await expect(hr).toBeDisabled()
+  data.status = 200
+  await dialog.getByRole('button', { name: 'Retry save' }).press('Enter')
+  await expect(page).toHaveURL(/day\/2023-12-25/)
+  expect(data.requests[0]).toEqual(data.requests[1])
+  expect(data.heads[0].actual.observations).toEqual({ hr: 138 })
+  await page.reload()
+  await edit.press('Enter')
+  await manual()
+  await expect(hr).toHaveValue('138')
+  await hr.fill('145')
+  await dialog.getByRole('button', { name: 'Cancel' }).tap()
+  await expect(edit).toBeFocused()
+  expect(data.requests).toHaveLength(2)
+  await edit.tap()
+  await expect(hr).toHaveValue('138')
+  await hr.fill('139')
+  await dialog.getByRole('button', { name: 'Save details' }).tap()
+  await expect(edit).toBeFocused()
+  await page.reload()
+  await expect(page.getByText('139 bpm')).toBeVisible()
+  expect(data.heads).toHaveLength(1)
+  expect(data.heads[0]).toMatchObject({ revision: 2, planned: null, component_id: null, actual: { date: '2023-12-25' } })
+  expect(data.heads[0].actual.observations).toEqual({ hr: 139 })
+  await visit(path + dateKey)
+  await expect(liftCheck(page)).not.toBeChecked()
+  await expect(runCheck(page)).not.toBeChecked()
+  expect(traffic).toEqual([])
 })
 
 test('@hx-outside pause keeps Day read only', async ({ page, visit, baseURL }) => {
@@ -197,7 +306,7 @@ test('@hx-outside owner saves outside work and recovers from duplicate credit', 
   const client = backend.client()
   const ids: string[] = []
   async function provision() {
-    const email = 'clear-e2e-' + namespaceId() + '-hx16-' + randomUUID().slice(0, 10) + '@example.com'
+    const email = 'clear-e2e-' + namespaceId() + '-hx19-' + randomUUID().slice(0, 10) + '@example.com'
     const { id } = await client.ensureConfirmedUser(email)
     ids.push(id)
     const { accessToken, refreshToken, userId } = await client.mintSession(email)
@@ -223,14 +332,14 @@ test('@hx-outside owner saves outside work and recovers from duplicate credit', 
     async function load(token = owner.accessToken) {
       const rows = await client.selectAs('hyrox_activities', { user_id: 'eq.' + owner.user.id }, token)
       expect(rows.status).toBe(200)
-      return rows.body as HyroxActivity[]
+      return hyroxActivitySchema.array().parse(rows.body)
     }
     await visit('/welcome')
     await page.evaluate(value => localStorage.setItem('clear.auth.session', JSON.stringify(value)), owner)
     await visit(path + date)
     await start(page, 'Studio class', 'external')
     await match(page).selectOption('lift')
-    await page.getByLabel('Performed date').fill(outside)
+    await yesterday(page)
     let lostResponse = false
     await page.route('**/rest/v1/rpc/mutate_hyrox_activity*', async route => {
       if (lostResponse || route.request().method() !== 'POST') return route.fallback()
@@ -277,6 +386,32 @@ test('@hx-outside owner saves outside work and recovers from duplicate credit', 
     const saved = await load()
     expect(saved).toHaveLength(4)
     expect(saved.filter(a => a.component_id)).toHaveLength(1)
+    await start(page, 'Morning lift', 'strength')
+    await page.getByLabel('Avg HR').fill('135')
+    await save(page).tap()
+    const edit = page.getByRole('button', { name: 'Edit details for Morning lift' })
+    await edit.tap()
+    await expect(page.getByLabel('Avg HR')).toHaveValue('135')
+    await page.getByLabel('Avg HR').fill('141')
+    await page.getByRole('button', { name: 'Save details' }).tap()
+    await expect(edit).toBeFocused()
+    await visit('/settings')
+    await page.getByRole('button', { name: 'Sign out', exact: true }).tap()
+    await expect(page).toHaveURL('/welcome')
+    const session = await client.mintSession(owner.user.email)
+    expect(session.userId).toBe(owner.user.id)
+    await page.evaluate(value => localStorage.setItem('clear.auth.session', JSON.stringify(value)),
+      { ...owner, accessToken: session.accessToken, refreshToken: session.refreshToken })
+    await visit(path + outside)
+    await edit.tap()
+    await expect(page.getByLabel('Avg HR')).toHaveValue('141')
+    const reopened = await load(session.accessToken)
+    expect(reopened).toHaveLength(5)
+    expect(reopened.filter(a => a.component_id)).toHaveLength(1)
+    const lift = reopened.find(a => a.actual.title === 'Morning lift')!
+    expect(lift).toMatchObject({ revision: 2, planned: null, component_id: null, actual: { date: outside } })
+    expect(lift.actual.observations).toEqual({ hr: 141 })
+    expect(await load(peer.accessToken)).toEqual([])
     await checkA11y()
   } finally {
     await Promise.all(ids.map(id => client.deleteUser(id)))
