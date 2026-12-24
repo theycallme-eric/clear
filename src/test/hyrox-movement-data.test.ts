@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { Constants } from '../data/database.types'
 import { hyroxActivities } from '../data/hyrox-activity'
 import { createSupabaseClient } from '../data/supabase'
 import { replaceStrengthDetails } from '../state/hyrox/movement-data'
@@ -22,16 +23,18 @@ const strength = { movements, effort: 'about_right' as const }
 const actual = { ...base, recipe, observations: { ...legacy, hr: 130, ...strength } }
 const stored = { ...row, actual: base, summary_extension: { hr: 130 }, strength_extension: { recipe, ...strength } }
 
-it('round-trips AC-020 through save, storage projection and reload without adding facts', async () => {
+it.each(Constants.public.Enums.set_effort)('round-trips AC-020 with %s through save, storage projection and reload', async effort => {
+  const reviewed = { ...actual, observations: { ...actual.observations, effort } }
+  const persisted = { ...stored, strength_extension: { ...stored.strength_extension, effort } }
   const fetch = vi.fn()
   const client = createSupabaseClient({ url: 'https://example.invalid', anonKey: 'test', accessToken: 'test', fetch })
   const activities = hyroxActivities(client, { revision: 'test', strength: [], hybrid: [] })
-  const record = { action: 'record' as const, userId: row.user_id, mutationId: crypto.randomUUID(), id: row.id, actual }
+  const record = { action: 'record' as const, userId: row.user_id, mutationId: crypto.randomUUID(), id: row.id, actual: reviewed }
   fetch.mockResolvedValueOnce(Response.json({ mutationId: record.mutationId, replayed: false }))
   expect((await activities.save(record)).ok).toBe(true)
   expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ p_request: record })
-  fetch.mockResolvedValueOnce(Response.json([stored]))
-  expect(await activities.load(row.user_id)).toStrictEqual({ ok: true, value: [{ ...row, actual }] })
+  fetch.mockResolvedValueOnce(Response.json([persisted]))
+  expect(await activities.load(row.user_id)).toStrictEqual({ ok: true, value: [{ ...row, actual: reviewed }] })
 })
 
 it('keeps planned source separate from the effective prescription and measured seconds', () => {

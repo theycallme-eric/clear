@@ -453,16 +453,37 @@ describe('the additive migration', () => {
     expect(sql).not.toMatch(/\banon\b/)
   })
 
-  it('is the only migration that defines or interprets the effort categories', () => {
-    const others = filesUnder('supabase/migrations').filter(
-      (path) => path.endsWith('.sql') && !path.endsWith('20261027000027_set_effort.sql'),
-    )
-    for (const path of others) {
-      // TASK-011's ordered mutation RPC casts the value to this existing
-      // enum. That preserves categories; it must not redefine, translate or
-      // use a category as a numerical training signal.
-      expect(code(read(path)), path).not.toMatch(
-        /create\s+type\s+public\.set_effort|['"](?:too_hard|about_right|too_easy)['"]/i,
+  it('owns the sole enum and permits only lossless membership validation of workout effort', () => {
+    const definition = /create type public\.set_effort as enum \(([^)]+)\)/.exec(code(read(MIGRATION)))
+    if (!definition) throw new Error('Missing original set_effort enum')
+    const literals = definition[1].split(',').map(value => value.trim())
+    expect(literals).toEqual(CATEGORIES.map(value => `'${value}'`))
+    const membership = `o->>'effort' in (${literals.join(',')})`
+    const strength = 'supabase/migrations/20261223000037_hyrox_strength.sql'
+    const migrations = filesUnder('supabase/migrations').filter(path => path.endsWith('.sql'))
+    expect(migrations).toContain(strength)
+    for (const path of migrations) {
+      let source = code(read(path))
+      if (path === MIGRATION) source = source.replace(definition[0], '')
+      if (path === strength) {
+        // Validate the complete guard and raw JSON copy before consuming just
+        // its one membership expression. Any other category use still fails.
+        expect(source).toContain(`if o ? 'effort' then
+    if (${membership}) is not true then
+      raise exception 'Invalid workout effort' using errcode = '22023';
+    end if;
+    ext := ext || jsonb_build_object('effort', o->'effort');
+  end if;`)
+        expect(source).toContain("new.strength_extension := nullif(ext, '{}'::jsonb);")
+        // Outside the guard and raw copy, only the presence check and
+        // legacy projection remove or mention the effort key.
+        expect(source.match(/'effort'/gi)).toHaveLength(6)
+        source = source.replace(membership, '')
+      }
+      // RPC casts to the existing enum are allowed. No recreation,
+      // translation, scoring or additional category literals anywhere.
+      expect(source, path).not.toMatch(
+        /(?:create|alter)\s+type\s+(?:public\.)?set_effort|['"](?:too_hard|about_right|too_easy)['"]/i,
       )
     }
   })
