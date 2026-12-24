@@ -26,29 +26,29 @@
  * the same resolver, so the two entry points cannot drift.
  */
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 
 import { ArrowLeft, Button, IconButton } from '../design-system/index'
 import {
-  filterHistory,
-  historyEntries,
   historyFilterOf,
   HISTORY_FILTERS,
-  type HistoryEntry,
   type HistoryFilter,
 } from '../state/history'
 import { GENERATE_PATH } from '../state/generation-form'
 import { useHistoryQuery } from '../state/history-queries'
-import { sessionDetailPath } from '../state/home'
+import { HISTORY_PAGE_SIZE } from '../data/history'
+import { useAuth } from '../state/auth-context'
+import type { HyroxActivity } from '../state/schemas'
+import { SegmentedChoice } from '../ui/SegmentedChoice'
+import { HistoryEditor, MergedHistory } from './hyrox/MergedHistory'
+import { mergedHistory, type Source } from './hyrox/merged-history'
 import {
   viewError,
   viewEmpty,
   viewLoading,
   viewReady,
-  type ViewState,
 } from '../state/view-state'
 import { Card } from '../ui/card'
-import { HistoryList } from '../ui/history-list'
 import { TrainingProgressReport } from '../ui/training-progress-report'
 import { ActionRow, ListMessage, PhoneFooter } from '../ui/composition'
 import { Select } from '../ui/select'
@@ -76,8 +76,7 @@ export const HISTORY_EMPTY_ACTION = 'Generate workout'
 export const HISTORY_BACK_LABEL = 'Home'
 export const HISTORY_LOAD_MORE_LABEL = 'Load older workouts'
 
-function HistoryWeek() {
-  const { state, refetch } = useTrainingWeek()
+function HistoryWeek({ state, refetch, training }: ReturnType<typeof useTrainingWeek>) {
   const days = state.status === 'ready' ? state.data.streak.days : null
   return (
     <Card heading="This week" meta={days === null ? null : days ? days + '-day streak' : 'No streak yet.'}>
@@ -86,7 +85,7 @@ function HistoryWeek() {
         loadingLabel="Reading your training week"
         errorTitle="This week didn’t load"
         empty={<p>No streak yet.</p>}
-        onRetry={refetch}
+        onRetry={training.status === 'error' ? undefined : refetch}
       >
         {({ week }) => <WeekStrip days={week} label="This week" />}
       </ViewStateSwitch>
@@ -95,33 +94,52 @@ function HistoryWeek() {
 }
 
 export function History() {
+  const { user } = useAuth()
+  return <AccountHistory key={user?.id} owner={user?.id ?? ''} />
+}
+
+function AccountHistory({ owner }: { owner: string }) {
   const navigate = useNavigate()
+  const progress = useLocation().state?.progress
+  const back = typeof progress === 'string'
+  const week = useTrainingWeek()
+  const [source, setSource] = useState<Source>('all')
+  const [editing, edit] = useState<HyroxActivity>()
+  const [extra, setExtra] = useState(0)
   const query = useHistoryQuery()
   const session = useOpenHistorySession()
   const [filter, setFilter] = useState<HistoryFilter>('all')
 
-  const sessions = query.state.status === 'ready' ? query.state.data.sessions : null
+  const training = week.training
+  const { entries, hasMore, populated } = useMemo(() => mergedHistory(
+    query.state.status === 'ready' ? query.state.data.sessions : [],
+    training.status === 'ready' ? training.data.activities : [], week.today,
+    source, filter, HISTORY_PAGE_SIZE * (query.pages + extra),
+  ), [query.state, training, week.today, source, filter, query.pages, extra])
+  const state = query.state.status === 'error' ? viewError(query.state.error)
+    : training.status === 'error' ? viewError(training.error)
+    : query.state.status !== 'ready' || training.status !== 'ready' ? viewLoading()
+    : entries.length ? viewReady(entries) : viewEmpty()
+  const filtered = state.status === 'empty' && populated
+  function retry() {
+    if (query.state.status === 'error') query.refetch()
+    if (training.status === 'error') week.refetch()
+  }
+  function more() {
+    if (query.canLoadMore) query.loadMore()
+    else setExtra(count => count + 1)
+  }
 
-  // Derived once per answer rather than per render: the chronology is a walk
-  // over the calendar, and the filter is the cheap half.
-  const entries = useMemo(
-    () => (sessions === null ? [] : historyEntries(sessions)),
-    [sessions],
-  )
-  const visible = useMemo(() => filterHistory(entries, filter), [entries, filter])
-
-  const state = resolveHistoryState(query.state.status, query.state, entries, visible)
-  const filtered = state.status === 'empty' && entries.length > 0
-
+  const moreClear = source !== 'hyrox' && query.canLoadMore
   const footerAction =
-    query.state.status === 'error' ? (
-      <Button variant="primary" onClick={query.refetch}>Retry</Button>
-    ) : filtered ? (
-      <Button variant="primary" onClick={() => setFilter('all')}>
+    state.status === 'error' ? (
+      <Button variant="primary" onClick={retry}>Retry</Button>
+    ) : filtered && !moreClear ? (
+      <Button variant="primary" onClick={() => { setFilter('all'); setSource('all') }}>
         {HISTORY_NO_MATCH_ACTION}
       </Button>
-    ) : state.status === 'ready' && query.canLoadMore ? (
-      <Button variant="primary" onClick={query.loadMore}>
+    ) : (state.status === 'ready' || state.status === 'empty') && (hasMore || moreClear) ? (
+      <Button variant="primary" onClick={more}>
         {HISTORY_LOAD_MORE_LABEL}
       </Button>
     ) : state.status === 'empty' ? (
@@ -137,9 +155,9 @@ export function History() {
         header={{
           actions: (
             <IconButton
-              label={HISTORY_BACK_LABEL}
+              label={back ? 'Back to HYROX' : HISTORY_BACK_LABEL}
               icon={<ArrowLeft size={20} />}
-              onClick={() => void navigate('/')}
+              onClick={() => void navigate(back ? '/hyrox?' + progress : '/')}
             />
           ),
         }}
@@ -152,20 +170,22 @@ export function History() {
         {/* One card for the whole collection, as Home's recents are: the
             filter, the rows and each of the other three states are its
             content, so no state brings a second frame and no row is a card. */}
-        <HistoryWeek />
+        <HistoryWeek {...week} />
         <TrainingProgressReport />
         <Card heading={HISTORY_LIST_LABEL}>
           {/* The control belongs to a history that exists. With none, there is
               nothing to narrow, and an inert dropdown above "No workouts yet"
               would be the screen offering an action that cannot do anything. */}
-          {entries.length > 0 && (
+          {populated && (state.status === 'ready' || filtered) && <div className="hy-stack-tight">
+            <SegmentedChoice label="Workout source" value={source} onChange={setSource}
+              options={[{ value: 'all', label: 'All' }, { value: 'clear', label: 'CLEAR' }, { value: 'hyrox', label: 'HYROX' }]} />
             <Select
               label={HISTORY_FILTER_LABEL}
               value={filter}
               options={[...HISTORY_FILTERS]}
               onChange={(value) => setFilter(historyFilterOf(value))}
             />
-          )}
+          </div>}
 
           <ViewStateSwitch
             state={state}
@@ -177,35 +197,19 @@ export function History() {
             }
           >
             {(data) => (
-              <HistoryList
+              <MergedHistory
                 entries={data}
                 label={HISTORY_LIST_LABEL}
-                linkTo={(entry) => sessionDetailPath(entry.id)}
+                edit={edit}
                 onOpen={(entry) => void session.open(entry)}
                 openingId={session.openingId}
               />
             )}
           </ViewStateSwitch>
         </Card>
+        {editing && <HistoryEditor key={editing.id} owner={owner} today={week.today}
+          row={editing} close={() => edit(undefined)} />}
       </Screen>
     </>
   )
-}
-
-/**
- * The query's three states onto the contract's four. The judgement the query
- * cannot make is which kind of empty this is — it knows the rows, not the
- * filter — so the split is made here, where both are in hand.
- */
-function resolveHistoryState(
-  status: 'loading' | 'error' | 'ready',
-  state: ReturnType<typeof useHistoryQuery>['state'],
-  entries: readonly HistoryEntry[],
-  visible: readonly HistoryEntry[],
-): ViewState<HistoryEntry[]> {
-  if (status === 'loading') return viewLoading()
-  if (state.status === 'error') return viewError(state.error)
-  if (entries.length === 0 || visible.length === 0) return viewEmpty()
-
-  return viewReady([...visible])
 }

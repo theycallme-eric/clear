@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
-import { useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 
 import { ArrowLeft, Button, IconButton } from '../design-system/index'
 import { useAuth } from '../state/auth-context'
@@ -112,6 +112,8 @@ function Overview(props: Workspace) {
 
 export function Hyrox({ page }: { page: keyof typeof headings }) {
   const { date, id } = useParams()
+  const navigate = useNavigate()
+  const fromHistory = useLocation().state?.fromHistory === true && page === 'day'
   const { user } = useAuth()
   const owner = user?.id ?? ''
   const missing = page === 'unknown' || (page === 'day' && !hyroxCivilDateSchema.safeParse(date).success)
@@ -165,9 +167,9 @@ export function Hyrox({ page }: { page: keyof typeof headings }) {
       header={{
         actions: (
           <IconButton
-            label={overview ? 'Home' : 'Back to HYROX'}
+            label={overview ? 'Home' : fromHistory ? 'Back to History' : 'Back to HYROX'}
             icon={<ArrowLeft size={20} />}
-            onClick={overview ? nav.home : () => nav.overview()}
+            onClick={overview ? nav.home : fromHistory ? () => void navigate(-1) : () => nav.overview()}
           />
         ),
       }}
