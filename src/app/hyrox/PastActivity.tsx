@@ -6,6 +6,7 @@ import type { HyroxActivity, HyroxActivityMutation } from '../../state/schemas'
 import { SegmentedChoice } from '../../ui/SegmentedChoice'
 import { addDays } from '../../ui/hyrox/flexible-plan-model'
 import { Select } from '../../ui/select'
+import { RunImport } from './RunImport'
 import { ActivityLogDialog, type LogResult } from './ActivityLogDialog'
 import { saveActivity } from './activity-store'
 import { PastMatches } from './PastMatches'
@@ -94,6 +95,8 @@ function PastEditor({ owner, today, initial, close }: Props & { close: (outcome:
     identity={() => review && <PastMatches review={review} disabled={checking || !!retry}
       choose={choice => setReview({ ...review, choice })} back={() => setReview(undefined)} />}
     onSave={save} onClose={() => close(saved.current)}
+    runImport={({ draft, patch, disabled }) => !disabled && draft.modality === 'run' &&
+      <RunImport draft={draft} patch={patch} today={today} />}
     modality={({ draft, patch, disabled }) => draft.modality === 'run'
       ? <RunFields draft={draft} patch={patch} disabled={disabled} />
       : <>
