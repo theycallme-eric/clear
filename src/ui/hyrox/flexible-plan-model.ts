@@ -112,3 +112,18 @@ export function validatePlan(value:unknown):FlexState {
 }
 export function parsePace(value:string){if(!value.trim())return undefined;const parts=value.trim().split(':');const n=parts.length===2&&/^\d+$/.test(parts[0])&&/^\d{1,2}$/.test(parts[1])&&Number(parts[1])<60?Number(parts[0])+Number(parts[1])/60:parts.length===1?Number(value):NaN;if(!Number.isFinite(n)||n<=0)throw Error('Enter pace as minutes:seconds per mile, for example 10:30.');return n;}
 export function paceLabel(value:number){const sec=Math.round(value*60);return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');}
+
+// Scope the prescription by scheduled day. A linked activity keeps its
+// occurrence even when its performed date or the chart window changes.
+export function requiredSessions(state: FlexState, week?: readonly string[]) {
+  const credited = new Set(activeActivities(state).map(row => row.componentId))
+  const run = { complete: 0, total: 0 }
+  const workout = { complete: 0, total: 0 }
+  for (const session of state.sessions) {
+    if (session.optional || (week && !week.includes(session.date))) continue
+    const tally = session.kind === 'run' ? run : workout
+    tally.total++
+    if (credited.has(session.id)) tally.complete++
+  }
+  return { run, workout, total: run.total + workout.total, complete: run.complete + workout.complete }
+}
