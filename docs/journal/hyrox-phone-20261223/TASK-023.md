@@ -1,0 +1,20 @@
+# TASK-023 · Private local run reader · #873
+
+Branch v2/clear-hyrox-phone-20261223/task-023-a1, base 5ff4fb61. AC-043 and AC-044 require a disposable local English reader for a single explicitly selected run screenshot. The task-owned record satisfies the shared journal requirement. ActivityLogDialog already unmounts runImport on a switch. This foundation leaves manual logging and all callers unchanged.
+
+Installed exact tesseract.js and tesseract.js-core 7.0.0 and @tesseract.js-data/eng 1.0.0 offline from npm cache. Added the named synthetic tests first. Next verify the initial failure and implement the reader. Scan stays disabled pending physical Safari evidence.
+
+## Implementation
+
+The named test first failed to collect because local-reader.ts was absent. The first implementation passed 20/20. Typecheck caught Promise.withResolvers in the synthetic test outside the ES2022 target. Replaced it with an explicit promise. After releasing decoded surfaces immediately on starting conversion, 11 tests failed because the simulated convertToBlob returned a synchronous Blob. Made the test double asynchronous like the browser API. Added direct startup failure and offline coverage.
+
+The worker uses the v7 message protocol to retain a termination handle from construction, including during core and language loading. The Vite plugin emits the pinned classic worker, embedded LSTM WASM, English data and notices at the same paths served locally. No object URLs or DOM image surfaces. The caller supplies the run input, an AbortSignal bound to its lifetime, and a synchronous structured parser to readRunScreenshot. Use runReaderAvailable for gating. The opt-in build switch is VITE_HYROX_RUN_READER=true. Timeout is 60 seconds for the whole attempt. Next verify actual synthetic browser recognition and check the build.
+
+## Verification and handoff
+
+- `npm install --offline --no-fund --no-audit --save-exact tesseract.js@7.0.0 tesseract.js-core@7.0.0 @tesseract.js-data/eng@1.0.0` installed 276 packages. No external writes, hosted service calls or GitHub actions.
+- `npm test -- hyrox-local-reader.test.ts` passed 24/24 after the corrections, then 25/25 with the packaged asset test. No skips. `node_modules/.bin/eslint src/app/hyrox/{hyrox-local-reader.test,local-reader}.ts vite.config.ts`, `npm run typecheck` and `git diff --check` passed. No existing tests changed.
+- `npm run build` passed before the last test-only addition. Verified byte identity using cmp on dist/ocr/v7 worker, core, language and worker license notice against the installed packages. `gzip -t dist/ocr/v7/eng.traineddata.gz` passed. Inspected LICENSES.txt for Apache-2.0, package-declared MIT English data and worker dependency notices. This checks packaging only.
+- `node /Users/eric/Projects/support-tooling/agent-runner-v2/bin/v2.mjs with-lock -- node_modules/.bin/playwright test --project=mobile --config coverage/reader/config.js` passed 1/1 in a temporary ignored local harness with the opt-in set. Mobile Chromium, blank same-origin document, synthetic PNG and JPEG drawn in memory. Both recognized the expected digits. No OCR assets requested before choice. Only reader.js, worker.min.js, tesseract-core-lstm.wasm.js and eng.traineddata.gz requested during recognition, all local. Empty file input, localStorage, sessionStorage and IndexedDB after each. With the browser offline the reader returned unavailable. No real files or accounts used.
+
+Controller to run clean install and full checks. No owner decision needed for this foundation. The run-only consumer must abort on unmount and user or activity change and pass a structured parser. No scan entry point enabled. Actual iPhone Safari, telemetry inspection, accuracy on real summaries, authenticated route integration and release acceptance remain unverified.

@@ -9,6 +9,7 @@ import { defineConfig } from 'vitest/config'
 import { specimenServer } from './src/dev/specimen-server.ts'
 // PWA-01's icons are rendered by the build rather than committed as binaries.
 import { pwaIcons } from './scripts/generate-pwa-icons.mjs'
+import { runReaderAssets } from './scripts/run-reader-assets.mjs'
 
 const vendoredSkinPath = resolve(import.meta.dirname, 'src/design-system/css/skin-clear.css')
 const appSkinPath = resolve(import.meta.dirname, 'src/styles/skin-clear.css')
@@ -49,7 +50,7 @@ const INTEGRATION_TESTS = 'src/**/*.integration.test.{ts,tsx}'
 
 export default defineConfig({
   // Archived reference specimens stay behind the development-only middleware.
-  plugins: [react(), specimenServer(), pwaIcons()],
+  plugins: [react(), specimenServer(), pwaIcons(), runReaderAssets()],
   css: {
     postcss: { parser: localVendorFontParser },
   },
