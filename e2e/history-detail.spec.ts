@@ -394,10 +394,20 @@ test.describe('history-detail — History list to Review or Session Detail on th
     const list = page.getByRole('list', { name: HISTORY_LIST })
     await expect(list).toHaveClass(/clr-list/)
     await expect(list.locator(':scope > .clr-list__row')).toHaveCount(3)
-    // One card holds the filter and the chronology; no row is a card itself.
-    const card = page.locator('main .clr-card')
+    // This seeded account has a week strip alongside the single chronology.
+    // A duplicate, nested card or missing strip should still fail this walk.
+    const cards = page.locator('main .clr-card')
+    const week = cards.filter({ has: page.getByRole('heading', { level: 2, name: 'This week', exact: true }) })
+    const card = cards.filter({ has: list })
+    await expect(cards).toHaveCount(2)
+    await expect(cards.locator('.clr-card')).toHaveCount(0)
+    await expect(week).toHaveCount(1)
+    const strip = week.getByRole('list', { name: 'This week', exact: true })
+    await expect(strip).toBeVisible()
+    await expect(strip.getByRole('listitem')).toHaveCount(7)
     await expect(card).toHaveCount(1)
     await expect(card.getByRole('heading', { level: 2, name: HISTORY_LIST })).toBeVisible()
+    await expect(card.getByRole('group', { name: 'Workout source' })).toBeVisible()
     await expect(card.getByRole('list', { name: HISTORY_LIST })).toHaveCount(1)
     await expect(card.getByRole('combobox')).toHaveCount(1)
     await expect(list).not.toHaveClass(/clr-chamfer/)
@@ -417,6 +427,13 @@ test.describe('history-detail — History list to Review or Session Detail on th
     await routeEntrySettled(page)
     await checkA11y()
     await page.screenshot({ path: testInfo.outputPath('vibe-d-history.png') })
+
+    const original = page.viewportSize()!
+    await page.setViewportSize({ width: 320, height: 568 })
+    await expect(strip).toBeVisible()
+    await expect(list).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+    await page.setViewportSize(original)
 
     const filter = page.getByLabel(HISTORY_FILTER)
 
