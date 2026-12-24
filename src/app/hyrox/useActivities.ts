@@ -7,9 +7,8 @@ import { activityKey } from './activity-store'
 // when the last one leaves, including a direct owner change without sign-out.
 const readers = new WeakMap<QueryClient, Map<string, number>>()
 
-export function useActivities(owner: string) {
+export function useReleaseOnExit(key: string | null) {
   const client = useQueryClient()
-  const key = owner ? activityKey(owner) : null
   useEffect(() => {
     if (!key) return
     const counts = readers.get(client) ?? new Map<string, number>()
@@ -24,5 +23,10 @@ export function useActivities(owner: string) {
       }
     }
   }, [client, key])
+}
+
+export function useActivities(owner: string) {
+  const key = owner ? activityKey(owner) : null
+  useReleaseOnExit(key)
   return useQuery(key, useCallback(() => loadActivities(owner), [owner]))
 }

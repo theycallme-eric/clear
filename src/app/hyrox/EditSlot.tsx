@@ -8,7 +8,9 @@ import { Heading, HeadingLevelProvider } from '../../ui/Heading'
 import { CivilDateField } from '../../ui/CivilDateField'
 import { addDays, FOCUS_LABELS } from '../../ui/hyrox/flexible-plan-model'
 import { loadTrack } from './access'
-import { loadActivities, withActivities } from './activity-access'
+import { loadActivities } from './activity-access'
+import { writeActivity } from './activity-store'
+import { useQueryClient } from '../../state/query'
 import type { DaySlotProps } from './DaySlots'
 import { credit, prepare, split, type Draft, type Entry } from './edit-plan'
 import { useEditReturn } from './edit-plan-focus'
@@ -37,6 +39,7 @@ export function EditSlot(props: DaySlotProps) {
 
 function Editor(props: DaySlotProps & { finish: (refresh: boolean) => void }) {
   const { owner, day, finish } = props
+  const cache = useQueryClient()
   const [track, setTrack] = useState(props.track)
   const [records, setRecords] = useState(props.activities)
   const source = track.plan.days.find(d => d.date === day)
@@ -106,7 +109,7 @@ function Editor(props: DaySlotProps & { finish: (refresh: boolean) => void }) {
     if ((!scheduled && !separate) || busy || !changed || typeof request === 'string') return
     setBusy(true)
     try {
-      const result = await withActivities(owner, client => client.save(request))
+      const result = await writeActivity(cache, owner, request)
       if (!result.ok) throw Error()
       setRefresh(true)
       setOpen(false)

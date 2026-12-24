@@ -97,6 +97,7 @@ export function createHistoryClient(config: HistoryClientConfig): HistoryClient 
         order: [
           { column: 'date', ascending: false },
           { column: 'created_at', ascending: false },
+          { column: 'id', ascending: false },
         ],
         // One row past the page: its presence is the whole of `hasMore`, and
         // it is never shown.

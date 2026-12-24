@@ -1,4 +1,6 @@
 import { createError, err, ErrorCode, ok, type Result } from '../../state/errors'
+import { historyQueryPrefix } from '../../state/history-queries'
+import { streakQueryKey } from '../../state/summary-queries'
 import type { QueryClient } from '../../state/query'
 import type { HyroxActivity, HyroxActivityMutation } from '../../state/schemas'
 import { loadActivities, withActivities } from './activity-access'
@@ -45,10 +47,21 @@ export async function refreshActivityHeads(
   }
 }
 
+// A plan edit can undo several activities at once. Invalidate even on
+// an ambiguous acknowledgement, before a potentially failed readback.
+export async function writeActivity(client: QueryClient, owner: string, request: HyroxActivityMutation) {
+  try {
+    return await withActivities(owner, db => db.save(request))
+  } finally {
+    client.invalidate(historyQueryPrefix(owner))
+    client.invalidate(streakQueryKey(owner))
+  }
+}
+
 // Keep the exact request until readback succeeds. An acknowledgement may be
 // a replay of a superseded write. Only the current owner can publish a head.
 export async function saveActivity(client: QueryClient, owner: string, request: Change): Promise<Result<Head>> {
-  const result = await withActivities(owner, db => db.save(request))
+  const result = await writeActivity(client, owner, request)
   if (!result.ok && result.error.code !== ErrorCode.PERSISTENCE_CONFLICT) return result
 
   const heads = await refreshActivityHeads(client, owner, result.ok ? request : undefined)
