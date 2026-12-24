@@ -1,75 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { namespaceId } from '../scripts/e2e/namespace.mjs'
-import type { HyroxActivity, HyroxActivityMutation } from '../src/state/schemas'
-import { syntheticApp } from './effects/crt-live/harness'
+import type { HyroxActivity } from '../src/state/schemas'
 import { expect, test } from './fixtures'
 import { backend } from './support/backend'
-
-const revision = 'draft-2026-12-21-bench'
-const run = {
-  kind: 'run', id: 'run', title: 'Track session', purpose: 'speed', targetMinutes: 32, targetKm: 5,
-  effort: 'Steady effort', display: {
-    zone: 'Zone 3', intervals: '4 × 800 m', recovery: '90 s jog', pace: '5:30 / km',
-    warmup: '8 min easy', cooldown: 'Walk home',
-  },
-} as const
-const strength = {
-  kind: 'workout', sessionKind: 'strength', id: 'lift', title: 'Upper push', instructions: ['Use the bench.'],
-  strengthId: 'HXS-UPPER-A-60', chosenMinutes: 60, focus: 'upper', variant: 'A',
-  doseOverrides: { mainSetsCap: 1, omitOptionalPractice: true },
-} as const
-const race = { kind: 'workout', sessionKind: 'race', id: 'race' } as const
-
-const runCheck = (page: Page) => page.getByRole('checkbox', { name: 'Track session complete' })
-const liftCheck = (page: Page) => page.getByRole('checkbox', { name: 'Upper push complete' })
-const logRun = (page: Page) => page.getByRole('button', { name: 'Log run', exact: true })
-const logLift = (page: Page) => page.getByRole('button', { name: 'Log workout', exact: true })
-const path = '/hyrox/day/'
-const dateKey = '2023-12-26'
-function both(date: string, raceDate: string) {
-  return {
-    version: 1, contentRevision: revision, preparedForStartDate: date, raceDate,
-    days: [{ date, components: [run, strength] }, { date: raceDate, components: [race] }],
-  }
-}
-
-async function local(page: Page, baseURL: string, today = dateKey) {
-  await page.clock.setFixedTime(new Date(today + 'T11:00:00Z'))
-  await syntheticApp(page, new URL(baseURL).origin, { skin: 'mono', effects: 'off' })
-  const track = {
-    id: randomUUID(), user_id: '00000000-0000-4000-8000-000000000061',
-    revision: 1, paused: true, activation_date: dateKey, time_zone: 'UTC',
-    plan: both(dateKey, '2023-12-27'),
-  }
-  const requests: HyroxActivityMutation[] = []
-  const heads: HyroxActivity[] = [{
-    id: randomUUID(), user_id: track.user_id, track_id: track.id, component_id: run.id,
-    actual: { title: run.title, modality: 'run', date: dateKey, observations: {} },
-    revision: 1, voided: false, planned: { date: dateKey, source: 'planned', contentRevision: revision, component: { ...run, display: { ...run.display } } },
-  }]
-  const headers = { 'access-control-allow-origin': '*' }
-  const state = { status: 503, wait: Promise.resolve(), requests, heads, track }
-  await page.route(/\/rest\/v1\/(hyrox_(tracks|activities)|rpc\/mutate_hyrox_activity)/, async route => {
-    const request = route.request()
-    if (request.method() === 'OPTIONS') return route.fallback()
-    if (request.method() === 'GET') {
-      return route.fulfill({ headers, json: request.url().includes('hyrox_tracks') ? [track] : heads })
-    }
-    const intent: HyroxActivityMutation = request.postDataJSON().p_request
-    requests.push(intent)
-    await state.wait
-    if (state.status !== 200) return route.fulfill({ headers, status: state.status, json: {} })
-    if (intent.action !== 'correct') throw Error('Expected correction')
-    const row = heads.find(item => item.id === intent.id)!
-    expect(intent.revision).toBe(row.revision)
-    row.actual = intent.actual
-    row.revision++
-    return route.fulfill({ headers, json: { mutationId: intent.mutationId, replayed: false } })
-  })
-  return state
-}
-
+import { local, dateKey, path, both, runCheck, liftCheck, logRun, logLift, strength, revision, provision } from './support/hyrox-details'
 
 const save = (page: Page) => page.getByRole('button', { name: 'Save details' })
 const saved = (page: Page) => page.getByRole('status').filter({ hasText: 'Details saved' })
@@ -83,11 +17,11 @@ test('@hx-details paused correction preserves drafts through validation, outage 
   await visit(path + dateKey)
   await expect(logLift(page)).toBeDisabled()
   await logRun(page).press('Enter')
-  const hr = page.getByLabel('Average heart rate')
+  const hr = page.getByLabel('Avg HR')
   const error = page.getByRole('alert')
   await hr.fill('150.5')
   await save(page).tap()
-  await expect(error).toContainText(/heart rate/i)
+  await expect(error).toContainText(/bpm/i)
   expect(data.requests).toHaveLength(0)
   await hr.fill('150')
   await save(page).tap()
@@ -101,17 +35,18 @@ test('@hx-details paused correction preserves drafts through validation, outage 
   expect(data.requests[1]).toEqual(data.requests[0])
   await expect(hr).toHaveValue('150')
   await expect(page.getByLabel('Activity note')).toHaveValue('From phone')
+  await page.getByRole('button', { name: 'Use my draft' }).tap()
   data.status = 200
   let release!: () => void
   data.wait = new Promise<void>(resolve => { release = resolve })
-  await save(page).tap()
-  await expect(page.getByRole('status').filter({ hasText: 'Saving details' })).toBeVisible()
   const box = await save(page).boundingBox()
+  await save(page).tap()
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Cancel' })).toBeDisabled()
+  expect(await page.getByRole('dialog').locator('.clr-actions button').last().boundingBox()).toEqual(box)
   release()
-  await expect(saved(page)).toBeVisible()
-  expect(await save(page).boundingBox()).toEqual(box)
+  await expect(logRun(page)).toBeFocused()
   await checkA11y()
-  expect(data.heads[0].actual.observations).toEqual({ hr: 150, note: 'From phone' })
+  expect(data.heads[0].actual.observations).toEqual({ hr: 150, note: 'From phone', purpose: 'speed' })
   await page.reload()
   await expect(runCheck(page)).toBeChecked()
   await logRun(page).tap()
@@ -127,8 +62,8 @@ test('@hx-details ended Day still allows corrections', async ({ page, visit, bas
   await logRun(page).tap()
   await page.getByLabel('Activity note').fill('Historical')
   await save(page).tap()
-  await expect(saved(page)).toBeVisible()
-  expect(data.heads[0].actual.observations).toEqual({ note: 'Historical' })
+  await expect(logRun(page)).toBeFocused()
+  expect(data.heads[0].actual.observations).toEqual({ note: 'Historical', purpose: 'speed' })
 })
 const signedOut = test.extend({
   checkA11y: async ({ page, checkA11y }, use) => {
@@ -157,23 +92,9 @@ test('@hx-details hosted owner corrects the same run and workout', async ({
   test.setTimeout(120_000)
   const client = backend.client()
   const ids: string[] = []
-  async function provision() {
-    const email = 'clear-e2e-' + namespaceId() + '-hx15-' + randomUUID().slice(0, 10) + '@example.com'
-    const { id } = await client.ensureConfirmedUser(email)
-    ids.push(id)
-    const { accessToken, refreshToken, userId } = await client.mintSession(email)
-    expect(userId).toBe(id)
-    expect((await client.rpcAs('complete_onboarding', {
-      p_location_name: 'Training gym', p_location_tier: 'home', p_equipment: ['bodyweight', 'dumbbells'],
-      p_experience_level: 'some', p_goal_preset: 'balanced', p_sections: ['warmup', 'primary_lift', 'cooldown'],
-      p_avoid_patterns: [], p_note: null,
-    }, accessToken)).ok).toBe(true)
-    return { user: { id, email }, accessToken, refreshToken, expiresAt: Date.now() + 1800000 }
-  }
-
   try {
-    const owner = await provision()
-    const peer = await provision()
+    const owner = await provision(client, ids)
+    const peer = await provision(client, ids)
     const now = Date.now()
 
     const [date, raceDate] = [0, 1].map(index => new Date(now + index * 86400000).toISOString().slice(0, 10))
@@ -198,12 +119,12 @@ test('@hx-details hosted owner corrects the same run and workout', async ({
     await runCheck(page).tap()
     await logRun(page).tap()
     const [before] = await load()
-    await enterRun(page, raceDate)
+    await enterRun(page)
     const rows = await load()
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ id: before.id, revision: 2, planned: before.planned, actual: {
-      date: raceDate, observations: { distance: 5, distanceUnit: 'km', paceSeconds: 483, paceUnit: 'mi',
-        hr: 144, purpose: 'Easy', elapsedSeconds: 1500, note: 'On trail' },
+      date: new Date(now - 86400000).toISOString().slice(0, 10), observations: { distance: 5, distanceUnit: 'km', paceSeconds: 483, paceUnit: 'mi',
+        hr: 144, purpose: 'easy', elapsedSeconds: 1500, note: 'On trail' },
     } })
     expect(await load(peer.accessToken)).toEqual([])
     expect((await client.rpcAs('mutate_hyrox_activity', { p_request: {
@@ -211,8 +132,8 @@ test('@hx-details hosted owner corrects the same run and workout', async ({
     } }, peer.accessToken)).ok).toBe(false)
     await page.reload()
     await logRun(page).tap()
-    await expect(page.getByLabel('Average pace')).toHaveValue('8:03')
-    await page.getByRole('button', { name: 'Close details' }).tap()
+    await expect(page.getByLabel('Avg pace')).toHaveValue('8:03')
+    await page.getByRole('button', { name: 'Cancel', exact: true }).tap()
     await liftCheck(page).tap()
     await logLift(page).tap()
     const lift = (await load()).find(row => row.component_id === 'lift')!
@@ -231,21 +152,24 @@ test('@hx-details hosted owner corrects the same run and workout', async ({
   }
 })
 
-async function enterRun(page: Page, raceDate: string) {
-  await page.getByLabel('Actual date').fill(raceDate)
-  await page.getByLabel('Elapsed time').fill('1500')
-  await page.getByLabel('Run purpose').fill('Easy')
-  await page.getByLabel('Distance', { exact: true }).fill('5')
+async function enterRun(page: Page) {
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: /Performed on/ }).tap()
+  await dialog.getByRole('button', { pressed: true }).first().press('ArrowLeft')
+  await page.keyboard.press('Enter')
+  await dialog.getByLabel('Time', { exact: true }).fill('25:00')
+  await dialog.getByLabel('Run type').selectOption('easy')
+  await dialog.getByLabel('Distance', { exact: true }).fill('5')
   await save(page).tap()
-  await expect(page.getByRole('alert')).toContainText(/unit/i)
-  await page.getByLabel('Distance unit').selectOption('km')
-  await expect(page.getByText(/5:00 \/ km/)).toBeVisible()
-  await page.getByLabel('Average pace').fill('8:03')
-  await page.getByLabel('Pace unit').selectOption('mi')
-  await page.getByLabel('Average heart rate').fill('144')
-  await page.getByLabel('Activity note').fill('On trail')
+  await expect(dialog.getByRole('alert')).toContainText(/unit/i)
+  await dialog.getByRole('group', { name: 'Distance unit' }).getByText('km').tap()
+  await expect(dialog.getByText(/5:00 \/ km/)).toBeVisible()
+  await dialog.getByLabel('Avg pace').fill('8:03')
+  await dialog.getByRole('group', { name: 'Pace unit' }).getByText('mi').tap()
+  await dialog.getByLabel('Avg HR').fill('144')
+  await dialog.getByLabel('Activity note').fill('On trail')
   await save(page).tap()
-  await expect(saved(page)).toBeVisible()
+  await expect(logRun(page)).toBeFocused()
 }
 
 async function enterLift(page: Page) {
@@ -270,8 +194,8 @@ test('@hx-details active Day saves both forms with independent units', async ({ 
   })
   await visit(path + dateKey)
   await logRun(page).tap()
-  await enterRun(page, '2023-12-27')
-  await page.getByRole('button', { name: 'Close details' }).tap()
+  await enterRun(page)
+  expect(data.heads[0].actual.date).toBe('2023-12-25')
   await logLift(page).tap()
   await enterLift(page)
   await checkA11y()
