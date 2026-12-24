@@ -10,10 +10,11 @@ interface PreparationProps {
   paused: boolean
   goal?: string
   openSetup: () => void
-  children: ReactNode
+  calendar?: FlexState
+  children?: ReactNode
 }
 
-export function PreparationSummary({ today, raceDate, paused, goal, openSetup, children }: PreparationProps) {
+export function PreparationSummary({ today, raceDate, paused, goal, openSetup, calendar, children }: PreparationProps) {
   const days = countdown(today, raceDate)
   const race = new Date(raceDate).toLocaleDateString('en-US', {
     month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
@@ -31,13 +32,13 @@ export function PreparationSummary({ today, raceDate, paused, goal, openSetup, c
           ? <p role="status">Preparation ended. History and corrections remain available.</p>
           : paused && <p role="status">Track paused. Resume in track settings.</p>}
         {goal && <p>{goal}</p>}
-        {children}
+        {calendar ? <RequiredSessions {...calendar} /> : children}
       </div>
     </Card>
   )
 }
 
-export function RequiredSessions({ sessions, activities }: FlexState) {
+function RequiredSessions({ sessions, activities }: FlexState) {
   const required = sessions.filter(session => !session.optional)
   if (!required.length) return <p className="hy-note">No required sessions</p>
   const credited = new Set(activities.filter(row => !row.voided).map(row => row.componentId))

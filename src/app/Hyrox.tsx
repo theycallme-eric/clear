@@ -62,8 +62,10 @@ function Overview(props: Workspace) {
     previous.current = active
     // History can hide the previously focused panel, including a focused child.
     const target = document.getElementById(idBase + '-tab-' + active)
-    target?.focus({ preventScroll: true })
-    target?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+    const region = host.current?.closest('.clr-scroll-region__scroller')?.getBoundingClientRect()
+    const tab = target?.getBoundingClientRect()
+    // Native focus reveals an offscreen tab. Keep the region still when it is already visible.
+    target?.focus({ preventScroll: !!region && !!tab && tab.top >= region.top && tab.bottom <= region.bottom })
   }, [active])
 
   const panels = [
