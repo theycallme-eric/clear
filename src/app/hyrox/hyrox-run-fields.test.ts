@@ -371,3 +371,17 @@ describe('AC-045 and AC-046 · consistent labels across line breaks', () => {
       }
     })
 })
+
+it('extracts five values from paired Fitness rows, excluding calories, effort and splits', () => {
+  expect(read([
+    'Indoor Run', 'Workout Details', 'Workout Time Distance', '0:23:50 2.50MI',
+    'Active Calories Total Calories', '221CAL 269CAL',
+    'Avg. Cadence Avg. Pace', '172SPM 9′32″/MI', 'Avg. Heart Rate', '141BPM',
+    'Effort', 'Add Effort', 'Splits', 'Avg. Pace', '8:48/MI', 'Avg. Heart Rate 152BPM',
+  ].join('\n'))).toEqual({
+    status: 'review', observations: {
+      elapsedSeconds: 1430, distance: 2.5, distanceUnit: 'mi',
+      cadenceSpm: 172, paceSeconds: 572, paceUnit: 'mi', hr: 141,
+    },
+  })
+})

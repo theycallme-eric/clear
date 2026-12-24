@@ -1,6 +1,6 @@
 declare const __CLEAR_RUN_READER__: boolean
 
-// No default enablement. Require physical Safari acceptance before opting in.
+// Unsupported browsers and the run-reader-off build retain manual entry.
 export function runReaderAvailable() {
   return __CLEAR_RUN_READER__ === true &&
     typeof Worker === 'function' && typeof createImageBitmap === 'function' &&
@@ -31,10 +31,15 @@ async function pixels(file: File, stopped: () => boolean) {
   let canvas: OffscreenCanvas | undefined
   try {
     if (stopped() || !bitmap.width || !bitmap.height) return
-    canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+    // Small shared phone images can lose the SPM and BPM suffixes at native size.
+    // Scale on the existing redraw. Keep full-size captures and long images unchanged.
+    const scale = bitmap.width < 800 && bitmap.height > bitmap.width && bitmap.height <= 1800 ? 1.5 : 1
+    const width = Math.round(bitmap.width * scale)
+    const height = Math.round(bitmap.height * scale)
+    canvas = new OffscreenCanvas(width, height)
     const context = canvas.getContext('2d')
     if (!context) return
-    context.drawImage(bitmap, 0, 0)
+    context.drawImage(bitmap, 0, 0, width, height)
     // Conversion snapshots synchronously. Release both surfaces even if encoding stalls.
     return canvas.convertToBlob().then(async blob => {
       if (!stopped()) return new Uint8Array(await blob.arrayBuffer())

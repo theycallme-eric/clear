@@ -4,6 +4,7 @@ import { useQueryClient } from '../../state/query'
 import type { HyroxActivity } from '../../state/schemas'
 import { SegmentedChoice } from '../../ui/SegmentedChoice'
 import { Select } from '../../ui/select'
+import { RunImport } from './RunImport'
 import { ActivityLogDialog, type LogProps, type LogResult } from './ActivityLogDialog'
 import { correctionRequest, saveActivity } from './activity-store'
 import { convert, derivedPace, draftOf, parseDetails, reconcile } from './details'
@@ -86,6 +87,8 @@ export function RunDetails({ initial, owner, today, active, close }: Props) {
 
   return <ActivityLogDialog owner={owner} today={today} title="Log run" saveLabel="Save details"
     initial={runDraft({ ...draftOf(initial.actual), purpose: purpose(initial) })}
+    runImport={fields => !fields.disabled && active && base.user_id === owner &&
+      <RunImport {...fields} today={today} linkedDate={base.planned?.date} />}
     modality={fields => <RunFields {...fields} original={purpose(initial)} />}
     validate={validate} onSave={save} onClose={close} />
 }

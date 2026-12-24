@@ -1,5 +1,6 @@
 import { File as TestFile, Blob as TestBlob } from 'node:buffer'
 import { readFileSync } from 'node:fs'
+import { runInNewContext } from 'node:vm'
 import { runReaderAssets } from '../../../scripts/run-reader-assets.mjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { readRunScreenshot, runReaderAvailable } from './local-reader'
@@ -60,7 +61,9 @@ afterEach(() => {
   expect(pending).toBe(0)
 })
 
-it('remains disabled without opt-in or required browser support', async () => {
+it('remains disabled without build support or required browser support', async () => {
+  vi.stubGlobal('__CLEAR_RUN_READER__', false)
+  expect(runReaderAvailable()).toBe(false)
   vi.stubGlobal('__CLEAR_RUN_READER__', 'your-run-reader-setting')
   expect(runReaderAvailable()).toBe(false)
   vi.stubGlobal('__CLEAR_RUN_READER__', undefined)
@@ -189,7 +192,7 @@ it.each(['reject', 'error', 'messageerror'])('sanitizes worker %s and terminates
   expect(parse).not.toHaveBeenCalled()
 })
 
-it('ships the pinned worker, embedded core, English data and notices as standalone origin assets', () => {
+function readerAssets() {
   const files = new Map<string, Buffer>()
   const generate = runReaderAssets().generateBundle
   if (typeof generate !== 'function') throw Error('Missing OCR asset generator')
@@ -198,6 +201,27 @@ it('ships the pinned worker, embedded core, English data and notices as standalo
       files.set(fileName, Buffer.from(source))
     },
   }, [])
+  return files
+}
+
+it('allows only a fixed same-origin GET for the protected language file', async () => {
+  const origin = 'https://local.invalid'
+  const language = origin + '/ocr/v7/eng.traineddata.gz'
+  const load = vi.fn()
+  const worker = { fetch: load, importScripts: vi.fn(), location: { origin }, console: {} }
+  runInNewContext(readerAssets().get('ocr/v7/reader.js')!.toString(), { self: worker })
+  for (const url of [language + '?data=blocked', origin + '/other', 'https://other.invalid/ocr/v7/eng.traineddata.gz']) {
+    await expect(worker.fetch(url)).rejects.toThrow('Unsupported reader asset')
+  }
+  expect(load).not.toHaveBeenCalled()
+  await worker.fetch(language, { method: 'POST', body: 'blocked' })
+  expect(load).toHaveBeenCalledExactlyOnceWith(language, {
+    method: 'GET', mode: 'same-origin', redirect: 'error', credentials: 'same-origin', referrerPolicy: 'no-referrer',
+  })
+})
+
+it('ships the pinned worker, embedded core, English data and notices as standalone origin assets', () => {
+  const files = readerAssets()
   const sources = {
     'worker.min.js': 'tesseract.js/dist/worker.min.js',
     'worker.min.js.LICENSE.txt': 'tesseract.js/dist/worker.min.js.LICENSE.txt',
@@ -217,12 +241,36 @@ it('ships the pinned worker, embedded core, English data and notices as standalo
 })
 
 
-it.each(['production', 'development', 'test', 'run-reader-inspection'])(
-  'opts in only for the explicit inspection build, mode %s', mode => {
+it.each(['production', 'development', 'test', 'run-reader-inspection', 'run-reader-off'])(
+  'supports disabling the ordinary reader at build time, mode %s', mode => {
     const config = runReaderAssets().config
     if (typeof config !== 'function') throw Error('Missing reader build switch')
     expect(Reflect.apply(config, {}, [{}, { mode }])).toEqual({
-      define: { __CLEAR_RUN_READER__: mode === 'run-reader-inspection' },
+      define: { __CLEAR_RUN_READER__: mode !== 'run-reader-off' },
+      ...(mode === 'run-reader-off' && { cacheDir: 'node_modules/.vite-run-reader-off' }),
     })
   },
 )
+
+it.each([
+  [600, 1300, 900, 1950],
+  [799, 1800, 1199, 2700],
+  [800, 1700, 800, 1700],
+  [1170, 2532, 1170, 2532],
+  [600, 3500, 600, 3500],
+  [760, 610, 760, 610],
+])('redraws a %d × %d capture once at the bounded OCR size', async (width, height, w, h) => {
+  const drawImage = vi.fn()
+  const size = vi.fn()
+  const bitmap = { width, height, close }
+  decode.mockResolvedValueOnce(bitmap)
+  vi.stubGlobal('OffscreenCanvas', class {
+    constructor(width: number, height: number) { size(width, height) }
+    getContext() { return { drawImage } }
+    async convertToBlob() { return new TestBlob([new Uint8Array([1, 2, 3])]) }
+  })
+  expect((await read()).status).toBe('read')
+  expect(size).toHaveBeenCalledExactlyOnceWith(w, h)
+  expect(drawImage).toHaveBeenCalledExactlyOnceWith(bitmap, 0, 0, w, h)
+  expect(urls).toHaveLength(1)
+})
