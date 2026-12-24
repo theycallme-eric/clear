@@ -1,6 +1,8 @@
+declare const __CLEAR_RUN_READER__: boolean
+
 // No default enablement. Require physical Safari acceptance before opting in.
 export function runReaderAvailable() {
-  return import.meta.env.VITE_HYROX_RUN_READER === 'true' &&
+  return __CLEAR_RUN_READER__ === true &&
     typeof Worker === 'function' && typeof createImageBitmap === 'function' &&
     typeof OffscreenCanvas === 'function' && typeof WebAssembly === 'object'
 }

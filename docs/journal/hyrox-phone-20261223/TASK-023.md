@@ -26,3 +26,13 @@ Controller verification on the c44b6749 base reported one failure in 7,437 tests
 `npm test -- deploy-config.test.ts hyrox-local-reader.test.ts` passed 40/40 with zero skips. Next action is controller verification. Real iPhone acceptance remains pending.
 
 Round 1 correction before controller verification. The previous inline comment let the assignment pass the pattern without making the value itself a placeholder. Replaced it with your-run-reader-setting and documented the false default and literal true opt-in after real iPhone Safari privacy inspection above it. Extended the disabled reader test to check the placeholder alongside the unset case. `npm test -- deploy-config.test.ts hyrox-local-reader.test.ts` passed 40/40 without skips. Runtime unchanged. No live environment changes.
+
+## Repair round 2 · optional inspection build
+
+Controller verification found eight ENV-04 preflight failures. Every .env.example assignment is a mandatory local prerequisite, even a placeholder for an optional feature. Removed the assignment and verified the example matches c44b6749. The earlier environment switch is superseded. No live environment changes or preflight exceptions.
+
+The Vite reader asset plugin now defines a single boolean, __CLEAR_RUN_READER__, true only in run-reader-inspection mode. Use `npm run build -- --mode run-reader-inspection` for controlled inspection or pass `--mode run-reader-inspection` to the local Vite server. Default development and production remain manual without any additional configuration. No user-facing scan entry point added. Require real iPhone Safari privacy inspection before release.
+
+Updated the focused tests to exercise the same reader guards with the compile-time boolean and added production, development, test and inspection mode checks. `npm test -- dev-preflight.test.ts deploy-config.test.ts hyrox-local-reader.test.ts` passed 68/68 with no skips. `git diff --check` passed.
+
+`npm run lint` passed with 172 warnings and zero errors. `npm run typecheck`, `npm run build` and `npm run build -- --mode run-reader-inspection --outDir coverage/reader/inspection` passed. The locked Playwright command recorded above first timed out waiting for the shared lock. On retry the synthetic blank page bypassed the Vite client that installs development defines, causing a ReferenceError. Imported /@vite/client before the reader in the ignored harness and reran with `npm run e2e:server -- --mode run-reader-inspection` under the same lock. Mobile Chromium passed 1/1 with actual PNG and JPEG recognition, same-origin requests, empty storage and offline fallback. No production changes for the harness. Next action is controller verification. Physical Safari acceptance remains open.

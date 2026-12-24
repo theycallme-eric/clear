@@ -43,7 +43,7 @@ beforeEach(() => {
   controller = new AbortController()
   stall = undefined
   urls.length = jobs.length = 0
-  vi.stubEnv('VITE_HYROX_RUN_READER', 'true')
+  vi.stubGlobal('__CLEAR_RUN_READER__', true)
   vi.stubGlobal('Worker', FakeWorker)
   vi.stubGlobal('createImageBitmap', decode)
   vi.stubGlobal('OffscreenCanvas', class {
@@ -55,21 +55,20 @@ afterEach(() => {
   const pending = vi.getTimerCount()
   vi.useRealTimers()
   vi.unstubAllGlobals()
-  vi.unstubAllEnvs()
   vi.restoreAllMocks()
   vi.clearAllMocks()
   expect(pending).toBe(0)
 })
 
 it('remains disabled without opt-in or required browser support', async () => {
-  vi.stubEnv('VITE_HYROX_RUN_READER', 'your-run-reader-setting')
+  vi.stubGlobal('__CLEAR_RUN_READER__', 'your-run-reader-setting')
   expect(runReaderAvailable()).toBe(false)
-  vi.stubEnv('VITE_HYROX_RUN_READER', undefined)
+  vi.stubGlobal('__CLEAR_RUN_READER__', undefined)
   expect(runReaderAvailable()).toBe(false)
   const input = picker(file())
   expect(await read(input)).toEqual({ status: 'unavailable' })
   expect(input.value).toBe('')
-  vi.stubEnv('VITE_HYROX_RUN_READER', 'true')
+  vi.stubGlobal('__CLEAR_RUN_READER__', true)
   vi.stubGlobal('Worker', undefined)
   expect(runReaderAvailable()).toBe(false)
   expect(decode).not.toHaveBeenCalled()
@@ -216,3 +215,14 @@ it('ships the pinned worker, embedded core, English data and notices as standalo
   expect(notices).toContain('@tesseract.js-data/eng 1.0.0')
   expect(notices).toContain('MIT')
 })
+
+
+it.each(['production', 'development', 'test', 'run-reader-inspection'])(
+  'opts in only for the explicit inspection build, mode %s', mode => {
+    const config = runReaderAssets().config
+    if (typeof config !== 'function') throw Error('Missing reader build switch')
+    expect(Reflect.apply(config, {}, [{}, { mode }])).toEqual({
+      define: { __CLEAR_RUN_READER__: mode === 'run-reader-inspection' },
+    })
+  },
+)

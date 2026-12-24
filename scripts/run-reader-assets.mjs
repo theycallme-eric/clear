@@ -34,6 +34,11 @@ const files = new Map([
 export function runReaderAssets() {
   return {
     name: 'clear:run-reader-assets',
+    // Controlled inspection only: npm run build -- --mode run-reader-inspection.
+    // Ordinary dev and production builds stay manual pending iPhone Safari review.
+    config(_config, { mode }) {
+      return { define: { __CLEAR_RUN_READER__: mode === 'run-reader-inspection' } }
+    },
     generateBundle() {
       for (const [name, read] of files) {
         this.emitFile({ type: 'asset', fileName: 'ocr/v7/' + name, source: read() })
