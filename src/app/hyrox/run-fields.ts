@@ -9,7 +9,10 @@ export type RunFields =
   | { status: 'mismatch' }
   | { status: 'review', date?: string, observations: Measurements, calculatedPace?: string }
 
-const runTitle = /^(?:(?:outdoor|indoor|trail|recovery|treadmill|track|road|easy|long|tempo|interval|virtual) )?run(?:ning)?$/
+const activityLabel = /(?:activity|workout|sport|modality)(?: type)? *: */
+const runName = /(?:(?:outdoor|indoor|trail|recovery|treadmill|track|road|easy|long|tempo|interval|virtual) )?run(?:ning)?\b/
+const titlePrefix = new RegExp('^(?:' + activityLabel.source + ')?' + runName.source)
+const runTitle = new RegExp(titlePrefix.source + '$')
 const otherActivities = [
   /\b(?:mind (?:&|and) body|cool ?down|snowshoeing|water sports|mixed metabolic cardio training|aerobics|circuit training|boot ?camp)\b/,
   /\b(?:(?:ski|row|bike) ?erg(?:ometer)?|rower|sled (?:push|pull)|burpee(?: broad jump)?s?|farmer(?:['’]?s)? carr(?:y|ies)|sandbag lunges?|wall ?balls?|hyrox race)\b/,
@@ -24,9 +27,8 @@ const otherActivities = [
 ]
 
 function isMismatch(line: string, index: number, lines: string[]) {
-  const title = line.split(/\b(?:workout time|distance|avg\.? |average )/, 1)[0].trim()
-  const explicit = /^(?:activity|workout|sport|modality)(?: type)? *: *(.+)$/.exec(title)
-  if (explicit && !runTitle.test(explicit[1])) return true
+  const title = line.split(headings, 1)[0].trim()
+  if (title.search(activityLabel) === 0 && title.replace(activityLabel, '') && !titlePrefix.test(title)) return true
   // A multi-word workout name can wrap between words.
   const wrapped = title === line ? title + ' ' + (lines[index + 1] ?? '') : title
   return title === 'other' || otherActivities.some(activity => activity.test(wrapped))
@@ -50,10 +52,18 @@ function normalizedText(text: string) {
     .replace(/^((?:(?:avg\.?|average|peak|max(?:imum)?) )?heart)\nrate\b/gm, '$1 rate')
     .replace(/^(avg\.?|average)\n(?=(?:heart rate|hr|cadence|pace)\b)/gm, '$1 ')
     .replace(/^(peak|max(?:imum)?)\n(?=(?:(?:avg\.?|average) )?(?:heart rate|hr)\b)/gm, '$1 ')
-    .replace(/^(?:elapsed(?: time)?|clock|target|predicted|remaining|projected) *:?\n(?=workout (?:time|duration)\b)/gm, 'elapsed ')
+    .replace(/^(?:elapsed(?: time)?|clock) *:?\n(?=workout (?:time|duration)\b)/gm, 'elapsed ')
+    .replace(/^(\/|per)\n/gm, '$1 ')
     .replace(/^total\ndistance\b/gm, 'total distance')
+    .replace(wrappedQualifier, '$1 ')
     .replace(/(\d:\d\d)\n(?=(?:[ap]\.?m\.?\b|\/|per\b))/g, '$1 ')
 }
+
+// Qualifiers on a line by themselves belong to the following label. Keep
+// that row in place as a boundary so another field cannot borrow its value.
+const qualifier = /(?:(?:daily|weekly|workout|activity|training|run|session|personal|race|fitness) )?(?:targets?|goals?|plans?|planned|prescribed|projected|predicted|estimated|suggested|expected|recommended|scheduled|remaining|desired|forecast|previous|proposed|ideal) *:?/
+const wrappedQualifier = new RegExp('^(' + qualifier.source + ')\\n', 'gm')
+const qualifiedAverage = new RegExp('^' + qualifier.source + ' (?:avg\\.?|average) (?:hr|heart rate) *:?$')
 
 const months = 'january february march april may june july august september october november december'.split(' ')
 
@@ -67,7 +77,7 @@ function followsHeaderOrReading(previous: string) {
     /^(?:fitness|workouts?|summary|workout (?:summary|details)|activity|(?:mon|tue|wed|thu|fri|sat|sun),)$/.test(previous) ||
     /^\d{1,2}:\d\d(?: ?[ap]m)?$/.test(previous) ||
     /\b\d{4}$/.test(previous) ||
-    /(?:\d *(:\d\d|mi|miles?|km|kilomet(?:er|re)s?|bpm|spm|steps *\/ *min|k?cal)|\d *bpm (?:avg\.?|average)|\/ *(?:km|mi))$/.test(previous)
+    readingSuffix.test(previous)
 }
 
 function performedDate(lines: string[], hasMeasurements: boolean) {
@@ -77,9 +87,10 @@ function performedDate(lines: string[], hasMeasurements: boolean) {
     const previous = lines[index - 1] ?? ''
     const labeled = dateLabel.test(line)
     const wrapped = dateLabel.test(previous) && !previous.replace(dateLabel, '')
-    const title = /^(?:(?:outdoor|indoor|trail|recovery) )?run(?:ning)? *(?:[•|,] *)?/.exec(line)
+    const title = titlePrefix.exec(line)
     if (!labeled && !wrapped && !title && (!summary || !followsHeaderOrReading(previous))) continue
-    const value = line.slice(title?.[0].length ?? 0).replace(dateLabel, '').replace(weekday, '')
+    const content = title ? line.slice(title[0].length).replace(/^ *(?:[•|,] *)?/, '') : line
+    const value = content.replace(dateLabel, '').replace(weekday, '')
     if (!value) continue
     if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
       candidates.add(value)
@@ -117,16 +128,20 @@ const headings = new RegExp('\\b(?:' + Object.values(labels).map(r => r.source).
 // Require complete cells on both sides of a column break. A suffix like
 // "AM" or "/km" cannot stand alone as the second measurement.
 const duration = /(?:\d{1,2}:)?\d{1,3}:\d{2}/
+const distanceUnit = /(mi|miles?|km|kilomet(?:er|re)s?)/
+const unitContinuation = new RegExp('^(?:/ *|per *)?' + distanceUnit.source + '\\b')
 const formats = {
   time: duration,
   elapsed: duration,
   peak: /\d+ *bpm/,
   calories: /\d+ *(?:kcal|cal)/,
-  distance: /(\d+(?:[.,]\d+)?) *(mi|miles?|km|kilomet(?:er|re)s?)/,
-  pace: /(\d+) *['’′:] *(\d{2}) *["”″]? *(?:\/|per) *(mi|miles?|km|kilomet(?:er|re)s?)/,
+  distance: new RegExp(/(\d+(?:[.,]\d+)?) */.source + distanceUnit.source),
+  pace: new RegExp(/(\d+) *['’′:] *(\d{2}) *["”″]? *(?:\/|per) */.source + distanceUnit.source),
   cadence: /(\d+) *(?:spm|steps *(?:\/|per) *min(?:ute)?)/,
   hr: /(\d+) *bpm/,
 }
+
+const readingSuffix = new RegExp('(?:^| )(?:' + Object.values(formats).map(r => r.source).join('|') + ')(?: avg\\.?| average)?$')
 
 function wholeCell(key: Label, value: string) {
   return new RegExp('^' + formats[key].source + '$').exec(value)
@@ -139,7 +154,7 @@ function* rows(lines: string[]): Generator<[Field, string]> {
     const next = lines[index + 1] ?? ''
     const average = /^(\d+ *bpm) (?:avg\.?|average)$/.exec(line)
     const pendingPeak = /\b(?:peak|max(?:imum)?)(?: heart rate| hr)? *:?$/.test(lines[index - 1] ?? '')
-    if (average && !pendingPeak) yield ['hr', average[1]]
+    if (average && !pendingPeak && !qualifiedAverage.test(lines[index - 1] ?? '')) yield ['hr', average[1]]
     const matches = [...line.matchAll(headings)]
     if (!matches.length) continue
     const prefix = line.slice(0, matches[0].index).trim()
@@ -166,7 +181,7 @@ function* rows(lines: string[]): Generator<[Field, string]> {
       // A second unlabeled reading can be a chart axis or a conflicting unit.
       const conflict = wholeCell(key, continuation) ||
         (key === 'time' && /^\d{1,2}:\d\d *(?:[ap]\.?m\.?)?$/.test(continuation)) ||
-        ((key === 'distance' || key === 'pace') && /^(?:\/ *|per )?(?:mi|km)\b/.test(continuation))
+        ((key === 'distance' || key === 'pace') && unitContinuation.test(continuation))
       // An unknown qualifier between inline cells may modify the next heading.
       const ambiguous = value && !wholeCell(key, value)
       if (key !== 'elapsed' && key !== 'peak' && key !== 'calories') yield [key, ambiguous || conflict ? '' : value]

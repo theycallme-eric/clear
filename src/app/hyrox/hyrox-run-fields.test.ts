@@ -316,3 +316,58 @@ describe('AC-045 and AC-046 · wrapped labels and adjacent sections', () => {
       expect(read(title + '\nWorkout Time 30:00')).toStrictEqual({ status: 'mismatch' })
     })
 })
+
+describe('AC-045 and AC-046 · consistent labels across line breaks', () => {
+  it.each(['Workout Type: Trail Run', 'Workout: Road Run', 'Activity: Interval Running',
+    'Activity Type: Indoor Run', 'Sport: Outdoor Run', 'Modality: Track Run', 'Treadmill Run',
+    'Long Run', 'Virtual Running', 'Tempo Run', 'Easy Run', 'Recovery Run', 'Run'])(
+    'reads performed date around %s', title => {
+      for (const rows of orders([title, 'Thu, Dec 10, 2026', 'Workout Time 25:00'])) {
+        const input = rows.join('\n')
+        expect(read(input), input).toStrictEqual({ status: 'review', date: '2026-12-10', observations: { elapsedSeconds: 1500 } })
+      }
+      for (const separator of ['\n', ' • ', ', ']) {
+        expect(read(title + separator + 'Thu, Dec 10, 2026')).toHaveProperty('date', '2026-12-10')
+      }
+      expect(read(title + ' Distance 5 km')).toStrictEqual({ status: 'review', observations: { distance: 5, distanceUnit: 'km' } })
+    })
+
+  it.each(['Avg Pace 5:00 per mile', 'Avg Pace 5:00/kilometres', 'Avg Cadence 170 steps per minute',
+    'Average Heart Rate 150 BPM AVG.', 'Workout Duration 1:05:23'])('reads a header after %s', heading => {
+    expect(read(heading + '\nDec 10, 2026')).toHaveProperty('date', '2026-12-10')
+  })
+
+  it.each(['Target', 'Goal:', 'Planned', 'Goals', 'Projected', 'Predicted', 'Estimated', 'Suggested',
+    'Expected', 'Recommended', 'Scheduled', 'Workout Goal', 'Daily Target', 'Training Plan', 'Remaining'])(
+    'ignores a wrapped %s across all summary fields', qualifier => {
+      for (const field of ['Distance 5 km', 'Total Distance\n5 km', 'Total\nDistance 5 km', 'Workout\nTime 25:00', 'Workout Duration 25:00',
+        'Avg Pace 5:00/km', 'Average\nCadence\n150 spm', 'Avg. Heart Rate 145 bpm', '149 BPM AVG',
+        'Workout Time Distance\n25:00 5 km', 'Date: Dec 10, 2026', 'Date\nDec 10, 2026', 'Avg HR\n149 BPM AVG']) {
+        const input = ['Outdoor Run', qualifier, field].join('\n')
+        expect(read(input), input).toStrictEqual(empty)
+      }
+      expect(read('Outdoor Run\nWorkout Time 25:00\n' + qualifier + '\nDistance 5 km'))
+        .toStrictEqual({ status: 'review', observations: { elapsedSeconds: 1500 } })
+      expect(read('Workout Time 25:00\nDistance 5 km\n' + qualifier + '\nAvg Pace 4:30/km'))
+        .toStrictEqual({ status: 'review', observations: { elapsedSeconds: 1500, distance: 5, distanceUnit: 'km' }, calculatedPace: '5:00 / km' })
+    })
+
+  it.each(['mile', 'miles', 'mi', 'km', 'kilometer', 'kilometers', 'kilometre', 'kilometres'])(
+    'treats a second wrapped %s unit as a conflict', extra => {
+      const unit = extra.startsWith('m') ? 'km' : 'mi'
+      for (const prefix of ['', '/', '/ ', 'per ', '/\n', 'per\n']) {
+        for (const separator of [' ', '\n']) {
+          const time = 'Outdoor Run\nWorkout Time 25:00\n'
+          const distance = 'Distance' + separator + '5 ' + unit + '\n'
+          const pace = 'Avg Pace' + separator + '5:00/' + unit + '\n'
+          const suffix = prefix + extra
+          expect(read(time + distance + suffix), distance + suffix).toStrictEqual({
+            status: 'review', observations: { elapsedSeconds: 1500 },
+          })
+          expect(read(time + distance + pace + suffix), pace + suffix).toStrictEqual({
+            status: 'review', observations: { elapsedSeconds: 1500, distance: 5, distanceUnit: unit },
+          })
+        }
+      }
+    })
+})
