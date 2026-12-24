@@ -2594,12 +2594,14 @@ export const hyroxTrackSchema = z.object({
 })
 export type HyroxTrack = z.infer<typeof hyroxTrackSchema>
 
+const hyroxSummaryRate = z.int().positive()
 const hyroxObservations = z.strictObject({
   elapsedSeconds: z.number().positive().optional(),
   distance: z.number().positive().optional(), distanceUnit: z.enum(['km', 'mi']).optional(),
   // User-entered seconds per named distance. Never persist a derived pace.
   paceSeconds: z.number().positive().optional(), paceUnit: z.enum(['km', 'mi']).optional(),
-  hr: z.int().positive().optional(), purpose: hyroxText.optional(), note: hyroxText.optional(),
+  cadenceSpm: hyroxSummaryRate.optional(), hr: hyroxSummaryRate.optional(),
+  purpose: hyroxText.optional(), note: hyroxText.optional(),
   loads: z.array(z.strictObject({
     exercise: hyroxText, unit: z.enum(['lb', 'kg']), load: z.number().positive(),
   })).optional(),
@@ -2611,7 +2613,9 @@ export const hyroxActualSchema = z.strictObject({
   modality: z.enum(['run', 'strength', 'hybrid', 'external', 'race', 'other']),
   observations: hyroxObservations,
 }).refine(({ modality, observations: o }) => modality === 'run' ||
-  [o.distance, o.paceSeconds, o.hr, o.purpose].every(value => value === undefined), 'Running observations require a run')
+  [o.distance, o.paceSeconds, o.cadenceSpm, o.purpose].every(value => value === undefined), 'Running observations require a run')
+  .refine(({ modality, observations }) => observations.hr === undefined || modality === 'run' || modality === 'strength',
+    'Heart rate requires a run or strength session')
 export type HyroxActual = z.infer<typeof hyroxActualSchema>
 
 const hyroxSource = z.enum(['planned', 'outside'])
@@ -2623,7 +2627,12 @@ export const hyroxActivityMutationSchema = z.discriminatedUnion('action', [
     ...hyroxMutation, action: z.literal('record'), id: z.uuid(), actual: hyroxActualSchema,
     link: z.strictObject({ ...hyroxScheduleHead, componentId: hyroxId, source: hyroxSource }).optional(),
   }),
-  z.strictObject({ ...hyroxMutation, ...hyroxVersion, action: z.literal('correct'), actual: hyroxActualSchema }),
+  // A client that edits the full summary can explicitly remove a metric.
+  // Omitting the version preserves fields a legacy editor cannot display.
+  z.strictObject({
+    ...hyroxMutation, ...hyroxVersion, action: z.literal('correct'),
+    actual: hyroxActualSchema.safeExtend({ summaryVersion: z.literal(2).optional() }),
+  }),
   z.strictObject({ ...hyroxMutation, ...hyroxVersion, action: z.literal('void') }),
   z.strictObject({ ...hyroxMutation, ...hyroxVersion, action: z.literal('restore') }),
   z.strictObject({
@@ -2634,7 +2643,14 @@ export const hyroxActivityMutationSchema = z.discriminatedUnion('action', [
 export type HyroxActivityMutation = z.infer<typeof hyroxActivityMutationSchema>
 export const hyroxActivityAckSchema = z.strictObject({ mutationId: z.uuid(), replayed: z.boolean() })
 
+// Keep the strict legacy actual separate on disk. Combine just the fields
+// the old client cannot read, before handing the row to any activity consumer.
+const hyroxSummaryExtension = z.union([
+  z.strictObject({ cadenceSpm: hyroxSummaryRate }),
+  z.strictObject({ hr: hyroxSummaryRate }),
+])
 export const hyroxActivitySchema = z.object({
+  summary_extension: hyroxSummaryExtension.nullish(),
   ...hyroxVersion, user_id: z.uuid(), voided: z.boolean(), actual: hyroxActualSchema,
   track_id: z.uuid().nullable(), component_id: hyroxId.nullable(),
   planned: z.strictObject({
@@ -2646,4 +2662,16 @@ export const hyroxActivitySchema = z.object({
 }).refine(row => row.planned
   ? row.track_id !== null && row.component_id === row.planned.component.id
   : row.track_id === null && row.component_id === null, 'Inconsistent activity link')
+  .transform(({ summary_extension: extension, ...row }, ctx) => {
+    if (!extension) return row
+    const { modality, observations } = row.actual
+    const valid = 'cadenceSpm' in extension
+      ? modality === 'run' && observations.cadenceSpm === undefined
+      : modality === 'strength' && observations.hr === undefined
+    if (!valid) {
+      ctx.addIssue({ code: 'custom', message: 'Inconsistent summary extension' })
+      return z.NEVER
+    }
+    return { ...row, actual: { ...row.actual, observations: { ...observations, ...extension } } }
+  })
 export type HyroxActivity = z.infer<typeof hyroxActivitySchema>

@@ -4,11 +4,13 @@ import { auditSchema, readSchema } from '../scripts/e2e/dispositions.mjs'
 import { reset, seed } from '../scripts/e2e/lifecycle.mjs'
 import {
   NAMESPACE,
+  namespaceId,
   USER_TABLES,
   emailForSlot,
   forgedRow,
   rowSelector,
 } from '../scripts/e2e/namespace.mjs'
+import { hyroxActivitySchema } from '../src/state/schemas'
 import { parseSetObservationAck } from '../src/state/set-observation-mutation'
 
 import { expect, test } from './fixtures'
@@ -41,10 +43,7 @@ import { observationProbe } from './support/rls-observation'
  *     against what it was. A 403 over a mutation that happened anyway is the
  *     failure this catches.
  *
- * Two tables carry `seeded: false`: their rows require a catalog exercise id,
- * and the catalog is applied by its own task. They are still driven here —
- * the writes must still be refused and the reads must still be empty — they
- * simply have no positive control yet.
+ * Every cross-user table has a synthetic owner row.
  */
 
 /**
@@ -164,7 +163,7 @@ test.describe('row-level security', () => {
   for (const { table, seeded, ownerWrite } of USER_TABLES) {
     test.describe(table, () => {
       test('its owner can read their own row', async () => {
-        test.skip(!seeded, 'needs a catalog exercise id to seed a row')
+        expect(seeded, table + ': missing positive control').toBe(true)
 
         const response = await client.selectAs(
           table,
@@ -181,7 +180,7 @@ test.describe('row-level security', () => {
       test(ownerWrite === 'read-only'
         ? 'its owner can read but cannot directly rewrite or delete its receipt'
         : 'its owner can write through the supported interface', async () => {
-        test.skip(!seeded, 'needs a catalog exercise id to seed a row')
+        expect(seeded, table + ': missing positive control').toBe(true)
 
         const [before] = await ownedRow(table)
 
@@ -222,6 +221,15 @@ test.describe('row-level security', () => {
             request_values: mutation.values,
           })])
           await expectDirectOwnerWritesDenied(table, after)
+          return
+        }
+
+        if (table === 'training_contexts') {
+          const patch = { policy_version: 'standing-owner-update' }
+          const response = await client.updateAs(table, rowSelector(table, 'b', users.b.id), patch, tokens.b)
+          expect(response.status).toBe(200)
+          expect(response.body).toMatchObject([{ id: before.id, ...patch }])
+          expect(await ownedRow(table)).toMatchObject([{ id: before.id, ...patch }])
           return
         }
 
@@ -388,3 +396,106 @@ test.describe('row-level security', () => {
     }
   })
 })
+
+const base = { title: 'TASK-002', date: '2026-12-01' }
+for (const [modality, observations] of [
+  ['run', { cadenceSpm: 172 }],
+  ['strength', { hr: 138 }],
+] as const) {
+  test('@hx-summary-alone ' + modality + ' ' + Object.keys(observations)[0], async () => {
+    test.skip(!backend.available, backend.reason)
+    test.setTimeout(120_000)
+    const admin = backend.client()
+    const { url, anonKey } = backend.publicProject()
+    const email = () => 'clear-e2e-' + namespaceId() + '-hx002-' + randomUUID().slice(0, 10) + '@example.com'
+    const ids: string[] = []
+    async function account() {
+      const address = email()
+      const { id } = await admin.ensureConfirmedUser(address)
+      ids.push(id)
+      return { address, id, token: (await admin.mintSession(address)).accessToken }
+    }
+    async function request(token: string, path: string, input?: object) {
+      const res = await fetch(new URL('/rest/v1/' + path, url), {
+        redirect: 'error', method: input ? 'POST' : 'GET',
+        headers: { apikey: anonKey, 'Content-Type': 'application/json',
+          ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+        body: input && JSON.stringify({ p_request: input }),
+      })
+      return { status: res.status, data: await res.json() }
+    }
+    try {
+      const owner = await account()
+      const other = await account()
+      const rpc = 'rpc/mutate_hyrox_activity'
+      const actual = { ...base, modality, observations }
+      const record = { userId: owner.id, mutationId: randomUUID(), id: randomUUID(), action: 'record', actual }
+      const saved = await request(owner.token, rpc, record)
+      expect(saved).toEqual({ status: 200, data: { mutationId: record.mutationId, replayed: false } })
+      const path = 'hyrox_activities?id=eq.' + record.id
+      expect(await request(other.token, path)).toEqual({ status: 200, data: [] })
+      expect([401, 403]).toContain((await request('', path)).status)
+      const fresh = (await admin.mintSession(owner.address)).accessToken
+      const read = async () => {
+        const result = await request(fresh, path)
+        expect(result.status).toBe(200)
+        expect(result.data).toHaveLength(1)
+        return result.data[0]
+      }
+      const first = await read()
+      expect(first.actual).toEqual({ ...actual, observations: {} })
+      expect(first.summary_extension).toEqual(observations)
+      expect(hyroxActivitySchema.parse(first).actual).toEqual(actual)
+      expect((await request(fresh, rpc, record)).data).toEqual({ mutationId: record.mutationId, replayed: true })
+      expect((await request(other.token, rpc, record)).status).toBe(403)
+      expect([401, 403]).toContain((await request('', rpc, record)).status)
+
+      // A pre-extension client only reads actual and replaces all its observations.
+      const legacy = modality === 'run'
+        ? { elapsedSeconds: 1800, distanceUnit: 'km', distance: 5, purpose: 'easy', hr: 152 }
+        : { elapsedSeconds: 900, loads: [{ exercise: 'Press', load: 20, unit: 'kg' }] }
+      const correct = { action: 'correct', id: record.id, userId: owner.id, mutationId: randomUUID(),
+        revision: 1, actual: { ...first.actual, observations: legacy } }
+      expect((await request(fresh, rpc, correct)).status).toBe(200)
+      const updated = await read()
+      expect(updated.actual).toEqual(correct.actual)
+      expect(updated.summary_extension).toEqual(observations)
+      expect(hyroxActivitySchema.parse(updated).actual.observations).toEqual({ ...legacy, ...observations })
+      expect((await request(fresh, rpc, { ...correct, mutationId: randomUUID() })).status).toBe(409)
+
+      const replacement = modality === 'run'
+        ? { ...legacy, distanceUnit: 'mi', paceSeconds: 301, paceUnit: 'km', cadenceSpm: 165 }
+        : { ...legacy, hr: 141 }
+      expect((await request(fresh, rpc, { ...correct, revision: 2, mutationId: randomUUID(),
+        actual: { ...actual, observations: replacement } })).status).toBe(200)
+      expect(hyroxActivitySchema.parse(await read()).actual.observations).toEqual(replacement)
+
+      for (const invalid of [0, -1, 0.5, '123', null, Number.MAX_SAFE_INTEGER + 1]) {
+        const values = { [Object.keys(observations)[0]]: invalid }
+        expect((await request(fresh, rpc, { ...correct, revision: 3, mutationId: randomUUID(),
+          actual: { ...actual, observations: values } })).status).toBe(400)
+      }
+      for (const incompatible of ['strength', 'other', 'hybrid', 'external', 'race']) {
+        if (modality === 'strength' && incompatible === 'strength') continue
+        expect((await request(fresh, rpc, { ...record, id: randomUUID(), mutationId: randomUUID(),
+          actual: { ...actual, modality: incompatible } })).status).toBe(400)
+      }
+      if (modality === 'run') {
+        for (const values of [{ distance: 1 }, { distanceUnit: 'km' }, { distance: -1, distanceUnit: 'mi' },
+          { distance: 1, distanceUnit: 'm' }, { paceSeconds: 1 }, { paceUnit: 'mi' },
+          { paceSeconds: 0, paceUnit: 'km' }, { paceSeconds: 300, paceUnit: 'm' }, { elapsedSeconds: 0 }]) {
+          expect((await request(fresh, rpc, { ...correct, revision: 3, mutationId: randomUUID(),
+            actual: { ...actual, observations: { ...observations, ...values } } })).status).toBe(400)
+        }
+      }
+      expect(hyroxActivitySchema.parse(await read()).actual.observations).toEqual(replacement)
+      expect((await request(fresh, rpc, { ...correct, revision: 3, mutationId: randomUUID(),
+        actual: { ...correct.actual, summaryVersion: 2 } })).status).toBe(200)
+      const cleared = await read()
+      expect(cleared.summary_extension).toBeNull()
+      expect(cleared.actual).toEqual(correct.actual)
+    } finally {
+      await Promise.all(ids.map(id => admin.deleteUser(id)))
+    }
+  })
+}

@@ -195,6 +195,7 @@ describe('the SQL reader fails loudly rather than quietly (DATA-03)', () => {
       '20261222000033_hyrox_movements.sql',
       '20261222000034_hyrox_track.sql',
       '20261222000035_hyrox_activity.sql',
+      '20261223000036_hyrox_summary.sql',
     ])
   })
 

@@ -268,6 +268,14 @@ export async function seed(client) {
       },
     ])
 
+    await client.insertRows('training_contexts', [{
+      id: user.id,
+      user_id: user.id,
+      kind: 'session_summary',
+      context_key: 'standing-summary',
+      policy_version: 'standing-test',
+    }])
+
     // The profile cascade owns cleanup. A new PR namespace gets its own users.
     const start = new Date()
     const today = start.toISOString().slice(0, 10)

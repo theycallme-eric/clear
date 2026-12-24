@@ -43,6 +43,7 @@
  *   supabase/migrations/20261222000033_hyrox_movements.sql
  *   supabase/migrations/20261222000034_hyrox_track.sql
  *   supabase/migrations/20261222000035_hyrox_activity.sql
+ *   supabase/migrations/20261223000036_hyrox_summary.sql
  */
 
 export type Json =
@@ -323,6 +324,7 @@ export type Database = {
           component_id: string | null
           planned: Json | null
           created_at: string
+          summary_extension: Json | null
         }
         Insert: {
           user_id: string
@@ -334,6 +336,7 @@ export type Database = {
           component_id?: string | null
           planned?: Json | null
           created_at?: string
+          summary_extension?: Json | null
         }
         Update: {
           user_id?: string
@@ -345,6 +348,7 @@ export type Database = {
           component_id?: string | null
           planned?: Json | null
           created_at?: string
+          summary_extension?: Json | null
         }
       }
       hyrox_activity_mutations: {
