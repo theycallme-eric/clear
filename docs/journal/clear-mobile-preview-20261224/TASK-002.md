@@ -59,3 +59,20 @@ No open findings in this scope. Next, controller verification and independent
 review. Reader recognition, detailed lift and privacy checks belong to the
 downstream tasks. No physical Safari, protected deployment, backend or full
 suite proof was attempted by this worker.
+
+## Repair 1 · CORE-05
+
+Controller verification r0 passed the focused selection but failed one of 7,851
+Vitest tests. Direct navigation in the sample spec bypassed the shared scanner.
+Extended the real mobile fixture from `e2e/fixtures.ts` and changed the spec to
+`await visit(sampleURL)`. Downstream sample specs inherit this visit and can
+call `await checkA11y()` after state changes. The full axe scan fails on every
+violation but reports only rule ID, impact and count. The sample worker suppresses
+automatic failure page snapshots and restores the prior setting at teardown.
+No raw axe attachment is created. All prior assertions remain in place.
+
+`npm test -- src/test/e2e-harness.test.ts` passed 42/42. `npm run typecheck`
+passed. The first host lock wait timed out before Playwright started. Retrying
+the same locked `npx playwright test --project=mobile --grep "@clear-p2-sample-entry" --trace=off`
+passed 3/3 with zero axe violations on launch and after refresh on both phone sizes.
+No service, control, or external changes. Controller full verification is next.

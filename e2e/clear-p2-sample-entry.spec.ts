@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { expect } from '@playwright/test'
+import { expect } from './fixtures'
 import { readE2eEnv } from '../scripts/e2e/env.mjs'
 import { sampleTest as test } from './support/clear-p2-sample/server'
 
@@ -42,9 +42,9 @@ if (!readE2eEnv().usesExternalTarget) test.describe('@clear-p2-sample-entry', ()
   })
 
   for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
-    test(`AC-021/022 launch, download, edit and reset on ${viewport.width} × ${viewport.height}`, async ({ page, sampleURL }) => {
+    test(`AC-021/022 launch, download, edit and reset on ${viewport.width} × ${viewport.height}`, async ({ page, sampleURL, visit, checkA11y }) => {
       await page.setViewportSize(viewport)
-      await page.goto(sampleURL)
+      await visit(sampleURL)
       const notice = page.getByText(/Refresh to reset/)
       const complete = page.getByRole('checkbox', { name: 'Track run complete' })
       const log = page.getByRole('button', { name: 'Log run', exact: true })
@@ -99,6 +99,7 @@ if (!readE2eEnv().usesExternalTarget) test.describe('@clear-p2-sample-entry', ()
       await cancel()
       await page.reload()
       await fresh()
+      await checkA11y()
       await page.getByRole('button', { name: /Review or edit previous workouts/ }).tap()
       await past.tap()
       await expect(hr).toHaveValue('148')
