@@ -8,6 +8,7 @@ import { fixtureLocation, onboardedProfile } from '../../src/test/user-data-doub
 import { definitionFixture, fixtureId, reconstructionFixture, snapshotFixture, type SnapshotFixture } from '../../src/test/workout-double'
 import { expect, test as base } from '../fixtures'
 import { backend } from '../support/backend'
+import { isActivityPage } from '../support/training-read'
 import { installDeterministicCapture } from './fixtures'
 import { routeEntrySettled } from '../support/route-entry'
 
@@ -214,6 +215,7 @@ async function publicPreviewWorld(page: Page) {
       })
     }
     if (request.method() === 'GET') {
+      if (isActivityPage(url, owner)) return reply([])
       if (name === 'profiles') return reply([onboardedProfile({ id: owner })])
       if (name === 'locations') return reply([fixtureLocation({ user_id: owner })])
       if (name === 'workout_sessions') return reply([snapshot().session])

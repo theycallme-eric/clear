@@ -5,6 +5,7 @@ import { makeSessionRow } from '../src/test/factories'
 import { fixtureLocation, onboardedProfile } from '../src/test/user-data-double'
 import { installDeterministicCapture } from './design-0143/fixtures'
 import { expect, test } from './fixtures'
+import { isActivityPage } from './support/training-read'
 
 /**
  * TASK-004 / JOURNEY-004 — production Home, four skins, intercepted fixtures.
@@ -67,6 +68,7 @@ async function syntheticHome(page: Page, skin: Skin) {
       return route.abort('blockedbyclient')
     }
     if (request.method() === 'GET') {
+      if (isActivityPage(url, OWNER)) return reply([])
       if (name === 'profiles') return reply([onboardedProfile({ id: OWNER, goal_preset: 'strength' })])
       if (name === 'locations') return reply([fixtureLocation({ id: PLACE, user_id: OWNER, tier: 'full' })])
       if (name === 'workout_sessions') return reply([HISTORY])

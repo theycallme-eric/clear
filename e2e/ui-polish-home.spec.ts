@@ -5,6 +5,7 @@ import { makeSessionRow } from '../src/test/factories'
 import { fixtureLocation, onboardedProfile } from '../src/test/user-data-double'
 import { installDeterministicCapture } from './design-0143/fixtures'
 import { expect, test } from './fixtures'
+import { isActivityPage } from './support/training-read'
 
 /**
  * TASK-003 / JOURNEY-003 — real Home layout with synthetic, intercepted data.
@@ -22,8 +23,12 @@ const CORS = {
 }
 type Viewport = { width: number; height: number }
 
+// The training reader excludes future completions. Keep 09:31 UTC in the past
+// and the synthetic session and browser on the same day, even across midnight.
+const noon = new Date('2026-12-24T12:00:00.000Z')
+
 function daysAgo(days: number) {
-  const now = new Date()
+  const now = new Date(noon)
   now.setUTCDate(now.getUTCDate() - days)
   return now.toISOString().slice(0, 10)
 }
@@ -68,6 +73,7 @@ const ABANDONED = [
 ]
 
 async function syntheticHome(page: Page, initial: readonly WorkoutSessionRow[]) {
+  await page.clock.setFixedTime(noon)
   let rows = initial
   const originalTitles = new Map([...MIXED, ...ABANDONED].map((row) => [row.id, row.title]))
   const unexpected: string[] = []
@@ -92,10 +98,11 @@ async function syntheticHome(page: Page, initial: readonly WorkoutSessionRow[]) 
       return route.abort('blockedbyclient')
     }
     if (request.method() === 'GET') {
+      if (isActivityPage(url, OWNER)) return reply([])
       if (name === 'profiles') return reply([onboardedProfile({ id: OWNER, goal_preset: 'strength' })])
       if (name === 'locations') return reply([fixtureLocation({ id: PLACE, user_id: OWNER, tier: 'full' })])
       if (name === 'workout_sessions') return reply(rows)
-      if (['hyrox_activities', 'rest_days', 'load_anchors', 'location_equipment', 'saved_workouts',
+      if (['rest_days', 'load_anchors', 'location_equipment', 'saved_workouts',
         'saved_workout_attempts', 'saved_workout_completions'].includes(name)) return reply([])
     }
     if (request.method() === 'POST' && url.pathname.includes('/rpc/')) {
