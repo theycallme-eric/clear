@@ -17,6 +17,7 @@
     "preview:clear-p2": "vite preview --config vite.clear-p2.config.ts",
     "dag:ready": "python3 scripts/dag-ready.py",
     "e2e": "playwright test --project=mobile",
+    "e2e:compare": "node scripts/e2e/clear-p2-verify.mjs",
     "e2e:report": "playwright show-report",
     "e2e:reset": "node scripts/e2e/reset.mjs",
     "e2e:seed": "node scripts/e2e/seed.mjs",
