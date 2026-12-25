@@ -10,11 +10,11 @@ export function EmptyProgress() { return <HeadingSection><TrainingProgress state
 export function WeeklyExample() {
   const [selected, pick] = useState(date)
   const state = { ...sample, activities: [{ ...sample.activities[0], componentId: 'run' }] }
-  return <WeeklyPlan state={state} date={selected} onDate={pick} />
+  return <WeeklyPlan regionLabel="Weekly plan, partial Both day" state={state} date={selected} onDate={pick} />
 }
 
 export function OptionalWeek() {
   const [selected, pick] = useState(date)
   const state = { ...sample, sessions: sample.sessions.map(session => ({ ...session, optional: true })) }
-  return <WeeklyPlan state={state} date={selected} onDate={pick} />
+  return <WeeklyPlan regionLabel="Weekly plan, optional sessions only" state={state} date={selected} onDate={pick} />
 }

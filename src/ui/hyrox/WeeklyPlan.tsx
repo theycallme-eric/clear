@@ -3,6 +3,7 @@ import { addDays, requiredSessions, weekDates, type FlexState } from './flexible
 import './MonthCalendar.css'
 
 interface WeeklyPlanProps {
+  regionLabel?: string
   state: FlexState
   date: string
   onDate: (date: string) => void
@@ -12,12 +13,12 @@ function dayLabel(day: string) {
   return new Date(day).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 }
 
-export function WeeklyPlan({ state, date, onDate }: WeeklyPlanProps) {
+export function WeeklyPlan({ state, date, onDate, regionLabel = 'Weekly plan' }: WeeklyPlanProps) {
   const week = weekDates(date)
   const { complete, total, run, workout } = requiredSessions(state, week)
   const sideStyle = { paddingInline: 'var(--spacing-100)', letterSpacing: 0 }
   return (
-    <section className="hy-stack hx-plan-calendar" aria-label="Weekly plan">
+    <section className="hy-stack hx-plan-calendar" aria-label={regionLabel}>
       <div className="hx-calendar-nav">
         <Button size="sm" style={sideStyle} aria-label="Previous week" onClick={() => onDate(addDays(date, -7))}>
           <span className="hx-long">Previous</span><span className="hx-short">Prev</span>

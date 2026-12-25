@@ -70,6 +70,7 @@ export function StrengthSessions({ loads = false }: { loads?: boolean } = {}) {
   })
   return <div className="hy-stack-tight">
     <StrengthTrends range={range} dateControl={<RangeField range={range} today={today} onChange={setRange} />}
+      detailsLabel={loads ? 'Session details with loads' : 'Session details without loads'}
       activities={loads ? [
         lift('2026-11-01', 'Upper', { elapsedSeconds: 2040, effort: 'too_hard', movements: [
           { exerciseId: 'press', exercise: 'Strict press', equipment: 'dumbbells', basis: 'per hand', load: 8, unit: 'kg', sets: 3 },

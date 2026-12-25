@@ -79,6 +79,8 @@ for (const short of [false, true]) {
       await page.getByRole('button', { name: 'Next month' }).tap()
       await page.getByRole('button', { name: 'Mon, Jan 1, 2024', exact: true }).tap()
       await page.getByRole('button', { name: 'Apply dates' }).tap()
+      // Native focus stays inside the dialog through its normal-motion exit.
+      await expect(page.locator('dialog:modal')).toHaveCount(0)
       const prev = step(page, 'Previous')
       await prev.press('Enter')
       await expect(prev).toBeFocused()

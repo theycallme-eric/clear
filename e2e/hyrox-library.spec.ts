@@ -65,7 +65,8 @@ for (const [family, label] of Object.entries({ upper: 'Upper body', lower: 'Lowe
         const id = 'HXS-' + family.toUpperCase() + '-' + variant + '-' + minutes
         const expected = bench.find(row => row.id === id)!
         await button(page, label + ' ' + variant + ' ' + minutes + ' minutes').tap()
-        const trigger = button(page, label + ' · ' + variant + ' · ' + minutes + ' min')
+        const name = label + ' · ' + variant + ' · ' + minutes + ' min'
+        const trigger = button(page, name)
         await expect(trigger).toHaveAttribute('aria-expanded', 'false')
         await expect(recipe(page)).toBeVisible()
         await expect(recipe(page)).toHaveAttribute('data-content-id', id)
@@ -81,6 +82,10 @@ for (const [family, label] of Object.entries({ upper: 'Upper body', lower: 'Lowe
         ])
         await trigger.tap()
         await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+        // The disclosure exposes its buttons before its stepped opening finishes.
+        // Let the grid settle before aiming the next touch at a moving choice.
+        const choices = page.getByRole('region', { name, exact: true })
+        await expect.poll(() => choices.evaluate(el => el.getAnimations().length)).toBe(0)
       }
     }
     await checkA11y()

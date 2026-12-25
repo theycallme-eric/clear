@@ -5,6 +5,7 @@ import { makeSessionAcceptance, makeSessionRow } from '../src/test/factories'
 import { fixtureLocation, onboardedProfile } from '../src/test/user-data-double'
 import { installDeterministicCapture } from './design-0143/fixtures'
 import { expect, test } from './fixtures'
+import { isActivityPage } from './support/training-read'
 
 /**
  * TASK-002 / JOURNEY-002 — local CSS and mobile-browser proof only.
@@ -88,6 +89,7 @@ async function syntheticApp(page: Page) {
       return route.abort('blockedbyclient')
     }
     if (request.method() === 'GET') {
+      if (isActivityPage(url, OWNER)) return reply([])
       if (name === 'profiles') return reply([onboardedProfile({ id: OWNER, goal_preset: 'strength' })])
       if (name === 'locations') return reply([fixtureLocation({
         id: ACCEPTANCE.location_id!, user_id: OWNER, tier: 'full',
