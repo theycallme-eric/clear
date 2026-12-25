@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, relative, resolve } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 import { localVendorFontParser } from './vite.config.ts'
+import { checkOutput, inspectScript, unsafe } from './scripts/e2e/clear-p2-sample/guard.ts'
 import { runReaderAssets } from './scripts/run-reader-assets.mjs'
 
 const repo = import.meta.dirname
@@ -27,7 +28,6 @@ const html = `<!doctype html>
 <body><div id="root"><div id="clear-p2-sample"></div></div><script type="module" src="./main.tsx"></script></body>
 </html>`
 
-const unsafe = (category: string) => { throw Error('Unsafe sample dependency: ' + category) }
 const remote = /(?:https?|wss?|ftp):\/\/|["'`(]\s*\/\/[a-z0-9]/i
 const forbidden = [
   remote,
@@ -37,7 +37,6 @@ const forbidden = [
   /\b(?:eyJ[\w-]+\.[\w-]+\.[\w-]+|sb_(?:secret|publishable)_\w+)\b/,
   /\b(?:telemetry|analytics|gtag|sentry|posthog|mixpanel|sendBeacon|XMLHttpRequest|WebSocket|EventSource|fetch)\b/i,
 ]
-
 
 function isolate(): Plugin {
   return {
@@ -66,21 +65,13 @@ function isolate(): Plugin {
         return
       }
       if (!/^(?:src\/(?:app\/hyrox\/|app\/(?:Screen\.tsx|screen-registry\.ts)$|state\/|ui\/|data\/database\.types\.ts$|styles\/|design-system\/)|e2e\/support\/clear-p2-(?:sample\/|scenarios\.ts$))/.test(path)) unsafe('module ' + path)
+      if (/\.(?:json|[cm]?[jt]sx?)$/.test(path)) inspectScript(path, code)
       if (/\.(?:css|html|json|[cm]?[jt]sx?)$/.test(path)) {
         const text = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
         if (forbidden.some(pattern => pattern.test(text))) unsafe('source ' + path)
       }
     },
-    generateBundle(_, bundle) {
-      for (const item of Object.values(bundle)) {
-        if (item.type === 'chunk') {
-          if (/\b(?:localStorage|sessionStorage|indexedDB|sendBeacon|fetch)\b/.test(item.code)) unsafe('browser I/O')
-        } else if (/\.(css|html)$/.test(item.fileName)) {
-          // The vendored backdrop embeds a local SVG with an XML namespace.
-          const resource = String(item.source).replaceAll("xmlns='http://www.w3.org/2000/svg'", '')
-          if (remote.test(resource)) unsafe('resource')
-        }
-      }
+    generateBundle() {
       for (const type of ['png', 'jpeg']) {
         const fileName = 'sample-run.' + type
         this.emitFile({ type: 'asset', fileName, source: readFileSync(resolve(repo, 'scripts/e2e/clear-p2-sample', fileName)) })
@@ -91,7 +82,7 @@ function isolate(): Plugin {
 
 export default defineConfig({
   root, publicDir: false, envDir: false, appType: 'mpa',
-  plugins: [isolate(), runReaderAssets()],
+  plugins: [isolate(), runReaderAssets(), checkOutput(repo)],
   css: { postcss: { parser: localVendorFontParser } },
   build: {
     outDir: resolve(repo, 'node_modules/.clear-p2-preview'), emptyOutDir: true,

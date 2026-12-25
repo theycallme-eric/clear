@@ -76,3 +76,35 @@ passed. The first host lock wait timed out before Playwright started. Retrying
 the same locked `npx playwright test --project=mobile --grep "@clear-p2-sample-entry" --trace=off`
 passed 3/3 with zero axe violations on launch and after refresh on both phone sizes.
 No service, control, or external changes. Controller full verification is next.
+
+## Repair 2 · AC-022 and JOURNEY-002
+
+Controller verification r1 passed 3/3 mobile checks and 7,851/7,851 Vitest tests.
+Independent review 505224a347af still found transitive client_secret, dataLayer
+and split remote URL inputs accepted. The earlier checks covered only some
+spellings and missed emitted resources. Added regressions first. Both phone
+cases passed while the expanded denial test failed, including the three
+reported cases, alternate spellings and unrecognized output.
+
+The new guard checks decoded identifiers, constant expressions and literals
+in the source graph and final chunks. It limits generated-library URL exceptions
+to specific inert constants and the bracketed Zod address parser. The post-build
+hook checks emitted resources before writing. It compares local font bytes,
+pins the two inline SVG textures, synthetic downloads and existing reader files,
+and rejects unexpected assets. Intentional changes to these fixed files require
+reviewing their new bytes and updating the corresponding digest.
+
+During repair, substring matching confused HeadingTag with gtag and a CSS
+property suffix with a protocol. Tightened these matches. Initial late-JS
+probes appended payloads on the bundler's comment line. Putting each injection
+on its own line exercises real emitted code. No app or external changes.
+
+- `npm run build:clear-p2` passed with 233 modules and the same chunk warning.
+- Host-locked `npx playwright test --project=mobile --grep "@clear-p2-sample-entry" --trace=off`
+  passed 3/3, with all 23 denial probes and both phone sizes.
+- `npm run typecheck`, `npm run lint` (0 errors, 172 existing warnings) and
+  `git diff --check` passed.
+
+The coverage is for the tested dependency and output paths. Static analysis
+cannot prove absence of arbitrary runtime-generated behavior. The isolated CSP
+remains in place. Full-suite verification and independent review are next.

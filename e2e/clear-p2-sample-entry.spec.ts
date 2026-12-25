@@ -18,23 +18,48 @@ if (!readE2eEnv().usesExternalTarget) test.describe('@clear-p2-sample-entry', ()
         secret: "window.apiKey = 'synthetic-only'",
         literal: "window.anonKey = 'local-demo'",
         bracket: "window.value = process['env']['EXAMPLE']",
+        clientSecret: 'window.config = {client_secret: "synthetic-only"}',
+        camelSecret: 'window.config = {clientSecret: "synthetic-only"}',
+        computedKey: 'window.config = {["client" + "_secret"]: "synthetic-only"}',
         telemetry: "navigator.sendBeacon('/events')",
+        dataLayer: 'window.dataLayer.push({event: "sample_opened"})',
+        computedLayer: 'window["data" + "Layer"].push({event: "sample_opened"})',
+        dynamicImport: "void import('../../../../src/data/history.ts')",
+        remoteParts: 'new Image().src = "https:" + "//" + "example.invalid/pixel"',
+        escapedURL: String.raw`window.asset = "h\x74tps:\/\/example.invalid/file"`,
+        emittedCredential: 'window.example = {client_secret: "synthetic-only"}',
+        emittedTelemetry: 'window.dataLayer.push({event: "synthetic"})',
+        emittedURL: 'window.asset = "https://example.invalid/pixel"',
+        emittedOpaque: 'console.log("synthetic-only")',
+        emittedAsset: 'window.asset = "https://example.invalid/pixel"',
         remote: "import('https://example.invalid/client.js')",
         resource: "new Image().src = '//example.invalid/pixel'",
         stylesheet: "import './style.css'",
         nested: "import './inline.css'",
       })) {
-        writeFileSync(resolve(dir, 'nested.js'), code)
+        const emitted = kind.startsWith('emitted') ? code : ''
+        writeFileSync(resolve(dir, 'nested.js'), emitted ? 'window.ready = true' : code)
         writeFileSync(resolve(dir, 'inline.css'), "@import './style.css'")
         writeFileSync(resolve(dir, 'style.css'), "@import 'https://example.invalid/style.css'")
         const result = spawnSync(process.execPath, ['--input-type=module', '-e', `
           import { build } from 'vite'
-          await build({ configFile: 'vite.clear-p2.config.ts', build: {
+          const [, , payload, kind] = process.argv
+          const probe = {
+            name: 'synthetic-late-injection',
+            renderChunk(code) {
+              if (payload && kind !== 'emittedAsset' && kind !== 'emittedOpaque') return code + '\\n;' + payload
+            },
+            generateBundle() {
+              if (kind === 'emittedOpaque') this.emitFile({type: 'asset', fileName: 'unknown.bin', source: payload})
+              if (kind === 'emittedAsset') this.emitFile({type: 'asset', fileName: 'extra.js', source: payload})
+            }
+          }
+          await build({ configFile: 'vite.clear-p2.config.ts', plugins: [probe], build: {
             write: false, rolldownOptions: { input: process.argv[1] }
           } })
-        `, resolve(dir, 'entry.js')], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: process.env.HOME } })
-        expect(result.status, kind).not.toBe(0)
-        expect(result.stderr.includes('Unsafe sample dependency'), kind).toBe(true)
+        `, resolve(dir, 'entry.js'), emitted, kind], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: process.env.HOME } })
+        expect.soft(result.status, kind).not.toBe(0)
+        expect.soft(result.stderr.includes('Unsafe sample dependency'), kind).toBe(true)
       }
     } finally {
       rmSync(dir, { recursive: true, force: true })
