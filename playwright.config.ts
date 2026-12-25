@@ -180,6 +180,11 @@ export default defineConfig({
       // `(hover: none)` true, and those are the media queries the design system
       // actually branches on.
       name: 'mobile',
+      // Private sample and provisioning modules must not even load on a named
+      // target. Keep the existing deployed ignore list and title filters too.
+      ...(e2e.usesExternalTarget ? {
+        testIgnore: [...browserTestIgnoreForTarget(e2e.baseURL), '**/clear-p2-*.spec.ts'],
+      } : {}),
       use: {
         ...devices['Pixel 5'],
         viewport: MOBILE_VIEWPORT,
