@@ -1,24 +1,150 @@
 # E2E suite (ENV-07)
 
-Playwright, mobile-first, against a running app — the dev server locally, the
-pull request's Vercel preview deployment in CI.
+CLEAR runs the mobile Chromium project only. `npm run e2e` selects
+`--project=mobile`. The default phone has touch and a coarse pointer at
+390 × 844. The private sample and authenticated journeys also exercise
+320 × 568. For ordinary local reports use `npm run e2e:report`.
 
-```sh
-npm run e2e            # phone, tablet and desktop; starts the dev server if no target is set
-npm run e2e -- --project=mobile
-npm run e2e:report     # open the HTML report from the last run
-```
+## Pinned mobile verification
 
-## The default is a phone
+Use this procedure for the HYROX run and lift changes in
+[the project map](../PROJECT_MAP.md#mobile-preview-and-regression).
+The general seed, reset and reporting instructions below do **not** apply to
+these private cases. On a shared Runner V2 host, prefix every browser or
+dev-server command with `node "$V2_CLI" with-lock --`, using the absolute
+installed path to `v2.mjs`. The runner locks its own verification commands.
 
-`mobile` is the **first** project in `playwright.config.ts`, so `npm run e2e`
-with no arguments runs a 390×844 viewport with touch and a coarse pointer.
-`tablet` and `desktop` are additional coverage, listed after it. ~80% of CLEAR is used on a
-handset in a gym; a suite whose baseline is a 1280px window proves the minority
-case and calls it done.
+### Launch and reset the sample
 
-`e2e/viewport.spec.ts` asserts all three, in a browser, so the claim cannot quietly
-stop being true.
+From a clean install (`npm ci`), run `npm run build:clear-p2`, then
+`npm run preview:clear-p2` for loopback. For a phone, use existing protected
+access to a dedicated origin serving `node_modules/.clear-p2-preview` at
+its root. If that access is absent, leave phone review pending. Never expose
+the server publicly or copy the output into the app, gallery or service
+worker. No account or service configuration is needed for the sample.
+
+Start at `/` for a past run, a lift and an unchecked planned run. Use
+`/?history=empty` or `/?history=linked` for alternatives and `/?retry=1`
+to lose the first save acknowledgement. Refresh restores that URL's starting
+state. Use only the supplied synthetic downloads. Delete local copies when
+finished. If reading fails, cancel and complete the form manually. A failed
+build guard requires [input and output review](../docs/journal/clear-mobile-preview-20261224/TASK-002.md)
+before changing pins.
+
+### Trusted setup and scoped cleanup
+
+Only the approved controller stages test access. Check the executable
+toolchain, Chromium launch, service reachability, project pin, key roles and
+the running frontend's public configuration before provisioning. Require
+local Vite, the existing isolated `clear-hyrox-test` and explicit provisioning
+authority. External targets exclude the private suites. Keep admin operations
+in Node. Never supply credentials to the sample, a worker or a deployment.
+
+The [trusted fixture](support/clear-p2-trusted.ts) provisions two synthetic
+users with separate normal sessions. It also tests signed-out denial.
+[Lifecycle cleanup](support/clear-p2-trusted/lifecycle.ts) runs on success or
+failure and verifies account removal and the activity cascade. After an
+interruption, the next approved run of that task on the same host and E2E
+namespace recovers only marked matching slots whose worker is dead. Stop on
+unverified ownership or failed cleanup and escalate to the controller. Never
+run a shared reset, stale sweep or migration for this procedure.
+
+The [coexistence spec](clear-p2-coexistence.spec.ts) reads the owner's
+planned run and lift together from storage and Previous workouts, checks
+the peer remains empty and verifies weekly credit. It repeats those checks
+after independent sample edits and again after refresh, then checks Day.
+The primary `visit` fixture stays bound to the owner. The task-specific
+[second phone](support/clear-p2-coexistence.ts) uses a fresh context,
+network and storage monitoring, full axe scans and unconditional teardown.
+Private cases disable trace, screenshots, video and raw report attachments.
+Do not retain images, recognized text, page dumps, user records or tokens.
+
+### Compare and review one commit
+
+1. Pin a clean baseline worktree at
+   `5906bba11e711c4dc6819a592ea14e19c564c8fe` and a clean reconciled
+   descendant. Run `npm ci` in each. Keep existing B05 review references
+   available outside the trees. Use the controller's approved test setup
+   in both. Reserve a controller-owned evidence directory outside both.
+2. From the candidate, under the shared lock, run
+   `npm run e2e:compare -- /absolute/base /absolute/evidence`.
+   Omit `--checkpoint`. The wrapper discovers each target, then runs the
+   affected cases through `npm run e2e`. It can reuse the exact matching
+   baseline in that directory. Keep all earlier attempts. Do not replay
+   the predecessor task commands separately.
+3. Match `run-*/discovery.json` to `base.json`, `candidate.json` and
+   `comparison.json`. Verify stage `final`, both SHAs, target, tool versions,
+   mode, filters, selected IDs, assertion hashes, all attempts, status and
+   process exits. Require all seven private suites locally and both new
+   phone cases. Reject missing, duplicate, skipped, narrowed, failed or
+   mismatched evidence, including a failure followed by a pass. Inspect
+   each changed assertion. A rename needs the old and new IDs, requirement,
+   reason and replacement proof. Keep look or wording observations for UAT.
+4. Preserve repository checks and protected jobs. Recheck Home and generation
+   if startup or shared routing changes. Neither changed here. On any changed
+   integrated revision, rerun the affected comparison and review that commit.
+   Record the independent reviewer, SHA, run reference, findings and verdict
+   in the controller's existing TASK-009 review and PR. A checkpoint, an
+   earlier review or discovery alone cannot satisfy that gate.
+
+**Isolation failure makes the preview unsafe.** Stop local use, keep the
+failed metadata and flag it for immediate withdrawal by its authorized owner.
+Investigate and rerun isolation and the integrated comparison before reuse.
+Keep manual logging available. The existing rollback build is
+`npm run build -- --mode run-reader-off`. Preserve stored activities. These
+checks grant no release, deployment, withdrawal or scanner enablement authority.
+
+### Comparison evidence
+
+Controller body `clear-mobile-preview-20261224`, under
+`logs/mobile-comparison/`. The following are **earlier** observations.
+`run-o1cSI8` compared the pinned base against
+`1583fdeac1aee67cb353af47b2ee31ce796d9f12` with Playwright 1.63.0.
+No changed assertions, skips, retries or comparison problems were recorded.
+
+| Target | Base | Earlier candidate | Interpretation |
+|---|---:|---:|---|
+| Trusted local default | 55/55 passed | 97/97 passed | Includes authenticated calendar and private reader |
+| Local run-reader-off | 1/1 passed | 1/1 passed | Existing scheduled run requires no file input |
+| Local synthetic-calendar | 1/1 passed | 1/1 passed | Only the intercepted month uses standard capture, with disposable output |
+| External preview selection | 621 | 621 | Matching discovery only, no deployed execution |
+
+The 57 retained cases on each side cover `hyrox-scan-review` (8, including
+hosted replay), manual run (2) and lift (4), row units (2), corrections (4),
+calendar (6), progress (2), `hyrox-range` (4), `hyrox-weight-chart` (5),
+`hyrox-weigh-in` (5), History (5), streak (6) and auth boundaries (4).
+The earlier candidate added sample entry (4), run review (22), trusted run
+(4), sample and trusted lift (2 each) and isolation (8).
+
+Retain `run-25Rdo7` (56/57 and 76/77). Both revisions ran the legacy
+no-picker assertion on a reader-enabled build. Retain `run-d6npNa` (56/57
+and 98/99). The rollback case passed but both synthetic month scans failed
+contrast with trace off. [TASK-006](../docs/journal/clear-mobile-preview-20261224/TASK-006.md)
+records the reproduction and target corrections. No old assertion was
+changed. Authenticated and reader cases keep capture off.
+
+**Final evidence is pending at authoring.** Match the exact candidate SHA in
+the controller's final comparison to its `reviews/TASK-009-a1-*.json`
+independent verdict and [issue #934](https://github.com/theycallme-eric/clear/issues/934)
+PR. Check for two additional coexistence executions. Only the matching
+reviewed result counts. This document does not certify its own commit.
+
+### Future mobile intake
+
+Add a row per changed journey and update the [map](../PROJECT_MAP.md#future-mobile-intake).
+The shared files live in `e2e/support/`. Proof names refer to
+`clear-p2-*.spec.ts`. Each mobile target uses both phone sizes.
+
+| Journey | Preserved behavior | Sample | Automated proof | Device proof | Base | Target | Dependencies | Shared files | Owner | Evidence | Changed-test rationale | Rollback |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Run | Checkoff, manual fallback, date and purpose, one linked completion | Day, add past, previous and reopen with each PNG and JPEG | run-review, trusted-run, isolation, coexistence | Physical Safari privacy and touch pending | 5906bba1 | Sample and trusted local mobile | TASK-003, 004, 006 and mixed lift | `clear-p2-scenarios.ts`, `clear-p2-sample/server.ts`, `clear-p2-trusted.ts` | TASK-003 and 004, TASK-009 integration | run-o1cSI8 checkpoint, final pending | Added mixed readback to detect lost or duplicate credit across reset | Authorized owner withdraws sample, keep manual run via run-reader-off |
+| Lift | Manual time, effort, HR and independent sets and units | Edit bench and accessory, reopen and refresh | sample-lift, trusted-lift, isolation, coexistence | Physical keyboard, touch and scrolling pending | 5906bba1 | Sample and trusted local mobile | TASK-004, 006, 007, 008 and mixed run | `clear-p2-scenarios.ts`, `clear-p2-sample/server.ts`, `clear-p2-trusted.ts` | TASK-007 and 008, TASK-009 integration | run-o1cSI8 checkpoint, final pending | Added independent sample and owner values to detect history leakage | Authorized owner withdraws sample, preserve manual lift and saved records |
+
+Keep device observations separate. Inspect Safari storage, network, worker
+teardown, telemetry, errors and replay for each format and run path. Check
+real keyboard occlusion, scrolling, focus and unit handling on lifts. Record
+device, OS, revision, path and observed outcome without raw captures. Chromium
+emulation cannot establish any missing physical observation.
 
 ## Where it runs
 
@@ -161,7 +287,7 @@ Production-deployment suites make **zero Anthropic calls**. Model behavior is
 covered there with deterministic response fixtures and request interception.
 Even on a machine with all Supabase credentials, paid specs skip unless
 `LIVE_MODEL_TESTS=1` is explicitly present. A broad `npm run e2e` therefore
-cannot multiply paid calls across the phone, tablet, and desktop projects.
+cannot multiply paid calls across the mobile suite.
 
 The sole recurring paid proof is the manually dispatched `live-model-canary`
 job. It runs `e2e/core-loop.spec.ts` once, with Playwright retries disabled,
@@ -179,6 +305,8 @@ such as TASK-014 may still authorize a small, explicit number of paid journeys;
 their issue must state that count.
 
 ## Seed and reset
+
+For the general harness only. [Private mobile cleanup](#trusted-setup-and-scoped-cleanup) uses a separate lifecycle.
 
 ```sh
 npm run e2e:seed             # two confirmed users, each owning one row per user table
@@ -255,8 +383,8 @@ migration never enabled row-level security.
 There is no `page.goto` in any spec. The `visit` fixture navigates **and** runs
 `axe-core`, so a screen cannot be reached without being scanned, and
 `src/test/e2e-harness.test.ts` fails if a spec reaches for the bare navigation.
-A violation fails the run; the offending rules and nodes are attached to the
-report as JSON so the failure says *which*, not "expected 0, got 3".
+A violation fails the run. Ordinary cases attach the offending rules and nodes
+as JSON. Private checks report rule IDs without raw attachments.
 
 **Which screens get scanned is `screens.ts`, derived from `required-routes.ts`
 (REQ-010).** The inventory transcribes every screen IA.md §4 heads — the
@@ -297,6 +425,7 @@ tests skip by name; the email-step tests still run.
 
 ## When something fails
 
-The run keeps a **trace** and a **screenshot**, not a stack: `npm run e2e:report`
-locally, or the `playwright-report` artefact on the failed CI run. Both
+Ordinary failures retain a **trace** and a **screenshot**. Use
+`npm run e2e:report` locally or the `playwright-report` artifact in CI.
+Private cases use the restricted reporting policy above. Both
 directories are git-ignored — a trace can contain a session token.
