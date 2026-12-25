@@ -13,6 +13,7 @@ if (!readE2eEnv().usesExternalTarget) test.describe('@clear-p2-sample-entry', ()
     try {
       writeFileSync(resolve(dir, 'entry.js'), "import './nested.js'")
       for (const [kind, code] of Object.entries({
+        unlisted: "window.anotherModule = true",
         backend: "import '../../../../src/data/supabase.ts'",
         credential: 'window.value = import.meta.env.VITE_EXAMPLE',
         secret: "window.apiKey = 'synthetic-only'",
@@ -55,7 +56,7 @@ if (!readE2eEnv().usesExternalTarget) test.describe('@clear-p2-sample-entry', ()
             }
           }
           await build({ configFile: 'vite.clear-p2.config.ts', plugins: [probe], build: {
-            write: false, rolldownOptions: { input: process.argv[1] }
+            write: false, ...(!payload && { rolldownOptions: { input: process.argv[1] } })
           } })
         `, resolve(dir, 'entry.js'), emitted, kind], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: process.env.HOME } })
         expect.soft(result.status, kind).not.toBe(0)
@@ -64,6 +65,16 @@ if (!readE2eEnv().usesExternalTarget) test.describe('@clear-p2-sample-entry', ()
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+
+  test('AC-022 rejects unreviewed bytes on legitimate source, chunk and style paths', () => {
+    const probe = spawnSync(process.execPath, ['scripts/e2e/clear-p2-sample/probe.mjs'], {
+      encoding: 'utf8', env: { PATH: process.env.PATH, HOME: process.env.HOME },
+    })
+    expect(probe.status).toBe(0)
+    const cases = JSON.parse(probe.stdout) as Record<string, string>
+    expect(Object.keys(cases)).toHaveLength(16)
+    for (const [name, outcome] of Object.entries(cases)) expect.soft(outcome, name).toBe('rejected')
   })
 
   for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {

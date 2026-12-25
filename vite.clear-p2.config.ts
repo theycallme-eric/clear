@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, relative, resolve } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 import { localVendorFontParser } from './vite.config.ts'
-import { checkOutput, inspectScript, unsafe } from './scripts/e2e/clear-p2-sample/guard.ts'
+import { checkInputs, checkOutput, inspectScript, unsafe } from './scripts/e2e/clear-p2-sample/guard.ts'
 import { runReaderAssets } from './scripts/run-reader-assets.mjs'
 
 const repo = import.meta.dirname
@@ -80,10 +80,12 @@ function isolate(): Plugin {
   }
 }
 
+const inputs = checkInputs(repo, localVendorFontParser)
+
 export default defineConfig({
   root, publicDir: false, envDir: false, appType: 'mpa',
-  plugins: [isolate(), runReaderAssets(), checkOutput(repo)],
-  css: { postcss: { parser: localVendorFontParser } },
+  plugins: [inputs.plugin, isolate(), runReaderAssets(), checkOutput(repo)],
+  css: { postcss: { parser: inputs.parser } },
   build: {
     outDir: resolve(repo, 'node_modules/.clear-p2-preview'), emptyOutDir: true,
     modulePreload: false, rolldownOptions: { input: entry },

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { relative, resolve, sep } from 'node:path'
+import type { Parser, Root } from 'postcss'
 import ts from 'typescript'
 import type { Plugin } from 'vite'
 
@@ -69,6 +70,47 @@ const fixed = new Map([
 ])
 const digest = (source: string | Uint8Array) => createHash('sha256').update(source).digest('hex')
 
+// Admission is positive. Name and syntax checks alone cannot recognize every
+// credential, telemetry sink or computed address. Each pin covers an entire
+// sorted list of [portable path, SHA-256(bytes)] pairs, including multiplicity.
+// Updating either requires independent review of the diff and the clean build.
+// Never derive the expected fingerprints from the running build.
+const reviewed = {
+  input: '87a3f387f804cc4dd20cb71da02b9d8e8b8c313a58fcd2a512e092d0f3bbf942',
+  output: '81fb47c6afd196139cd5b314e6d6056187f94b0f4ed381b27f50893c03a62bc8',
+}
+type Inventory = [string, string][]
+
+function verify(stage: keyof typeof reviewed, files: Inventory) {
+  files.sort(([a, b], [c, d]) => a === c ? (b < d ? -1 : b > d ? 1 : 0) : a < c ? -1 : 1)
+  const actual = digest(JSON.stringify(files))
+  if (actual !== reviewed[stage]) unsafe('unreviewed ' + stage + ' inventory')
+}
+
+export function checkInputs(repo: string, parse: Parser<Root>) {
+  const files: Inventory = []
+  const portable = (id: string) => id.startsWith('\0') ? id : relative(repo, id).split(sep).join('/')
+  // CSS @import reads bypass the Vite transform hook, including fonts.
+  const parser: Parser<Root> = (css, options) => {
+    const root = parse(css, options)
+    const input = root.source?.input
+    if (!input?.file) throw Error('Unsafe sample dependency: unidentified stylesheet')
+    files.push(['style:' + portable(input.file), digest(input.css)])
+    return root
+  }
+  const plugin: Plugin = {
+    name: 'clear-p2:approved-inputs',
+    enforce: 'pre',
+    buildStart() { files.length = 0 },
+    transform(code, id) {
+      // Check what Vite actually loaded, not a later reread of the disk path.
+      files.push([portable(id), digest(code)])
+    },
+    generateBundle() { verify('input', files) },
+  }
+  return { plugin, parser }
+}
+
 export function checkOutput(repo: string): Plugin {
   return {
     name: 'clear-p2:isolated-output',
@@ -76,6 +118,13 @@ export function checkOutput(repo: string): Plugin {
     generateBundle: {
       order: 'post',
       handler(_, bundle) {
+        // Include all generated code, HTML and assets, even with write:false.
+        const files: Inventory = []
+        for (const [name, item] of Object.entries(bundle)) {
+          if (name !== item.fileName) unsafe('inconsistent output name')
+          files.push([name, digest(item.type === 'chunk' ? item.code : item.source)])
+        }
+        verify('output', files)
         for (const item of Object.values(bundle)) {
           const name = item.fileName
           if (item.type === 'chunk') {

@@ -108,3 +108,53 @@ on its own line exercises real emitted code. No app or external changes.
 The coverage is for the tested dependency and output paths. Static analysis
 cannot prove absence of arbitrary runtime-generated behavior. The isolated CSP
 remains in place. Full-suite verification and independent review are next.
+
+## Repair 3 · Positive input and output verification
+
+The controller's r2 run passed all three mobile cases and all 7,851 Vitest
+tests. Independent review 398db988859f still showed that id_token, sessionToken,
+aws_session_token, ga, plausible and _paq reached the output. Names and syntax
+alone cannot anticipate every credential or tracker. The expanded test-first
+run reproduced all six at the approved scenario module and in the emitted JS.
+It also accepted an arbitrary callback, an unlisted file, a type erased before
+output and a changed stylesheet. Two guard tests failed, both phone tests passed.
+
+Bound the isolated target to two independently checked SHA-256 inventories
+in `scripts/e2e/clear-p2-sample/guard.ts`. The first covers 269 records from the
+loaded module graph, including virtual modules and nested PostCSS inputs.
+The second covers all 31 generated files before writing, including JS, HTML,
+styles, fonts, local OCR and synthetic images. The pins derive from the clean
+sample at 41393853. The existing source, package, resource and browser I/O
+checks remain. Changes or additions fail with a stage-specific error that
+does not include the offending bytes. No automatic pin updates are available.
+
+For a deliberate change, review the dependency diff against the last approved
+tree, including the lockfile, build plugins, parser and reader assets. In a
+clean isolated checkout with no service configuration, inspect the sorted
+`files` and `actual` values at the comparison in `verify` under a local debugger.
+Each stage hashes UTF-8 JSON of sorted pairs of portable names and hex SHA-256
+content digests. Keep duplicate records. Inspect every changed input before
+proposing an input pin. Independently inspect the generated files and resource
+references before proposing the output pin. Repeat at a second path after
+`npm ci`, run all positive and negative cases, and include the pin changes and
+their rationale in review. Do not copy a failing digest into the guard without
+review. Keep the sample withdrawn if any change is unexplained.
+
+- Host-locked `npx playwright test --project=mobile --grep "@clear-p2-sample-entry" --trace=off`
+  passed 4/4. This includes 24 dependency and asset probes, 16 mutations at
+  legitimate paths, and both 390 × 844 and 320 × 568 phone cases.
+- Replayed all six review examples through Vite with an in-memory entry and
+  nested module under the sample root, `configFile: false` and `write: false`.
+  All six reached the nested module and failed at the input inventory.
+- `npm run build:clear-p2` passed. A temporary relocated clean-install check
+  initially omitted the design system's JSX files and failed import resolution.
+  Including the JSX files, `npm ci --no-audit --no-fund` installed 276 packages
+  and `npm run build:clear-p2` matched both pins with CI and a synthetic VITE
+  value present. The temporary tree was removed. Vite retained its size warning.
+- `npm run build` passed including typechecking. `npm run lint` passed with
+  0 errors and 172 existing warnings. `git diff --check` passed.
+
+No changes to the ordinary app, service, credentials or external systems.
+The pins assume the reviewed build configuration and locked toolchain. Actual
+service environment staging and full verification remain with the controller.
+Next, independent review of the repaired candidate.
