@@ -118,9 +118,14 @@ test('@hx-gallery connected calendar, workout library and progress', async ({ pa
   for (const owner of ['MonthCalendar', 'PlanCalendar']) {
     await visit('/gallery/app?component=' + owner)
     await expect(specimens).toHaveCount(2)
-    for (const specimen of await specimens.all()) {
-      await expect(specimen.getByRole('heading', { level: 4 })).toHaveCount(1)
-      await expect(specimen.getByRole('heading', { level: 5 })).toHaveCount(1)
+    const examples = owner === 'MonthCalendar'
+      ? [['Assigned dates', 'View week, December 2026'], ['Empty plan', 'View week, January 2027']]
+      : [['Scheduled month', 'View week, December 2026'], ['Week view', 'View month, Dec 21 – Dec 27']]
+    for (const [index, [title, switchName]] of examples.entries()) {
+      const specimen = specimens.nth(index)
+      await expect(specimen.getByRole('heading', { level: 4 })).toHaveAccessibleName(title)
+      // The centered view switch now carries the date and the alternate view.
+      await expect(specimen.getByRole('button', { name: switchName, exact: true })).toBeVisible()
     }
   }
   await page.getByRole('button', { name: /December 25/ }).tap()

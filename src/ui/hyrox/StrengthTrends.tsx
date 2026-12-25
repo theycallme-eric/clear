@@ -12,6 +12,7 @@ interface StrengthProps {
   activities: readonly HyroxActivity[]
   range: TrendRange
   dateControl: ReactNode
+  detailsLabel?: string
 }
 
 function summary({ title, observations: o }: HyroxActual, shown?: string) {
@@ -23,7 +24,7 @@ function summary({ title, observations: o }: HyroxActual, shown?: string) {
   ].filter(Boolean).join(' · ')
 }
 
-export function StrengthTrends({ activities, range, dateControl }: StrengthProps) {
+export function StrengthTrends({ activities, range, dateControl, detailsLabel = 'Session details' }: StrengthProps) {
   const [metric, setMetric] = useState('Load')
   const time = metric === 'Workout time'
   const unit = time ? 'min:sec' : 'bpm'
@@ -59,7 +60,7 @@ export function StrengthTrends({ activities, range, dateControl }: StrengthProps
             <p>Latest · {trendDate(latest.date)} · {format(latest.value)} {unit} · {summary(latest.actual, metric)}</p>}
         </div>} />
     </>}
-    {rows.length > 0 && <CollapsibleSection label="Session details" defaultExpanded={!latest}>
+    {rows.length > 0 && <CollapsibleSection label={detailsLabel} defaultExpanded={!latest}>
       <div className="hy-stack-tight">{rows.slice().reverse().map(({ id, date, actual }) =>
         <p key={id}><time dateTime={date}>{trendDate(date)}</time> · {summary(actual)}</p>)}</div>
     </CollapsibleSection>}
