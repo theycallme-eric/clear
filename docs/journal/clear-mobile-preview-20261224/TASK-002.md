@@ -1,0 +1,61 @@
+# TASK-002 · Protected phone sample
+
+Issue #927 on `v2/clear-mobile-preview-20261224/task-002-a1` covers AC-021 and AC-022.
+Mount real Day, Add past activity and Previous workouts in a separate memory-only
+build with local downloads and a reset on refresh. No external changes.
+
+`npm ci --no-audit --no-fund` installed 276 packages. Added mobile launch and
+transitive isolation tests before implementation. Next, verify the red selection,
+then supply the standalone build, memory adapters and local test fixture.
+
+## Implementation checkpoint
+
+The first worker readiness probe timed out waiting for the host lock. The locked
+retry verified executable Vite and Playwright, launched Chromium, and generated
+two synthetic run files in a mobile canvas. No screen captures or private inputs.
+Initial selection failed at collection because the test fixture did not exist yet.
+Two historical B05 reference files were also missing. The controller restored
+their external references. Neither failed attempt counted as coverage.
+
+Added a separate Vite target with a virtual HTML entry and a loopback-only test
+server. Reused the product forms, reader, query cache and validation. Bound access
+and history invalidation to a fresh in-memory scenario. The first guard rejected
+an ordinary error message mentioning passwords, then the vendored inline SVG
+namespace. Narrowed those checks to password assignment and the exact namespace.
+The first standalone build passed and the locked mobile selection passed 3/3.
+Bundle inspection found the shared reduced-motion preference read. Replaced it
+with the no-preference adapter, preserving OS reduced motion. Added output checks
+for browser storage and expanded correction, reset and dependency coverage.
+
+## Result and handoff
+
+The first lint run flagged an empty fixture argument and a Fast Refresh warning.
+Added a mobile Chromium project check and exported the sample component. No
+existing test or check changed.
+
+- `npm run build:clear-p2` passed with 233 modules and a Vite chunk-size warning.
+  The output is `node_modules/.clear-p2-preview`. `npm run preview:clear-p2` is for
+  loopback behind existing access only. Use a dedicated protected origin with
+  that directory at its root. No deployment, credential, or access configuration
+  changed.
+- Host-locked `npx playwright test --project=mobile --grep "@clear-p2-sample-entry" --trace=off`
+  passed all three cases on each of the three runs after implementation. The last
+  run rejected ten transitive input fixtures and checked both downloads, real
+  controls, saved correction, checkoff and reset at 390 × 844 and 320 × 568.
+- `npm run typecheck` passed. `npm run build` passed twice including typechecking.
+  The ordinary dist inspection found no sample files, entry marker or reset copy.
+  Final `npm run lint` passed with 0 errors and 172 existing warnings.
+
+Import `sampleTest as test` from `./support/clear-p2-sample/server` in local-only
+specs. Disable traces, screenshots and video. Navigate to the worker fixture
+`sampleURL` (trailing slash) for populated unchecked history. Optional
+`?history=linked` or `?history=empty` select other pinned cases. `?retry=1` loses
+the first acknowledgement after applying a mutation once. Use the actual links
+to `/sample-run.png` and `/sample-run.jpeg` (synthetic date 2026-12-21) and
+intercept the local reader asset under `/ocr/v7/` to delay or fail recognition.
+Refresh reconstructs the selected scenario.
+
+No open findings in this scope. Next, controller verification and independent
+review. Reader recognition, detailed lift and privacy checks belong to the
+downstream tasks. No physical Safari, protected deployment, backend or full
+suite proof was attempted by this worker.
