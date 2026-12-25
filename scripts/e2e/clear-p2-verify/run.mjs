@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { modes, onTarget, selectionArgs } from './policy.mjs'
+import { calendarFilter, modes, onTarget, selectionArgs } from './policy.mjs'
 
 const reporter = '--reporter=' + resolve(import.meta.dirname, 'reporter.mjs')
 const config = '--config=' + resolve(import.meta.dirname, 'mobile.config.mjs')
@@ -45,7 +45,9 @@ export function discoverTargets(root, local) {
   return Object.fromEntries(modes.map(mode => {
     const match = discover(root, false, mode)
     const expected = local.selectedIds.filter(id => onTarget(id, mode))
-    if (!isDeepStrictEqual(match.selectedIds, expected) || !isDeepStrictEqual(match.filters, local.filters)) {
+    const filters = [...local.filters]
+    if (mode === 'synthetic-calendar') filters[0] = String(calendarFilter)
+    if (!isDeepStrictEqual(match.selectedIds, expected) || !isDeepStrictEqual(match.filters, filters)) {
       throw Error('Unexpected mobile target selection')
     }
     return [mode, match]

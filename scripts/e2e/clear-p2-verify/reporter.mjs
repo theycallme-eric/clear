@@ -1,4 +1,5 @@
 import { relative, resolve } from 'node:path'
+import { calendar } from './policy.mjs'
 
 // Emit case identity and attempt metadata only. No test output, error messages,
 // attachments, URLs, credentials, launch environment or serialized config.
@@ -19,13 +20,18 @@ export default class MobileReporter {
     const server = this.config.webServer
     let mode
     if (server && server.reuseExistingServer === false && this.config.preserveOutput === 'never' &&
-        ['trace', 'screenshot', 'video'].every(key => project.use[key] === 'off') &&
         project.use.baseURL === 'http://localhost:5173') {
-      if (server.command === 'npm run e2e:server -- --mode run-reader-off') mode = 'run-reader-off'
-      if (server.command === 'npm run e2e:server') mode = 'default'
+      if (['trace', 'screenshot', 'video'].every(key => project.use[key] === 'off')) {
+        if (server.command === 'npm run e2e:server -- --mode run-reader-off') mode = 'run-reader-off'
+        if (server.command === 'npm run e2e:server') mode = 'default'
+      } else if (server.command === 'npm run e2e:server' && rows.length === 1 && rows[0].id === calendar &&
+          project.use.trace === 'retain-on-failure' && project.use.screenshot === 'only-on-failure' &&
+          (project.use.video ?? 'off') === 'off') {
+        mode = 'synthetic-calendar'
+      }
     }
     const record = {
-      mode,
+      mode, capture: project.use.trace,
       status: result.status,
       external: project.use.baseURL === 'https://preview.invalid',
       server: !!this.config.webServer,

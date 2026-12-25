@@ -15,16 +15,25 @@ export function focused(id) {
 // The hosted legacy proof asserts that the file picker is absent. Preserve
 // its original assertions on the supported rollback build, and keep every
 // other case (including the hosted reader scan) on the ordinary build.
-export const modes = ['default', 'run-reader-off']
+export const modes = ['default', 'run-reader-off', 'synthetic-calendar']
 const title = 'One scheduled run reopens with all five values after sign-out, fresh sign-in and reload'
 export const legacy = 'hyrox-run-manual.spec.ts :: ' + title
+// Only this intercepted, read-only month case inherits the repository's
+// capture policy. The hosted owner check in the same file stays private.
+export const calendar = 'hyrox-calendar.spec.ts :: @hx-calendar month, actual credit, selected summary, picker and return'
+export const calendarTitle = 'mobile ' + calendar.replace(' :: ', ' ')
+export const calendarFilter = new RegExp('^' + calendarTitle.replaceAll('.', '\\.') + '$')
+
 export function onTarget(id, mode) {
-  return focused(id) && (id === legacy) === (mode === 'run-reader-off')
+  const target = id === legacy ? 'run-reader-off' : id === calendar ? 'synthetic-calendar' : 'default'
+  return focused(id) && mode === target
 }
 
 export function selectionArgs(mode) {
   const exact = 'hyrox-run-manual\\.spec\\.ts ' + title + '$'
-  return ['--workers=1', '--trace=off', filter, mode === 'default' ? '--grep-invert' : '--grep', exact]
+  if (mode === 'synthetic-calendar') return ['--workers=1', filter, '--grep', calendarFilter.source]
+  const selection = mode === 'default' ? ['--grep-invert', exact + '|' + calendarFilter.source] : ['--grep', exact]
+  return ['--workers=1', '--trace=off', filter, ...selection]
 }
 
 const required = {

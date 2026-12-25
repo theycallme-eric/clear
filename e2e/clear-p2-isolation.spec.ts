@@ -1,7 +1,7 @@
 import { resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { readE2eEnv } from '../scripts/e2e/env.mjs'
-import { checkSelection, onTarget, legacy, modes, requireGreen } from '../scripts/e2e/clear-p2-verify/policy.mjs'
+import { calendar, checkSelection, onTarget, legacy, modes, requireGreen, selectionArgs } from '../scripts/e2e/clear-p2-verify/policy.mjs'
 import { compare, outcome } from '../scripts/e2e/clear-p2-verify/outcome.mjs'
 import { discover, discoverTargets } from '../scripts/e2e/clear-p2-verify/run.mjs'
 import { expect } from './fixtures'
@@ -28,13 +28,21 @@ if (!readE2eEnv().usesExternalTarget) test.describe('@clear-p2-isolation', () =>
     ] }, 'checkpoint')).toThrow()
     const targets = discoverTargets(here, local)
     expect(targets['run-reader-off'].selectedIds).toEqual([legacy])
+    expect(targets['synthetic-calendar'].selectedIds).toEqual([calendar])
+    expect(targets.default.selectedIds).not.toContain(calendar)
     expect(targets.default.selectedIds).not.toContain(legacy)
+    for (const mode of modes) {
+      const synthetic = mode === 'synthetic-calendar'
+      expect(targets[mode].capture).toBe(synthetic ? 'retain-on-failure' : 'off')
+      expect(selectionArgs(mode).includes('--trace=off')).toBe(!synthetic)
+    }
+    expect(targets.default.selectedIds.some((key: string) => key.includes('@hx-calendar authenticated'))).toBe(true)
     expect(targets.default.selectedIds.some((key: string) => key.includes('Hosted past run replays'))).toBe(true)
     const id = 'clear-p2-isolation.spec.ts :: recovery'
-    const input = { revision: 'before', selectedIds: [id, legacy], target: 'clear-hyrox-test/local',
+    const input = { revision: 'before', selectedIds: [id, calendar, legacy], target: 'clear-hyrox-test/local',
       project: 'mobile', filters: ['--project=mobile'], versions: { playwright: local.playwright } }
     const source = { input, hashes: { 'clear-p2-isolation.spec.ts': 'reviewed',
-      'hyrox-run-manual.spec.ts': 'unchanged' }, local, targets }
+      'hyrox-run-manual.spec.ts': 'unchanged', 'hyrox-calendar.spec.ts': 'unchanged' }, local, targets }
     const execution = () => Object.fromEntries(modes.map(mode => [mode, { ...targets[mode],
       rows: input.selectedIds.filter(key => onTarget(key, mode)).map(key =>
         ({ id: key, attempts: [{ retry: 0, status: 'passed' }] })),
@@ -49,7 +57,9 @@ if (!readE2eEnv().usesExternalTarget) test.describe('@clear-p2-isolation', () =>
     expect(compare(baseline, record('passed')).ok).toBe(true)
     const offFailed = execution()
     offFailed['run-reader-off'].exit = 1
-    for (const invalid of [record('passed', 1), record('skipped'), outcome(source, offFailed)]) {
+    const calendarFailed = execution()
+    calendarFailed['synthetic-calendar'].exit = 1
+    for (const invalid of [record('passed', 1), record('skipped'), outcome(source, offFailed), outcome(source, calendarFailed)]) {
       expect(compare(baseline, invalid).ok).toBe(false)
       expect(compare(invalid, baseline).ok).toBe(false)
     }

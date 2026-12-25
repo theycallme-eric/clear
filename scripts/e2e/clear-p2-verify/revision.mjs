@@ -82,7 +82,7 @@ export function inventory(root, stage) {
     lockfile: digest(readFileSync(resolve(root, 'package-lock.json'))),
   }
   const filters = ['--project=mobile', ...local.filters.map(item => item || '(none)'),
-    ...modes.flatMap(mode => ['vite:' + mode, ...selectionArgs(mode)])]
+    ...modes.flatMap(mode => ['target:' + mode, 'capture:' + targets[mode].capture, ...selectionArgs(mode)])]
   const input = { revision, target: 'clear-hyrox-test/local', project: 'mobile', versions, filters, selectedIds }
   return { input, local, external, targets, hashes: assertions(root, selectedIds) }
 }

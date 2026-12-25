@@ -97,3 +97,34 @@ process exits. The controller command is unchanged.
 
 No account or external changes by this worker. The controller still needs to
 run both matched targets on the committed revisions with staged test access.
+
+## Repair 2 · Preserve the synthetic calendar's original browser settings
+
+Controller r1 passed 8/8 focused and 7,851/7,851 Vitest checks. The comparison
+`run-d6npNa` on `5906bba1` and `898b1a13` passed the rollback case on both
+revisions but failed overall at 56/57 and 98/99. Both failures were the same
+synthetic calendar month case at `e2e/hyrox-calendar.spec.ts:148`. The
+controller reported a contrast violation on `.clr-echo-text__foreground`,
+3/3 failures with trace off and 3/3 passes with the original retain-on-failure
+setting. [inferred] Scanning during the entry fade may explain that timing
+difference. See `e2e/support/route-entry.ts`. Both earlier failed reports
+remain intact.
+
+Added coverage first for the exact read-only synthetic case, the hosted
+calendar's separate selection, capture settings and a failed calendar exit.
+The test initially failed to import the missing calendar identifier.
+The dedicated `synthetic-calendar` target now uses the actual default Vite
+build and inherits the project's capture settings. Both config and CLI
+constrain this worker to that one exact case. Output remains disposable and
+only normalized metadata is reported. Reader, account, hosted, rollback and
+new checks keep trace, screenshot and video off. Capture mode participates
+in the comparison and cache identity. No changes to the calendar spec,
+assertions, axe, timeouts, app, credentials, deployment or external systems.
+
+Host-locked `npx playwright test --project=mobile --grep "@clear-p2-isolation.*AC-063" --trace=off`
+passed 1/1 with all three real selections. Host-locked
+`npx playwright test --project=mobile --grep "@clear-p2-isolation" --trace=off`
+passed 8/8. `npm run typecheck`, `./node_modules/.bin/eslint e2e/clear-p2-isolation.spec.ts`,
+`node --check` on the command and each helper module, and `git diff --check` passed.
+The unchanged controller command still needs to run the actual calendar,
+rollback and default selections on the pinned revisions.
