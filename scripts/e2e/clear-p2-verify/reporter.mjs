@@ -16,7 +16,16 @@ export default class MobileReporter {
       id: [relative(resolve('e2e'), test.location.file), ...test.titlePath().slice(3)].join(' :: '),
       attempts: test.results.map(({ retry, status }) => ({ retry, status })),
     }))
+    const server = this.config.webServer
+    let mode
+    if (server && server.reuseExistingServer === false && this.config.preserveOutput === 'never' &&
+        ['trace', 'screenshot', 'video'].every(key => project.use[key] === 'off') &&
+        project.use.baseURL === 'http://localhost:5173') {
+      if (server.command === 'npm run e2e:server -- --mode run-reader-off') mode = 'run-reader-off'
+      if (server.command === 'npm run e2e:server') mode = 'default'
+    }
     const record = {
+      mode,
       status: result.status,
       external: project.use.baseURL === 'https://preview.invalid',
       server: !!this.config.webServer,

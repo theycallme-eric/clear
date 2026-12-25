@@ -1,9 +1,9 @@
 import { resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { readE2eEnv } from '../scripts/e2e/env.mjs'
-import { checkSelection, requireGreen } from '../scripts/e2e/clear-p2-verify/policy.mjs'
+import { checkSelection, onTarget, legacy, modes, requireGreen } from '../scripts/e2e/clear-p2-verify/policy.mjs'
 import { compare, outcome } from '../scripts/e2e/clear-p2-verify/outcome.mjs'
-import { discover } from '../scripts/e2e/clear-p2-verify/run.mjs'
+import { discover, discoverTargets } from '../scripts/e2e/clear-p2-verify/run.mjs'
 import { expect } from './fixtures'
 import { local, dateKey, path, strength, revision, logRun, logLift } from './support/hyrox-details'
 import { isolationTest as test } from './support/clear-p2-isolation/builds'
@@ -26,18 +26,41 @@ if (!readE2eEnv().usesExternalTarget) test.describe('@clear-p2-isolation', () =>
     expect(() => checkSelection(local, { ...external, selectedIds: [
       ...external.selectedIds, ...local.selectedIds.filter((id: string) => id.includes('trusted-run')),
     ] }, 'checkpoint')).toThrow()
+    const targets = discoverTargets(here, local)
+    expect(targets['run-reader-off'].selectedIds).toEqual([legacy])
+    expect(targets.default.selectedIds).not.toContain(legacy)
+    expect(targets.default.selectedIds.some((key: string) => key.includes('Hosted past run replays'))).toBe(true)
     const id = 'clear-p2-isolation.spec.ts :: recovery'
-    const input = { revision: 'before', selectedIds: [id], target: 'clear-hyrox-test/local',
+    const input = { revision: 'before', selectedIds: [id, legacy], target: 'clear-hyrox-test/local',
       project: 'mobile', filters: ['--project=mobile'], versions: { playwright: local.playwright } }
-    const source = { input, hashes: { 'clear-p2-isolation.spec.ts': 'reviewed' }, local }
-    const record = (status: string, exit = 0) => outcome(source, { ...local, exit, rows: [
-      { id, attempts: [{ retry: 0, status }] },
-    ] })
+    const source = { input, hashes: { 'clear-p2-isolation.spec.ts': 'reviewed',
+      'hyrox-run-manual.spec.ts': 'unchanged' }, local, targets }
+    const execution = () => Object.fromEntries(modes.map(mode => [mode, { ...targets[mode],
+      rows: input.selectedIds.filter(key => onTarget(key, mode)).map(key =>
+        ({ id: key, attempts: [{ retry: 0, status: 'passed' }] })),
+    }]))
+    const record = (status: string, exit = 0) => {
+      const runs = execution()
+      runs.default.rows[0].attempts[0].status = status
+      runs.default.exit = exit
+      return outcome(source, runs)
+    }
     const baseline = record('passed')
     expect(compare(baseline, record('passed')).ok).toBe(true)
-    for (const invalid of [record('passed', 1), record('skipped'), outcome(source, { ...local, rows: [] })]) {
+    const offFailed = execution()
+    offFailed['run-reader-off'].exit = 1
+    for (const invalid of [record('passed', 1), record('skipped'), outcome(source, offFailed)]) {
       expect(compare(baseline, invalid).ok).toBe(false)
       expect(compare(invalid, baseline).ok).toBe(false)
+    }
+    for (const mode of modes) {
+      const missing = execution()
+      missing[mode].rows = []
+      const duplicate = execution()
+      duplicate[mode].rows.push(duplicate[mode].rows[0])
+      const wrong = execution()
+      wrong[mode].rows[0].id = mode === 'default' ? legacy : id
+      for (const invalid of [missing, duplicate, wrong]) expect(() => outcome(source, invalid)).toThrow()
     }
     expect(() => requireGreen({ ok: true }, 1, 0)).toThrow()
     expect(() => requireGreen({ ok: true }, 0, null)).toThrow()

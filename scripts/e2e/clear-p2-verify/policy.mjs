@@ -12,6 +12,21 @@ export function focused(id) {
   return new RegExp(filter).test(id.split(' :: ')[0])
 }
 
+// The hosted legacy proof asserts that the file picker is absent. Preserve
+// its original assertions on the supported rollback build, and keep every
+// other case (including the hosted reader scan) on the ordinary build.
+export const modes = ['default', 'run-reader-off']
+const title = 'One scheduled run reopens with all five values after sign-out, fresh sign-in and reload'
+export const legacy = 'hyrox-run-manual.spec.ts :: ' + title
+export function onTarget(id, mode) {
+  return focused(id) && (id === legacy) === (mode === 'run-reader-off')
+}
+
+export function selectionArgs(mode) {
+  const exact = 'hyrox-run-manual\\.spec\\.ts ' + title + '$'
+  return ['--workers=1', '--trace=off', filter, mode === 'default' ? '--grep-invert' : '--grep', exact]
+}
+
 const required = {
   'sample-entry': 4, 'trusted-run': 4, 'trusted-lift': 2, isolation: 8,
   'run-review': 22, 'sample-lift': 2, coexistence: 1,

@@ -58,3 +58,42 @@ assertion, workflow, job protection, timeout or sample pin changed.
 Live authenticated results, comparison on both committed revisions, repository
 checks and independent review remain with the controller. This worker used no
 backend credentials, account writes, deployed browser or physical Safari.
+
+## Repair 1 · Match the legacy manual-only case to its build
+
+Controller r0 passed all eight isolation cases and 7,851 Vitest cases.
+The first comparison, `run-25Rdo7` on `5906bba1` and `be50dde0`, failed
+on both sides (56/57 and 76/77). The hosted scheduled-run case in
+`e2e/hyrox-run-manual.spec.ts` line 114 requires zero file inputs. The default
+build deliberately enables a file input. Both original failures remain in the
+controller evidence directory.
+
+Added negative tests for lost, duplicated and misplaced outcomes and nonzero
+exits on either target. The initial focused run failed collection on the missing
+`discoverTargets` export. Added a comparison-only configuration over the real
+Playwright settings of each checkout. It starts a fresh Vite process for
+each target and disables private recordings, browser failure snapshots and
+preserved test output. A disposable output directory is removed even on failure.
+The exact legacy title runs unchanged under `--mode run-reader-off` on both
+revisions. All remaining cases, including ordinary manual entry and the hosted
+scanner, stay on the default build. No old test, permission, timeout, workflow,
+product or sample pin changed.
+
+Discovery of each mode must match its share of the full selection. Each
+execution must match that discovery. Mode-specific commands and selected IDs
+are part of baseline identity, so the original directory can be reused without
+reusing the failed single-mode baseline. Inspect `comparison.json` under
+`targets.base` and `targets.candidate` for both sets of IDs, statuses and
+process exits. The controller command is unchanged.
+
+- Host-locked `npx playwright test --project=mobile --grep "@clear-p2-isolation.*AC-063" --trace=off`
+  passed 1/1 after implementation with real discovery in both modes.
+- Host-locked `env CLEAR_P2_CONTROLLED_MODE=run-reader-off PLAYWRIGHT_NO_COPY_PROMPT=1 npm run e2e -- --config=./scripts/e2e/clear-p2-verify/mobile.config.mjs --workers=1 --trace=off --grep '@clear-p2-isolation.*AC-063' --reporter=./scripts/e2e/clear-p2-verify/reporter.mjs`
+  passed 1/1 and reported the local off-mode server.
+- Host-locked `npx playwright test --project=mobile --grep "@clear-p2-isolation" --trace=off`
+  passed 8/8 with TASK-003 and TASK-007 present.
+- `npm run typecheck`, `./node_modules/.bin/eslint e2e/clear-p2-isolation.spec.ts`,
+  `node --check` on all comparison command modules and `git diff --check` passed.
+
+No account or external changes by this worker. The controller still needs to
+run both matched targets on the committed revisions with staged test access.
